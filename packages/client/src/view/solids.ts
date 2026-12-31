@@ -62,6 +62,11 @@ export interface Pole {
 const STEP = 0.34 * M,
   /** Top of the steps in front of a public building. */
   FLIGHT = 1.3 * M;
+/** `yRoad` passes this much above the slabs and the pavements: a sole is put down that far under it. */
+export const AIR = 0.012;
+/** Number of the water in mats.ts, as it is written in a drawing, and how deep a pool is, in metres. */
+const POND = -11,
+  DEEP = 1.05;
 export class Solids {
   private kept = new Map<number, { geo: unknown; from: number; hp: number; m: Mass | null }>();
   constructor(private v: View) {}
@@ -81,6 +86,7 @@ export class Solids {
   private measure(b: BuildingDTO, s: NonNullable<ReturnType<View['shape']>>) {
     const m = new Mass(b.x, b.y, b.n, this.v.yBase(b.x, b.y, b.n)),
       p = s.geo.getAttribute('position'),
+      glow = s.geo.getAttribute('glow'),
       n = s.geo.index,
       v = [new T.Vector3(), new T.Vector3(), new T.Vector3()],
       t = v.map(() => [0, 0, 0] as V3);
@@ -92,7 +98,7 @@ export class Solids {
         t[k][1] = v[k].y;
         t[k][2] = v[k].z;
       }
-      m.add(t[0], t[1], t[2]);
+      m.add(t[0], t[1], t[2], !!glow && Math.round(glow.getX(n ? n.getX(i * 3) : i * 3)) === POND);
     }
     return m;
   }
@@ -117,19 +123,38 @@ export class Solids {
     for (const m of this.over(x, z)) y = Math.max(y, m.floor(x, z));
     return y;
   }
+  /** Metres of water where somebody stands in a pool. */
+  deep(x: number, z: number) {
+    return this.wet(x, z) ? DEEP : 0;
+  }
+  wet(x: number, z: number) {
+    for (const m of this.over(x, z)) if (m.wet(x, z)) return true;
+    return false;
+  }
+  /** The same place, or the nearest one with dry feet: nobody chats in the middle of the pool. */
+  dry(x: number, z: number): [number, number] {
+    if (!this.wet(x, z)) return [x, z];
+    for (let r = 0.08; r < 1.2; r += 0.08)
+      for (let k = 0; k < 12; k++) {
+        const [X, Z] = [x + Math.sin(k * 0.5236) * r, z + Math.cos(k * 0.5236) * r];
+        if (!this.wet(X, Z) && !this.solid(X, Z)) return [X, Z];
+      }
+    return [x, z];
+  }
   /** Ground a body stands on: the land, or the slab of a plot. */
   ground(x: number, z: number) {
-    const y = this.v.yRoad(x, z),
-      f = this.floor(x, z);
-    return f > y && f < y + STEP ? f : y;
+    return this.tread(x, z, STEP);
   }
-  /** The same for a soldier near the player, who may have gone up the steps of a town hall. */
+  /** Height of `yRoad` over what is drawn there: a slab is felt where it is, and told the same way. */
+  private tread(x: number, z: number, most: number) {
+    const y = this.v.yRoad(x, z) - AIR,
+      f = this.floor(x, z);
+    return (f > y && f < y + most ? f : y) + AIR - this.deep(x, z) * M;
+  }
+  /** The same for anybody near the player, who may have gone up the steps of a town hall. */
   stairs(x: number, z: number) {
-    const y = this.v.yRoad(x, z),
-      eye = this.v.pilot.cam.position;
-    if (Math.hypot(x - eye.x, z - eye.z) > 9) return y;
-    const f = this.floor(x, z);
-    return f > y && f < y + FLIGHT ? f : y;
+    const eye = this.v.pilot.cam.position;
+    return Math.hypot(x - eye.x, z - eye.z) > 9 ? this.v.yRoad(x, z) : this.tread(x, z, FLIGHT);
   }
   /** Roof or ground: what a helicopter lands on. */
   top(x: number, z: number) {

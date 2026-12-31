@@ -5,7 +5,7 @@ import { heldBy, nooks, roomLeft, wallsOf, within } from '../src/sim/garrison.ts
 import { command } from '../src/sim/tactics.ts';
 import { atWar, boom, declareWar, endWar, enlist, hurt, warTick } from '../src/sim/war.ts';
 import { layOut, playOut } from '../src/sim/wargame.ts';
-import { type Building, deserialize, serialize, type Unit, unitDTO, type World } from '../src/sim/world.ts';
+import { type Building, deserialize, serialize, type Unit, unitDTO, type War, type World } from '../src/sim/world.ts';
 import { run, same, sound, withPlayer } from './helpers.ts';
 
 let base = '';
@@ -229,15 +229,16 @@ describe('tenir un bâtiment', () => {
   });
 });
 
+/** Both staffs think once: one now, the other half a watch later. */
+const both = (w: World, k: War) => {
+  for (let i = 0; i < 18; i++, w.beat++) command(w, k);
+};
 describe('le général et les maisons', () => {
   it('garnit les maisons autour de sa mairie quand l’ennemi approche, et les rend ensuite', () => {
     const { w, b, k } = scene();
     for (let i = 0; i < 10; i++) post(w, 1, 'inf', b.x + 1.5, b.y + 0.5);
     for (let i = 0; i < 6; i++) post(w, 0, 'tank', b.x + 10, b.y + 0.5);
-    const look = () => {
-      while ((w.beat + k.id) % 18) w.beat++;
-      command(w, k);
-    };
+    const look = () => both(w, k);
     look();
     const sent = [...w.units.values()].filter((u) => u.city === 1 && u.ord?.k === 'enter');
     expect(sent.length).toBeGreaterThan(2);
@@ -254,8 +255,7 @@ describe('le général et les maisons', () => {
       const { w, b, k } = scene();
       for (let i = 0; i < 12; i++) post(w, 1, 'inf', b.x + 1.5, b.y + 0.5);
       for (let i = 0; i < 6; i++) post(w, 0, kind, b.x + 10, b.y + 0.5);
-      while ((w.beat + k.id) % 18) w.beat++;
-      command(w, k);
+      both(w, k);
       return [...w.units.values()].filter((u) => u.city === 1 && u.ord?.k === 'enter').length;
     };
     expect(sent('art')).toBeLessThan(sent('inf'));
@@ -265,8 +265,7 @@ describe('le général et les maisons', () => {
     a.player = w.players[0].id;
     for (let i = 0; i < 10; i++) post(w, 0, 'inf', a.x + 1.5, a.y + 0.5);
     for (let i = 0; i < 6; i++) post(w, 1, 'tank', a.x + 9, a.y + 0.5);
-    while ((w.beat + k.id) % 18) w.beat++;
-    command(w, k);
+    both(w, k);
     for (const u of w.units.values())
       if (u.city === 0 && u.ord?.k === 'enter')
         expect(['res', 'com', 'ind']).not.toContain(w.buildings.get(u.ord.target)!.type);

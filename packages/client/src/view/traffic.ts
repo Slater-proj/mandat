@@ -544,7 +544,12 @@ export class Traffic {
     this.barriers(dt, n);
     if (zoom < 80) this.shelters(n);
     this.lit = 0;
-    this.pedestrians(dt);
+    this.walked += dt;
+    // From above, nobody can tell whether they step off the kerb a picture earlier.
+    if (zoom < 5 || ++this.rota % 3 === 0) {
+      this.pedestrians(this.walked);
+      this.walked = 0;
+    }
     this.road(sec, dt, buses, zoom, draw, n, beat, seen);
     this.garages(sec, dt, n);
     if (zoom < 30) this.semaphores(n, seen);
@@ -2455,6 +2460,8 @@ export class Traffic {
     }
   }
   /** Walkers look before they cross: lights on avenues, traffic elsewhere. Once on the crossing, cars wait for them. */
+  private walked = 0;
+  private rota = 0;
   private pedestrians(dt: number) {
     this.afoot.clear();
     for (const j of S.trips.values()) {

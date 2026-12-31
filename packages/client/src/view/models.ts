@@ -761,7 +761,8 @@ export function model(
   if (type !== 'site' && !isMarvel(type)) {
     reskin(k, 0, 0, gen, type.length);
     if (rag) coat(k, 0, 0, STEEL, true, type.length);
-    annex(k, CAR_PARKS[type as BType] ? 0 : ext, gen, n);
+    // No panels among the machines of a rig.
+    annex(k, CAR_PARKS[type as BType] ? 0 : ext, type === 'rig' ? 0 : gen, n);
   }
   // The carriageway of an avenue is wider: the way in stops at its kerb, not on the tarmac.
   if (avenue && k.yard.mouth)

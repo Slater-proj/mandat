@@ -27,7 +27,6 @@ import {
   POLICIES,
   RAIL_UPKEEP,
   RETIRE,
-  ROAD_CAPACITY,
   ROAD_UPKEEP,
   regimeAt,
   rosterOf,
@@ -1051,7 +1050,7 @@ export function stats(w: World, c: City) {
     tn = 0;
   for (const b of w.of(c.id, 'res'))
     if (b.road >= 0) {
-      t += w.traffic[b.road] / ROAD_CAPACITY[w.road[b.road]];
+      t += w.traffic[b.road] / w.carries(b.road);
       tn++;
     }
   c.traffic = clamp(tn ? (t / tn) * 40 : 0);

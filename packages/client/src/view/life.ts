@@ -52,6 +52,7 @@ import { busy, craned, hoist, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
 import { inkFor, Slogans, wordsFor } from './slogans.ts';
+import { AIR } from './solids.ts';
 import { TEAMS } from './teams.ts';
 import { bore, depthOf } from './tunnel.ts';
 import type { View } from './view.ts';
@@ -398,7 +399,8 @@ export class Life {
     this.field = new Field(
       v.scene,
       dust,
-      (x, z) => Math.max(SEA, v.pilot.on ? v.solids.stairs(x, z) : v.yRoad(x, z)) - 0.02,
+      (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02,
+      (x, z) => Math.max(SEA, v.pilot.on ? v.solids.stairs(x, z) : v.yRoad(x, z)) - AIR,
       (x, z, id) => v.around(x, z, id),
     );
     this.yards = new Yards(v.scene, mat, v);

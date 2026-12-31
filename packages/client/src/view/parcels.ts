@@ -34,7 +34,7 @@ function hedge(p: Plot, gate: number) {
 /** Water, its stone rim, deck chairs and a parasol. */
 function pool(p: Plot, x: number, z: number, w: number, d: number) {
   p.flat(x, z, w + 0.24, d + 0.24, GRAVEL, 1).flat(x, z, w + 0.05, d + 0.05, '#ffffff', 2);
-  p.k.box(x, 0.028, z, w, 0.005, d, '#45b4d8', 0.1);
+  p.k.box(x, 0.028, z, w, 0.005, d, '#4fb3d0');
   for (let i = 0; i < 3; i++)
     p.k
       .box(x - w / 2 + 0.06 + i * 0.13, 0.03, z + d / 2 + 0.075, 0.045, 0.018, 0.11, '#ffffff')

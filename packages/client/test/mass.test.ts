@@ -32,6 +32,15 @@ describe('masses des bâtiments', () => {
     expect(m.top(10.5, 10.5)).toBeCloseTo(1.6, 3);
     expect(m.top(12, 12)).toBe(-Infinity);
   });
+  it('l’eau d’une piscine se connaît sous les pieds, pas ses bords', () => {
+    const m = house();
+    m.add([10.05, 1.028, 10.05], [10.25, 1.028, 10.05], [10.25, 1.028, 10.25], true);
+    m.add([10.05, 1.028, 10.05], [10.25, 1.028, 10.25], [10.05, 1.028, 10.25], true);
+    expect(m.wet(10.15, 10.15)).toBe(true);
+    expect(m.wet(10.5, 10.1)).toBe(false);
+    expect(m.wet(10.15, 10.4)).toBe(false);
+    expect(m.hit(10.15, 10.15, 1.055, 1.2)).toBe(false);
+  });
   it('une balle rencontre la façade, à un demi-mètre près, et connaît son côté', () => {
     const m = house(),
       h = m.ray([10.5, 1.3, 8], [0, 0, 1], 5)!;

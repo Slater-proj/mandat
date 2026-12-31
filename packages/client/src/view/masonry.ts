@@ -9,6 +9,30 @@ import type { Kit } from './models.ts';
 export type Head = 'plain' | 'cap' | 'gable' | 'arch';
 const PANE = '#48607a';
 
+/** Side of a console, from its top down: how far down, how far out. */
+const SCROLL: readonly P2[] = [
+  [0, 1],
+  [0.15, 1],
+  [0.17, 0.93],
+  [0.25, 0.96],
+  [0.34, 0.92],
+  [0.42, 0.8],
+  [0.54, 0.58],
+  [0.66, 0.42],
+  [0.76, 0.34],
+  [0.84, 0.36],
+  [0.92, 0.31],
+  [1, 0],
+];
+/** A turned post, from its foot up: how thick, how high. */
+const BALUSTER: readonly P2[] = [
+  [0.0062, 0],
+  [0.0044, 0.08],
+  [0.0066, 0.3],
+  [0.0034, 0.66],
+  [0.003, 0.84],
+  [0.0058, 1],
+];
 export class Mason extends Carver {
   constructor(
     k: Kit,
@@ -147,6 +171,32 @@ export class Mason extends Carver {
       }
     return this;
   }
+  /** A carved console under a balcony: a scroll at the top, a hollow, a small scroll at the foot. `y`: its top. */
+  scroll(on: Wall, u: number, y: number, wide: number, h: number, reach: number) {
+    const c = this.trim;
+    for (const s of [-1, 1]) {
+      const U = u + (s * wide) / 2;
+      for (let i = 1; i < SCROLL.length; i++) {
+        const [[a, A], [b, B]] = [SCROLL[i - 1], SCROLL[i]],
+          q = [on(U, y - b * h, 0), on(U, y - b * h, B * reach), on(U, y - a * h, A * reach), on(U, y - a * h, 0)];
+        this.face(s < 0 ? q : q.reverse(), c);
+      }
+    }
+    for (let i = 1; i < SCROLL.length; i++) {
+      const [[a, A], [b, B]] = [SCROLL[i - 1], SCROLL[i]],
+        [l, r] = [u - wide / 2, u + wide / 2];
+      this.face(
+        [
+          on(l, y - b * h, B * reach),
+          on(r, y - b * h, B * reach),
+          on(r, y - a * h, A * reach),
+          on(l, y - a * h, A * reach),
+        ],
+        c,
+      );
+    }
+    return this;
+  }
   /** Turned posts between a plinth and a rail. */
   balusters(on: Wall, l: number, y: number, h = 0.07, out = 0) {
     const n = Math.max(2, Math.round(l / 0.034));
@@ -163,7 +213,18 @@ export class Mason extends Carver {
     for (let i = 0; i <= n; i++) {
       const u = (i / n - 0.5) * (l - 0.02),
         post = i % 8 === 0 || i === n;
-      this.bar(on(u, y, out + 0.011), on(u, y + h * (post ? 1.08 : 0.9), out + 0.011), post ? 0.026 : 0.012, this.trim);
+      if (post) this.bar(on(u, y, out + 0.011), on(u, y + h * 1.08, out + 0.011), 0.026, this.trim);
+      else {
+        const [x, Y, z] = on(u, y + h * 0.15, out + 0.011);
+        this.spin(
+          x,
+          Y,
+          z,
+          BALUSTER.map(([r, H]): P2 => [r, H * h * 0.7]),
+          this.trim,
+          8,
+        );
+      }
     }
     return this;
   }

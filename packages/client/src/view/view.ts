@@ -130,6 +130,7 @@ import type { Sketch } from './routing.ts';
 import type { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
 import type { Figure } from './seaside.ts';
+import { Share } from './share.ts';
 import { Shock } from './shock.ts';
 import { roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
@@ -231,7 +232,7 @@ export class View {
   /** From where a car is six pixels long, a few boxes in its colours: see outline.ts. */
   private tiny: T.BufferGeometry[] = [];
   speck = (i: number) => (this.tiny[i] ??= outline(this.bare[i]));
-  distant = false;
+  distant = 0;
   /** The same vehicles far from somebody on the ground. */
   afar!: Afar;
   /** Where each car was when last drawn close by, and how far it had gone. */
@@ -1350,6 +1351,17 @@ export class View {
   later = new WeakMap<object, number>();
   /** Where those far away were last found. */
   paces = new WeakMap<object, Paced>();
+  /** Seen from above, people are found again one picture in so many, each in their turn: a step is a pixel or two. */
+  get turns() {
+    return this.pilot.on || this.zoom < 5 ? 1 : this.zoom < 8 ? 2 : 3;
+  }
+  /** Of all who walk in a crowded town, those that are drawn. */
+  share = new Share();
+  /** Passers-by worth drawing at once, seen from above. Up close, everybody is there. */
+  get crowdest() {
+    if (this.pilot.on || this.zoom < 10) return Number.POSITIVE_INFINITY;
+    return [800, 1400, 2400][S.opts.look] * (this.ease.depth ? 0.6 : 1);
+  }
   /** Seconds since the last picture. */
   lapse = 0;
   /** Factor for people and vehicles alike when the camera draws back, so that they stay visible and in proportion. */

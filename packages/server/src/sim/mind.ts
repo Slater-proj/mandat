@@ -24,7 +24,6 @@ import {
   OUTINGS,
   peril,
   type Rest,
-  ROAD_CAPACITY,
   ROAD_TIME,
   regimeAt,
   restOf,
@@ -631,7 +630,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         age = w.age(a);
       let len = path.length,
         jam = 0;
-      for (const i of path) if (i < CELLS) jam += w.traffic[i] / ROAD_CAPACITY[w.road[i]];
+      for (const i of path) if (i < CELLS) jam += w.traffic[i] / w.carries(i);
       jam /= len;
       const line = lineFor(w, from, to),
         bus = !!line || (w.cover.transit[from] > 0 && w.cover.transit[to] > 0),
@@ -713,7 +712,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       for (const i of path) {
         // Up on a viaduct nobody meets the streets below.
         const kind = i < CELLS ? w.road[i] : levelOver(w.over[i - CELLS]);
-        if (i < CELLS) jam += w.traffic[i] / ROAD_CAPACITY[kind];
+        if (i < CELLS) jam += w.traffic[i] / w.carries(i, kind);
         time += ROAD_TIME[kind];
         if (load && i < CELLS) w.traffic[i] += load;
       }

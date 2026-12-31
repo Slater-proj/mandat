@@ -23,6 +23,8 @@ export const CONFIG = {
   backups: Math.max(1, num('BACKUPS', 14)),
   /** Catch-up for time spent offline, in game days at most. */
   catchupDays: num('CATCHUP_MAX_DAYS', 480),
+  /** And in real minutes: players wait at the door meanwhile. What is left of that time is simply not lived. */
+  catchupMin: Math.max(0.1, num('CATCHUP_MAX_MINUTES', 3)),
   /** Optional local language model (Ollama) for conversations. Empty = built-in replies. */
   llmUrl: process.env.LLM_URL ?? '',
   llmModel: process.env.LLM_MODEL || 'qwen2.5:1.5b',

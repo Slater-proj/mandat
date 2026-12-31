@@ -14,7 +14,6 @@ import {
   HOUSES,
   idx,
   inMap,
-  ROAD_CAPACITY,
   SERVICE_NAMES,
   type Service,
   TICKS_PER_DAY,
@@ -298,7 +297,7 @@ function jams(w: World) {
   for (let i = 0; i < CELLS; i++) {
     if (!w.road[i] || !w.owner[i]) continue;
     const c = w.owner[i] - 1,
-      load = w.traffic[i] / ROAD_CAPACITY[w.road[i]] / smart[c];
+      load = w.traffic[i] / w.carries(i) / smart[c];
     if (load > (most[c] ?? CLOGGED)) [at[c], most[c]] = [i, load];
   }
   for (const c of w.cities)

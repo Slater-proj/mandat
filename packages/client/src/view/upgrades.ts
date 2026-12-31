@@ -17,6 +17,10 @@ const OFF = '#a9b2b0';
 /** Above this generation, a building shows its age of technology. */
 const SHOWS = 2;
 
+/** Paint of a landing pad: nothing is ever put on it. */
+export const PAD = '#4d6b5c';
+const PADS = new T.Color(PAD);
+
 /** Vertices of what was just drawn, whoever drew it. */
 interface Mesh {
   p: number[];
@@ -30,8 +34,10 @@ const SQUARE = 0.125;
  * Tells the height of what lies under a point, 0 where there is nothing. Hundreds of places are tried on a big roof, made
  * of tens of thousands of triangles: these are sorted by square first, and only those over the point are looked at.
  */
-export function roofs(m: Pick<Mesh, 'p' | 'n'>): (x: number, z: number) => number {
-  const { p, n } = m,
+export function roofs(m: Pick<Mesh, 'p' | 'n'> & { c?: number[] }): (x: number, z: number) => number {
+  const { p, n, c } = m,
+    pad = (i: number) =>
+      !!c && Math.abs(c[i] - PADS.r) + Math.abs(c[i + 1] - PADS.g) + Math.abs(c[i + 2] - PADS.b) < 0.004,
     squares = new Map<number, number[]>(),
     key = (a: number, b: number) => a * 4096 + b,
     q = (v: number) => Math.floor(v / SQUARE);
@@ -47,15 +53,16 @@ export function roofs(m: Pick<Mesh, 'p' | 'n'>): (x: number, z: number) => numbe
       }
   }
   return (x, z) => {
-    let best = 0;
+    let [best, top] = [0, -1];
     for (const i of squares.get(key(q(x), q(z))) ?? []) {
       const s = (p[i + 3] - p[i]) * (z - p[i + 2]) - (p[i + 5] - p[i + 2]) * (x - p[i]),
         t = (p[i + 6] - p[i + 3]) * (z - p[i + 5]) - (p[i + 8] - p[i + 5]) * (x - p[i + 3]),
         u = (p[i] - p[i + 6]) * (z - p[i + 8]) - (p[i + 2] - p[i + 8]) * (x - p[i + 6]);
       if (!((s >= 0 && t >= 0 && u >= 0) || (s <= 0 && t <= 0 && u <= 0)) || !(s + t + u)) continue;
-      best = Math.max(best, (p[i + 1] * t + p[i + 4] * u + p[i + 7] * s) / (s + t + u));
+      const y = (p[i + 1] * t + p[i + 4] * u + p[i + 7] * s) / (s + t + u);
+      if (y > best) [best, top] = [y, i];
     }
-    return best;
+    return top >= 0 && pad(top) ? 0 : best;
   };
 }
 /** Level of a place of the roof that is free and flat all over, or 0. A lift shaft or a helipad is left alone. */
@@ -109,9 +116,24 @@ function raise(k: Kit, n: number, i: number) {
         return;
       }
 }
+/** Pools, ponds and courts are flat, but nobody builds on them: told by their blue, or by their white rims and lines. */
+function spare(k: Pick<Kit, 'p' | 'n' | 'c'>, plan: Plan) {
+  const { p, n, c } = k;
+  for (let i = 0; i < p.length; i += 9) {
+    const top = Math.max(p[i + 1], p[i + 4], p[i + 7]),
+      [r, g, b] = [c[i], c[i + 1], c[i + 2]];
+    if (n[i + 1] < 0.9 || top > 0.08 || top < 0.015) continue;
+    if (!(b > r * 1.8 && b > g * 0.9) && Math.min(r, g, b) < 0.97) continue;
+    const [x0, x1] = [Math.min(p[i], p[i + 3], p[i + 6]), Math.max(p[i], p[i + 3], p[i + 6])],
+      [z0, z1] = [Math.min(p[i + 2], p[i + 5], p[i + 8]), Math.max(p[i + 2], p[i + 5], p[i + 8])];
+    // Room to walk around it.
+    plan.fill((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 + 0.06, (z1 - z0) / 2 + 0.06);
+  }
+}
 /** Added on the plot of a public building of `n` cells: wings behind, equipment on the roof and by the kerb. */
 export function annex(k: Kit, ext: number, gen: number, n: number) {
   const plan = ext ? new Plan(k.p, n, k.yard, k.trees) : null;
+  if (plan) spare(k, plan);
   for (let i = 0; i < ext && plan; i++) {
     // Against a wall of the building, on ground nobody uses: a base, windows, a roof edge, its own plant.
     const h = 0.3 + 0.1 * (n > 1 ? 1 : 0) + i * 0.06,

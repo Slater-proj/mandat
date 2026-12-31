@@ -154,9 +154,9 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   if (!slope && (mt == 1 || mt == 2)) mt = 0;
   if (flatTop && mt == 3) mt = 0;
   // Polished marble and steel, then bare rock.
-  bool sod = mt == 9, sleek = mt == 12, crag = mt == 13, straw = mt == 14; float skin = mt > 14 && (!flatTop || mt == 22) ? float(mt) : 0.0; if (mt > 14) mt = 0; if (mt == 10 || sleek || straw) mt = 0;
+  bool pond = mt == 11 && flatTop, sod = mt == 9, sleek = mt == 12, crag = mt == 13, straw = mt == 14; float skin = mt > 14 && (!flatTop || mt == 22) ? float(mt) : 0.0; if (mt > 14) mt = 0; if (mt == 10 || mt == 11 || sleek || straw) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));
-  bool lawn = mt == 7 || sod || skin < 0.5 && paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
+  bool lawn = mt == 7 || sod || !pond && skin < 0.5 && paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
   int l = crag ? 12 : lawn ? 9 : mt == 1 ? 4 : mt == 2 ? 5 : mt == 3 ? 2 : mt == 4 ? 8 : mt == 5 ? 6 : mt == 6 ? 1 : flatTop ? 7 : 3;
   // How much of the photographed colour replaces the paint of the map, and how strong its pattern is.
   float pull = crag ? 0.15 : lawn ? 0.75 : mt == 1 ? 0.55 : mt == 2 ? 0.5 : mt == 3 ? 0.6 : mt == 5 ? 0.45 : mt == 6 ? 0.65 : 0.0, amp = sleek ? 0.0 : mt == 0 && !lawn ? (vGlow > 0.02 ? 0.0 : 0.6) : 1.0;
@@ -179,6 +179,13 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   if (sleek) { diffuseColor.rgb *= 1.12; gRel.z = 0.34; }
   if (straw) { diffuseColor.rgb = paint * thatched(gUv); gRel = vec3(gRel.xy * 0.4, 0.95); }
   if (skin > 0.5) { diffuseColor.rgb = clad(skin, gUv, paint) * 0.92; gRel = cladFeel; sign3 += cladLight; }
+  if (pond) {
+    // Still water: the bottom seen through it, a net of light that drifts there, ripples that bend the sky.
+    vec2 w1 = vL.xz * 0.84 + uTime * vec2(0.011, 0.006), w2 = vL.zx * 0.67 - uTime * vec2(0.007, 0.0096);
+    float net = 1.0 - smoothstep(0.0, 0.08, abs(texture2D(uNoise, w1).r - texture2D(uNoise, w2).g)), near = 1.0 - smoothstep(0.02, 0.12, fwidth(vL.x) + fwidth(vL.z));
+    vec2 rip = texture2D(uNoise, vL.xz * 1.9 + uTime * vec2(0.021, 0.013)).rg + texture2D(uNoise, vL.zx * 2.7 - uTime * vec2(0.017, 0.024)).gr - 1.0;
+    diffuseColor.rgb = vColor.rgb * (0.5 + texture2D(uNoise, vL.xz * 0.21).r * 0.3 + net * 0.34 * near); gRel = vec3(rip * 0.32 * near, 0.05);
+  }
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
   float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r,
     // Trails of rain are thin, short and faint: wide ones look like a picture pulled down the wall.
@@ -190,14 +197,14 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   #else
   if (sleek) diffuseColor.rgb *= 0.9 + age * 0.14;
   else if (skin > 15.5 && skin < 20.5) diffuseColor.rgb *= 0.92 + age * 0.12;
-  else if (!lawn && vGlow <= 0.02) {
+  else if (!lawn && !pond && vGlow <= 0.02) {
   #endif
     diffuseColor.rgb *= flatTop ? 0.72 + age * 0.5 : 0.84 + 0.17 * smoothstep(0.25, 0.65, run) + 0.16 * (age - 0.5);
     // Splashes and damp climb from the pavement: walls are darker and greener at the foot.
     if (!flatTop) { float foot = 1.0 - smoothstep(0.02, 0.075 + 0.05 * run, vL.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.50, 0.43), foot * 0.75); } }
   float herbs = lawn ? 1.0 : 0.0; vec3 turf = uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722)));
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, turf * tone * 0.6, uTurfK * 0.5) * vec3(0.52, 0.62, 0.36), herbs);
-  float white = drift(vG, uSnow * 1.2) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm))) * (0.75 + 0.4 * age);
+  float white = (pond ? 0.0 : 1.0) * drift(vG, uSnow * 1.2) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm))) * (0.75 + 0.4 * age);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), clamp(white, 0.0, 1.0)); gRel = mix(gRel, vec3(gRel.xy * 0.2, 0.7), clamp(white, 0.0, 1.0));
   #ifndef SLEEK
   if (sod) {

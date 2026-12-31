@@ -2,16 +2,7 @@
  * Where cars sleep during the day. Everyone who drives somewhere has to leave the car: in front, when there is room; in
  * a car park a few steps away; or nowhere, and then they go round the block, which is a good part of all traffic.
  */
-import {
-  type BType,
-  BUILDINGS,
-  BURIED,
-  CAR_PARKS,
-  isCarPark,
-  MARKED,
-  MARKED_ZONE,
-  ROAD_CAPACITY,
-} from '@mandat/shared';
+import { type BType, BUILDINGS, BURIED, CAR_PARKS, isCarPark, MARKED, MARKED_ZONE } from '@mandat/shared';
 import { local } from './quarters.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -107,7 +98,7 @@ export function parkingDaily(w: World) {
 /** Straight stretch of street where the crowd is worst, as the two ends of a line, or null when streets breathe. */
 export function bottleneck(w: World, c: City): { x0: number; y0: number; x1: number; y1: number; load: number } | null {
   const W = Math.sqrt(w.road.length),
-    load = (i: number) => (w.road[i] === 1 && w.owner[i] === c.id + 1 ? w.traffic[i] / ROAD_CAPACITY[1] : 0);
+    load = (i: number) => (w.road[i] === 1 && w.owner[i] === c.id + 1 ? w.traffic[i] / w.carries(i) : 0);
   let top = 1,
     at = -1;
   for (let i = 0; i < w.road.length; i++) {

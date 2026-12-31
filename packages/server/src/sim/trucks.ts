@@ -10,7 +10,6 @@ import {
   idx,
   isTruck,
   type Resource,
-  ROAD_CAPACITY,
   ROAD_TIME,
   SITE_DAY,
   TICKS_PER_DAY,
@@ -101,7 +100,7 @@ function drive(w: World, r: Run, goal: number, to: number, f: number, k: Resourc
       continue;
     }
     time += ROAD_TIME[w.road[q]];
-    jam += w.traffic[q] / ROAD_CAPACITY[w.road[q]];
+    jam += w.traffic[q] / w.carries(q);
     w.traffic[q] += 1.4;
   }
   const t: TripDTO = {

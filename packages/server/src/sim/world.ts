@@ -106,6 +106,7 @@ import {
   packHall,
   type QuarterDTO,
   type QuestDTO,
+  ROAD_CAPACITY,
   type Roadworks,
   type RouteDTO,
   RULE_REST,
@@ -1676,6 +1677,15 @@ export class World {
       : b.type === 'cabin'
         ? BUILDINGS.cabin.cap[0]
         : 0;
+  }
+  /**
+   * Cars a street takes before its queue stops clearing. A village leaves for work at the same hour; the more people a
+   * town has, the more they spread over the day: shifts, shops, deliveries at night. The same avenue then serves far
+   * more of them. `kind`: when it is not the street itself, but what passes above.
+   */
+  carries(i: number, kind = this.road[i]) {
+    const o = this.owner[i];
+    return ROAD_CAPACITY[kind] * (o ? clamp(Math.sqrt(this.cities[o - 1].pop / 600), 1, 6) : 1);
   }
   jobsOf(b: Building) {
     // A plant out on its own is watched from town: nobody can walk there.

@@ -2,7 +2,7 @@
  * Streets too small for their cars. What a street carries is known cell by cell; here neighbours in the same trouble make
  * one axis, so that a mayor is told of three streets and not of sixty cells. Changes nothing: it only reads.
  */
-import { CELLS, cx, cy, HIGHWAY, MAP, ROAD_CAPACITY, TICKS_PER_HOUR, type TightDTO } from '@mandat/shared';
+import { CELLS, cx, cy, HIGHWAY, MAP, TICKS_PER_HOUR, type TightDTO } from '@mandat/shared';
 import type { City, World } from './world.ts';
 
 /** Load, in times what the street can carry, from which its queue no longer clears between two rushes. */
@@ -19,10 +19,7 @@ export function tight(w: World, c: City): TightDTO[] {
   const had = o.by.get(c.id);
   if (had) return had;
   const over = (i: number) =>
-      w.owner[i] === c.id + 1 &&
-      w.road[i] > 0 &&
-      w.road[i] !== HIGHWAY &&
-      w.traffic[i] > TIGHT * ROAD_CAPACITY[w.road[i]],
+      w.owner[i] === c.id + 1 && w.road[i] > 0 && w.road[i] !== HIGHWAY && w.traffic[i] > TIGHT * w.carries(i),
     seen = new Set<number>(),
     l: TightDTO[] = [];
   for (let i = 0; i < CELLS; i++) {
@@ -46,7 +43,7 @@ export function tight(w: World, c: City): TightDTO[] {
       at,
       n: q.length,
       lv: w.road[i] as 1 | 2,
-      load: Math.round((100 * w.traffic[at]) / ROAD_CAPACITY[w.road[i]]),
+      load: Math.round((100 * w.traffic[at]) / w.carries(at)),
     });
   }
   l.sort((a, b) => b.load * Math.sqrt(b.n) - a.load * Math.sqrt(a.n));

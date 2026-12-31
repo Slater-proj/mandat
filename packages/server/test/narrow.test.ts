@@ -31,6 +31,19 @@ describe('axes trop petits', () => {
     w.traffic[l[1]] = 200;
     expect(tight(w, c)).toEqual([]);
   });
+  it('une grande ville étale ses heures de pointe : la même avenue y sert à plus de monde', () => {
+    const { w, c } = withPlayer(),
+      i = 5;
+    [w.road[i], w.owner[i]] = [1, c.id + 1];
+    c.pop = 200;
+    expect(w.carries(i)).toBe(ROAD_CAPACITY[1]);
+    c.pop = 10000;
+    expect(w.carries(i)).toBeGreaterThan(ROAD_CAPACITY[1] * 3.5);
+    expect(w.carries(i)).toBeLessThan(ROAD_CAPACITY[1] * 5);
+    // On nobody's land, a road is only a road.
+    w.owner[i] = 0;
+    expect(w.carries(i)).toBe(ROAD_CAPACITY[1]);
+  });
   it('une ruine garde la cause de sa chute après une sauvegarde', () => {
     const { w } = withPlayer(),
       b = [...w.buildings.values()].find((q) => q.type === 'hall')!;

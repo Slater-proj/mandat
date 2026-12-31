@@ -18,6 +18,8 @@ export class Mass {
   private cubes: Uint32Array;
   private tops: Float32Array;
   private floors: Float32Array;
+  /** Pools and basins: 1 where there is water under the feet. */
+  private water: Uint8Array;
   constructor(
     readonly x: number,
     readonly z: number,
@@ -29,23 +31,25 @@ export class Mass {
     this.cubes = new Uint32Array(this.w * this.d);
     this.tops = new Float32Array(this.w * this.d).fill(-9);
     this.floors = new Float32Array(this.w * this.d).fill(-9);
+    this.water = new Uint8Array(this.w * this.d);
   }
   private at(x: number, z: number) {
     const a = Math.floor((x - this.x + EDGE) / SIDE),
       b = Math.floor((z - this.z + EDGE) / SIDE);
     return a < 0 || b < 0 || a >= this.w || b >= this.d ? -1 : b * this.w + a;
   }
-  private dot(x: number, y: number, z: number) {
+  private dot(x: number, y: number, z: number, wet: boolean) {
     const i = this.at(x, z),
       h = y - this.base;
     if (i < 0) return;
+    if (wet && h < FLOOR) this.water[i] = 1;
     if (h > this.tops[i]) this.tops[i] = h;
     if (h < FLOOR) {
       if (h > this.floors[i]) this.floors[i] = h;
     } else if (h < LEVELS * STEP) this.cubes[i] |= 1 << Math.floor(h / STEP);
   }
   /** One triangle, felt all over by points closer to each other than half a cube. */
-  add(a: V3, b: V3, c: V3) {
+  add(a: V3, b: V3, c: V3, wet = false) {
     const l = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
       n = Math.min(400, Math.max(1, Math.ceil(Math.max(l(a, b), l(b, c), l(c, a)) / (SIDE * 0.48))));
     for (let i = 0; i <= n; i++)
@@ -53,7 +57,7 @@ export class Mass {
         const u = i / n,
           v = k / n,
           w = 1 - u - v;
-        this.dot(a[0] * w + b[0] * u + c[0] * v, a[1] * w + b[1] * u + c[1] * v, a[2] * w + b[2] * u + c[2] * v);
+        this.dot(a[0] * w + b[0] * u + c[0] * v, a[1] * w + b[1] * u + c[1] * v, a[2] * w + b[2] * u + c[2] * v, wet);
       }
   }
   /** Something between two heights of the world at this point. */
@@ -77,6 +81,11 @@ export class Mass {
   floor(x: number, z: number) {
     const i = this.at(x, z);
     return i < 0 || this.floors[i] < -8 ? -Infinity : this.base + this.floors[i];
+  }
+  /** Water of a pool, of a pond or of a basin low enough to step into. */
+  wet(x: number, z: number) {
+    const i = this.at(x, z);
+    return i >= 0 && this.water[i] > 0;
   }
   /** First cube on a ray of length 1: distance, and the side it was entered by. */
   ray(o: V3, d: V3, far: number): { t: number; n: V3 } | null {

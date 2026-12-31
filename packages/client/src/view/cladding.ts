@@ -121,8 +121,11 @@ export function coat(m: Mesh, from: number, floor: number, mat: number, rag: boo
   paint.set(l[seed % l.length]);
   if (hue) {
     paint.getHSL(hsl);
-    // Same pattern, light of another age.
-    paint.setHSL(hue, Math.max(0.34, hsl.s), Math.min(0.82, hsl.l));
+    // Same pattern, light of another age. Plants only go from olive to a blue green, wood from grey to honey, and nobody
+    // paints a whole tower in pink: glazes and shells keep a hint of it.
+    if (coat === 'living') paint.setHSL(0.2 + hue * 0.2, hsl.s, hsl.l);
+    else if (coat === 'timber') paint.setHSL(0.055 + hue * 0.055, hsl.s * (0.7 + hue * 0.5), hsl.l);
+    else paint.setHSL(hue, coat === 'solar' ? Math.max(0.34, hsl.s) : 0.17, Math.min(0.82, hsl.l));
   }
   const skin =
     rag && mat !== SALVAGE

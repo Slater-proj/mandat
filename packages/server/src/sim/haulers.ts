@@ -22,7 +22,6 @@ import {
   RESOURCE_KEYS,
   RESOURCES,
   type Resource,
-  ROAD_CAPACITY,
   ROAD_TIME,
   runCost,
   TICKS_PER_HOUR,
@@ -382,7 +381,7 @@ export function lorriesHourly(w: World) {
           continue;
         }
         time += ROAD_TIME[w.road[q]];
-        jam += w.traffic[q] / ROAD_CAPACITY[w.road[q]];
+        jam += w.traffic[q] / w.carries(q);
         w.traffic[q] += 1.8;
       }
       const t: TripDTO = {

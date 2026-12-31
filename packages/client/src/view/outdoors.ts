@@ -11,6 +11,7 @@ import { FOLK, furrow, stroll } from './gaits.ts';
 import type { Work } from './handtools.ts';
 import { SEA } from './life.ts';
 import { uni } from './look.ts';
+import { outline } from './outline.ts';
 import { TOOLS, type Tool, tool } from './tools.ts';
 import type { View } from './view.ts';
 
@@ -103,8 +104,13 @@ export class Outdoors {
       b = v.yAt(x - Math.sin(ry) * half, z - Math.cos(ry) * half);
     this.put(k, x, (a + b) / 2, z, ry, sc, -Math.atan2(a - b, half * 2));
   }
+  /** The forty patrol cars of a big town, door handles included, and what is left of them from the sky. */
+  private patrols: T.BufferGeometry[] = [];
   draw(wide: boolean, dt: number) {
     const v = this.v;
+    this.patrols[0] ??= this.m.patrol.geometry;
+    this.m.patrol.geometry =
+      v.zoom > 14 && !v.pilot.on ? (this.patrols[1] ??= outline(this.patrols[0])) : this.patrols[0];
     for (const k of TOOLS) this.n[k] = 0;
     const fell = new Map<number, { m: T.Matrix4; c: T.Color }[]>();
     if (v.beat) this.t += dt * Math.min(2, v.beat);

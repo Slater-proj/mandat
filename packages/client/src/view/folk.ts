@@ -55,7 +55,7 @@ import { busy, craned, step, steps } from './rise.ts';
 import { Saloon } from './saloon.ts';
 import { seaside } from './seaside.ts';
 import { atWork, LIFT } from './sirens.ts';
-import { bulkOf } from './solids.ts';
+import { AIR, bulkOf } from './solids.ts';
 import { aside } from './squares.ts';
 import { hash } from './surface.ts';
 import { HGV, links, planOf } from './traffic.ts';
@@ -82,12 +82,15 @@ import {
 /** Closer than this, one can tell a rim from a disc. */
 export function tune(view: View, n: number[]) {
   const close = view.zoom < (S.opts.look ? 13 : 8) || view.pilot.on,
-    distant = !close && view.zoom > 22;
+    // A scooter is a quarter of a car: seen from half as high, it is already a dash.
+    distant = close ? 0 : view.zoom > 22 ? 2 : view.zoom > 11 ? 1 : 0,
+    light = (i: number) => i === 3 || i === 4 || i >= view.idle;
   if (close !== view.close || distant !== view.distant) {
     view.close = close;
     view.distant = distant;
     if (!close)
-      for (let i = 1; i < view.actors.length; i++) view.actors[i].geometry = distant ? view.speck(i) : view.bare[i];
+      for (let i = 1; i < view.actors.length; i++)
+        view.actors[i].geometry = distant > (light(i) ? 0 : 1) ? view.speck(i) : view.bare[i];
   }
   if (!close) return;
   // One new model per picture at most: nobody feels it.
@@ -179,21 +182,36 @@ export function moveActors(view: View, t: number, sec: number) {
   // People step aside for each other before anybody is drawn.
   const walkers: (Walker & { tr: Journey; was: number; p: Paced })[] = [],
     // Children by the hand: they walk beside their parent, on the side of the houses.
-    led: Journey[] = [];
+    led: Journey[] = [],
+    share = view.share.now;
   if (!wide)
     for (const tr of S.trips.values()) {
       if (tr.m || tr.rest || inside(tr) || tr.i === view.pilot.who) continue;
-      if (guide(S.trips, tr)) {
+      const hand = guide(S.trips, tr);
+      if (share < 1 && hash((hand ?? tr).i) > share && S.follow !== tr.i && S.agent?.id !== tr.i) continue;
+      if (hand) {
         led.push(tr);
         continue;
       }
       // Thousands of people walk in the region: those far from the player are looked for again a little later.
       if ((view.later.get(tr) ?? 0) > sec) continue;
-      const followed = S.follow === tr.i || S.agent?.id === tr.i;
+      const followed = S.follow === tr.i || S.agent?.id === tr.i,
+        // Seen from above: found again each in their turn, and carried straight on in between.
+        old = view.turns > 1 && !followed ? view.paces.get(tr) : undefined;
+      if (old && (view.frames + tr.i) % view.turns) {
+        const p = onward(old, tr.e);
+        if (view.sight.has(p.x, view.lift, p.z, 0.3))
+          walkers.push({ id: tr.i, x: p.x, z: p.z, a: p.a, side: tr.side, tr, was: tr.side, p });
+        continue;
+      }
       // Far out of the picture: no need to know exactly where.
       const by = view.along(tr, tr.e / (tr.L || 1));
       if (!followed) {
-        if (!view.sight.has(by.x, view.lift, by.z, 2.2)) continue;
+        if (!view.sight.has(by.x, view.lift, by.z, 2.2)) {
+          // Two screens away: nobody gets here before the next time somebody looks.
+          if (!view.pilot.on) view.later.set(tr, sec + 0.25 + (tr.i % 8) * 0.02);
+          continue;
+        }
         const off = view.sight.beyond(by.x, by.z);
         if (off) {
           view.later.set(tr, sec + Math.min(1, off / 12));
@@ -203,11 +221,12 @@ export function moveActors(view: View, t: number, sec: number) {
       const far = view.pilot.on ? view.sight.far(by.x, by.z) : 0,
         // Two hundred metres away, a step is less than a pixel: one picture in four finds them again, each in their turn.
         kept = far > HAZY && !followed ? view.paces.get(tr) : undefined,
-        p = kept && (view.frames + tr.i) & 3 ? kept : pace(view, tr, tr.e, tr.side, far > HAZY);
-      if (far > HAZY) view.paces.set(tr, p);
+        p = kept && (view.frames + tr.i) & 3 ? kept : pace(view, tr, tr.e, tr.side, far > HAZY || view.turns > 1);
+      if (far > HAZY || view.turns > 1) view.paces.set(tr, p);
       if (!followed && !view.sight.has(p.x, view.lift, p.z, 0.3)) continue;
       walkers.push({ id: tr.i, x: p.x, z: p.z, a: p.a, side: tr.side, tr, was: tr.side, p });
     }
+  view.share.count(walkers.length, view.crowdest);
   view.lapse = Math.min(0.1, Math.max(0, sec - view.jostled));
   view.tread.begin(view.lapse * Math.min(3, view.beat));
   jostle(walkers, view.lapse * Math.min(2, view.beat));
@@ -215,7 +234,7 @@ export function moveActors(view: View, t: number, sec: number) {
   if (!wide)
     for (const { tr, side, was, p: q } of walkers) {
       tr.side = side;
-      const p = side === was ? q : pace(view, tr, tr.e, side),
+      const p = side === was ? q : view.turns > 1 ? shoulder(q, side - was) : pace(view, tr, tr.e, side),
         street = p.off < 0.27;
       view.tread.mark(tr.i, p.x, p.z, p.a, tr.t);
       if (street && !view.solid) view.traffic.meet(p.x, p.z);
@@ -454,18 +473,23 @@ export function feet(view: View, id: number, x: number, y: number, z: number, a:
   if (h) {
     view.contact.sit(id, h.x, y, h.z, h.a);
     view.traffic.meet(h.x, h.z);
-    return { x: h.x, y: view.yRoad(h.x, h.z) + (h.down ? 0.008 : -0.012), z: h.z, a: h.a };
+    return { x: h.x, y: view.solids.stairs(h.x, h.z) + (h.down ? 0.008 : -AIR), z: h.z, a: h.a };
   }
   if (lying || id === view.pilot.who || (act && SEATED_ACTS.has(act))) {
     view.contact.sit(id, x, y, z, a);
     return { x, y, z, a };
   }
-  const s = view.contact.step(id, x, y, z, a),
+  const s = view.contact.step(id, x, y, z, a, undefined, view.turns > 1 && (view.frames + id) % view.turns !== 0),
     from = view.yRoad(x, z);
   // Drivers see them where they really stand.
   view.traffic.meet(s.x, s.z);
   // On a plot the ground is flat; in the street it goes with the slope and the kerb.
-  return { x: s.x, y: Math.abs(y - from) < 0.08 ? y + view.yRoad(s.x, s.z) - from : y, z: s.z, a: s.a };
+  return {
+    x: s.x,
+    y: Math.abs(y - from) < 0.08 ? y + (view.pilot.on ? view.solids.stairs(s.x, s.z) : view.yRoad(s.x, s.z)) - from : y,
+    z: s.z,
+    a: s.a,
+  };
 }
 export function body(
   view: View,
@@ -604,6 +628,13 @@ export function folks(
 /** From how far, in cells, passers-by are only followed roughly. */
 const HAZY = 14;
 /** `rough`: far away, the way of the street is the way they look. */
+/** A step further the way they were going, since the last time they were looked for. */
+const onward = (p: Paced, e: number): Paced => {
+  const d = Math.max(0, Math.min(0.4, e - p.e));
+  return d ? { ...p, x: p.x + Math.sin(p.a) * d, z: p.z + Math.cos(p.a) * d } : p;
+};
+/** A shoulder's width to the side, for whoever makes room. */
+const shoulder = (p: Paced, d: number): Paced => ({ ...p, x: p.x - Math.cos(p.a) * d, z: p.z + Math.sin(p.a) * d });
 export function pace(view: View, tr: Journey, e: number, side: number, rough = false): Paced {
   // Between the kerb and the plots, shoulders included: nobody walks on the garden walls.
   const way = planOf(tr),
@@ -651,6 +682,7 @@ export function pace(view: View, tr: Journey, e: number, side: number, rough = f
     a: far > 0.01 ? Math.atan2(q.x - o.x, q.z - o.z) : p.a,
     // Distance to the middle of the street: below a quarter of a cell, one is among the cars.
     off: Math.max(Math.abs(p.x - mid.x), Math.abs(p.z - mid.z)),
+    e,
   };
 }
 /** Drivers walk to their car before it starts, and from it to the door once it has stopped. */
@@ -701,9 +733,30 @@ export function board(view: View, n: number[]) {
   }
 }
 /** Everything on wheels that waits for its owner. */
+/** Everything on wheels that waits, as last looked for: the arguments of `actor`. */
+interface Parked {
+  key: number;
+  k: number;
+  id: number;
+  x: number;
+  z: number;
+  a: number;
+  up: number;
+}
+const parked: { at: number; l: Parked[] } = { at: -1, l: [] };
 export function standing(view: View, n: number[]) {
   if (view.wasUnder) return;
-  const R = view.zoom * 1.8 + 4,
+  // They do not move: from above, four times a second is enough to see who has left and who has come.
+  const now = performance.now();
+  if (view.turns < 2 || now - parked.at > 250) {
+    parked.at = now;
+    parked.l = waiting(view);
+  }
+  for (const p of parked.l) if (S.rest.has(p.key)) actor(view, n, p.k, p.id, p.x, p.z, p.a, 0, 0, p.up);
+}
+function waiting(view: View): Parked[] {
+  const l: Parked[] = [],
+    R = view.zoom * 1.8 + 4,
     // Bicycles of the town: the server counts them where they are going. Here each one waits for its rider.
     coming = new Map<number, number>();
   for (const j of S.trips.values())
@@ -721,19 +774,17 @@ export function standing(view: View, n: number[]) {
     const kind = kindOf(key),
       // A car park has floors; along the street the ground decides.
       up = s.y === undefined ? 0 : view.yBase(b.x, b.y, b.n) + s.y - view.yRoad(s.x, s.z);
-    actor(
-      view,
-      n,
-      kind === 1 || kind === 5 ? 1 : kind === 3 ? view.idle : view.idle + 1,
-      -ownerOf(key),
-      s.x,
-      s.z,
-      s.a,
-      0,
-      0,
+    l.push({
+      key,
+      k: kind === 1 || kind === 5 ? 1 : kind === 3 ? view.idle : view.idle + 1,
+      id: -ownerOf(key),
+      x: s.x,
+      z: s.z,
+      a: s.a,
       up,
-    );
+    });
   }
+  return l;
 }
 /** Platforms in the picture tonight, with the mayor on them. Who is up there, and what each square is doing. */
 export function speakers(view: View, near: Set<number>) {
@@ -924,6 +975,8 @@ export function crowd(view: View, n: number[], wide: boolean) {
       foot = climbs && !view.play.seated.has(id) && !fresh && view.zoom < 45 ? view.play.stairs(b, id) : null,
       X0 = foot?.x ?? b.x + k / 2 + x * c + z * s,
       Z0 = foot?.z ?? b.y + k / 2 - x * s + z * c,
+      // In the garden of a villa, from close enough to see it: around the pool.
+      side = act === 8 && view.zoom < 12 ? view.solids.dry(X0, Z0) : null,
       // Through the door and around the furniture, never through the glass.
       bend =
         GATES[b.type] && view.zoom < 45
@@ -938,8 +991,8 @@ export function crowd(view: View, n: number[], wide: boolean) {
     const goal = act === 1 && !hears ? rot + Math.PI : face + rot,
       at = view.tread.put(
         id,
-        bend?.[0] ?? X0,
-        bend?.[1] ?? Z0,
+        bend?.[0] ?? side?.[0] ?? X0,
+        bend?.[1] ?? side?.[1] ?? Z0,
         goal,
         b.id,
         // Listeners come from the street, never through the platform.

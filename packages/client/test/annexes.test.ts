@@ -83,6 +83,42 @@ describe('cotes et assemblage', () => {
     expect(added).toBeGreaterThan(6);
     expect(touch).toBeGreaterThan(3);
   });
+  it('personne n’agrandit sa maison dans la piscine', () => {
+    /** Triangles of water, and those of them with something built straight above. */
+    const water = (g: ReturnType<typeof model>) => {
+      const [p, c] = [g.attributes.position.array, g.attributes.color.array];
+      let [all, roofed] = [0, 0];
+      for (let i = 0; i < p.length; i += 9) {
+        const [x, y, z] = [0, 1, 2].map((j) => (p[i + j] + p[i + 3 + j] + p[i + 6 + j]) / 3);
+        if (y > 0.05 || !(c[i + 2] > c[i] * 1.8 && c[i + 2] > c[i + 1] * 0.9)) continue;
+        all++;
+        for (let e = 0; e < p.length; e += 9) {
+          const [ax, az, bx, bz, cx, cz] = [0, 2, 3, 5, 6, 8].map((j) => p[e + j]),
+            area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+          if (Math.abs(area) < 0.02 || Math.max(p[e + 1], p[e + 4], p[e + 7]) < 0.3) continue;
+          const s = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area,
+            t = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
+          if (s >= 0 && t >= 0 && s + t <= 1) {
+            roofed++;
+            break;
+          }
+        }
+      }
+      return { all, roofed, n: p.length };
+    };
+    let pools = 0,
+      wings = 0;
+    for (const n of [2, 3])
+      for (let v = 0; v < 12; v++) {
+        const [bare, grown] = [water(model('res', 1, v, n)), water(model('res', 1, v, n, 2))];
+        if (grown.n > bare.n) wings++;
+        pools += grown.all;
+        // The eaves of the house may reach over the edge: the wings add nothing to that.
+        expect(grown.roofed, `villa ${n} ${v}`).toBeLessThanOrEqual(bare.roofed);
+      }
+    expect(pools).toBeGreaterThan(20);
+    expect(wings).toBeGreaterThan(12);
+  });
   it('la véranda part du mur du fond', () => {
     let n = 0;
     for (let g = 1; g < 120; g++) {

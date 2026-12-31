@@ -504,7 +504,8 @@ export class Fighter {
       deep: (x, z) => {
         const X = Math.floor(x),
           Z = Math.floor(z);
-        if (!inMap(X, Z) || S.road[idx(X, Z)] || S.at[idx(X, Z)]) return 0;
+        if (inMap(X, Z) && S.at[idx(X, Z)]) return s.deep(x, z);
+        if (!inMap(X, Z) || S.road[idx(X, Z)]) return 0;
         return Math.max(0, (sea - this.v.yAt(x, z)) / M);
       },
       blocks: (x, z) => this.blocks(x, z),

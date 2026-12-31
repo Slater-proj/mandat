@@ -201,9 +201,16 @@ export class Contact {
    * Where somebody really is, wanted at (x, z) and looking towards `a`. Asked twice on the same picture, the answer is
    * the same.
    */
-  step(id: number, x: number, y: number, z: number, a: number, r = GIRTH): Readonly<Body> {
+  /** `coast`: seen from above, not their turn to look where they go. They keep their distance from the way. */
+  step(id: number, x: number, y: number, z: number, a: number, r = GIRTH, coast = false): Readonly<Body> {
     let s = this.all.get(id);
     if (s?.seen === this.n) return s;
+    if (coast && s && this.n - s.seen < 5 && Math.hypot(x - s.wx, z - s.wz) < 0.3) {
+      s.x += x - s.wx;
+      s.z += z - s.wz;
+      Object.assign(s, { wx: x, wz: z, a, y, seen: this.n });
+      return s;
+    }
     const lost = s && Math.hypot(x - s.x, z - s.z) > FAR;
     if (!s || lost || this.n - s.seen > 30 || s.jam > STUCK) {
       const [X, Z] = this.nearest(x, y, z, r);

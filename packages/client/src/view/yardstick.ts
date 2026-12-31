@@ -350,6 +350,8 @@ export interface Paced {
   z: number;
   a: number;
   off: number;
+  /** How far along the way this was, in cells. */
+  e: number;
 }
 /** Rhythm of a held terrain brush, in milliseconds. */
 export const BEAT = 150;

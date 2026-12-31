@@ -980,7 +980,7 @@ function mall(p: Plot) {
     }
   // Fountain in the middle of the aisle, benches, plants.
   k.cyl(0, 0.03, H.z, 0.11, 0.105, 0.026, '#eeece4', 28)
-    .cyl(0, 0.05, H.z, 0.094, 0.094, 0.004, '#4fb3d0', 28, 0.25)
+    .cyl(0, 0.05, H.z, 0.094, 0.094, 0.004, '#4fb3d0', 28)
     .cyl(0, 0.05, H.z, 0.016, 0.01, 0.05, '#eeece4', 14)
     .cyl(0, 0.1, H.z, 0.036, 0.044, 0.01, '#eeece4', 20);
   for (const x of [-1.2, -0.6, 0.6, 1.2]) {

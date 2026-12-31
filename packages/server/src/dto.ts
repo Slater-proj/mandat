@@ -32,6 +32,7 @@ import {
   type PurseId,
   protoName,
   RES_NAMES,
+  ROAD_CAPACITY,
   ROOTS,
   type RumourDTO,
   SHIFTS,
@@ -845,5 +846,9 @@ export function layer(w: World, id: string): Uint8Array | null {
               : id === 'traffic'
                 ? w.traffic
                 : (w.cover as Record<string, Uint8Array>)[id];
-  return src ? Uint8Array.from(src, (v) => Math.min(255, id === 'traffic' ? v * 2.5 : Math.min(v * 1.6, 160))) : null;
+  if (!src) return null;
+  // Red is a full street, whatever the size of the town: a small street of a small town is full at 36.
+  if (id === 'traffic')
+    return Uint8Array.from(src, (v, i) => Math.min(255, (v * 2.5 * ROAD_CAPACITY[1]) / Math.max(1, w.carries(i, 1))));
+  return Uint8Array.from(src, (v) => Math.min(v * 1.6, 160));
 }

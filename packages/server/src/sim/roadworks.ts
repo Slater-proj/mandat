@@ -11,7 +11,6 @@ import {
   jobCost,
   MAP,
   mendCost as priceOf,
-  ROAD_CAPACITY,
   ROADWORKS,
   type Roadworks,
   stageOf,
@@ -31,7 +30,7 @@ export function mend(w: World, i: number) {
 }
 /** Chance in 256 for a cell to lose a point today. */
 const fade = (w: World, i: number, winter: boolean) =>
-  26 + Math.min(2, w.traffic[i] / ROAD_CAPACITY[w.road[i]]) * 34 + (winter ? 14 : 0);
+  26 + Math.min(2, w.traffic[i] / w.carries(i)) * 34 + (winter ? 14 : 0);
 
 /** One day of wheels, rain and frost. */
 export function streetsDaily(w: World) {

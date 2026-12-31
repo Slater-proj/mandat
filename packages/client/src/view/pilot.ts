@@ -1049,6 +1049,7 @@ export class Pilot {
       // Walls, hedges and trunks as they are drawn; water up to the knees at most.
       solid: (x, z) =>
         v.solids.solid(x, z) ||
+        v.solids.wet(x, z) ||
         (!S.road[idx(Math.floor(x), Math.floor(z))] &&
           !S.at[idx(Math.floor(x), Math.floor(z))] &&
           v.yAt(x, z) < SEA - 0.08),

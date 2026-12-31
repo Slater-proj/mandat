@@ -936,7 +936,7 @@ function louvre(c: Carver) {
         0.018,
         0.045,
         '#8b8f8e',
-      ).lid(turn(v, 0, 0.94, s * 0.036, e * 0.036 + 0.05), 0.048, WATER, 0.18);
+      ).lid(turn(v, 0, 0.94, s * 0.036, e * 0.036 + 0.05), 0.048, WATER);
     }
   // Lamps of the Second Empire, benches, clipped trees towards the street.
   for (const x of [-1.05, -0.5, 0.5, 1.05])

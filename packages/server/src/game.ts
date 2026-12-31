@@ -149,7 +149,7 @@ export class Game {
       this.world.title ||= 'Première partie';
       log(`Monde chargé : jour ${this.world.day}, ${this.world.agents.size} habitants`);
       const missed = Math.min(CONFIG.catchupDays, ((Date.now() - s.savedAt) / 86400_000) * this.pace);
-      if (missed > 0.01) await this.skip(missed, 'Rattrapage du temps d’arrêt');
+      if (missed > 0.01) await this.skip(missed, 'Rattrapage du temps d’arrêt', CONFIG.catchupMin * 60_000);
     } else await this.fresh(CONFIG.seed || randomBytes(4).readUInt32LE());
     this.lastSave = Date.now();
     this.due = performance.now();
@@ -267,20 +267,26 @@ export class Game {
   /** Share of the fast-forward already lived, for whoever waits at the door. */
   done = 0;
   /** Sliced fast-forward that never blocks connections. */
-  async skip(days: number, why = 'Avance rapide') {
+  /** `most`: real time it may take, in milliseconds. */
+  async skip(days: number, why = 'Avance rapide', most = Number.POSITIVE_INFINITY) {
     if (this.busy) throw new Error('Une avance rapide est déjà en cours');
     this.busy = true;
     let n = Math.round(days * TICKS_PER_DAY);
-    const all = n;
+    const all = n,
+      from = performance.now();
     log(`${why} : ${days.toFixed(1)} jours de jeu`);
     try {
       while (n > 0) {
         const t = performance.now();
+        if (t - from > most) {
+          log(`${why} : arrêt après ${Math.round(most / 60_000)} min, ${(n / TICKS_PER_DAY).toFixed(1)} jours laissés`);
+          break;
+        }
         while (n > 0 && performance.now() - t < 40) {
           this.advance();
           n--;
         }
-        this.done = 1 - n / all;
+        this.done = Math.max(1 - n / all, (performance.now() - from) / most);
         this.flushIdle();
         await new Promise((r) => setImmediate(r));
       }
