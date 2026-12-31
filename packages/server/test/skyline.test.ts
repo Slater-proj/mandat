@@ -8,7 +8,7 @@ import { withPlayer } from './helpers.ts';
 /** Nine plots around the middle of a field, `lv` each, in a town of `pop` people. */
 function street(lv: number, pop: number) {
   const { w, c } = withPlayer(42);
-  w.opts.progress = false;
+  w.opts.progress = 0;
   let at = -1;
   for (let i = 0; i < w.at.length && at < 0; i++) {
     const [x, y] = [i % 160, Math.floor(i / 160)];
