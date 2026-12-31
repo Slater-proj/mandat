@@ -268,6 +268,8 @@ export interface Agent {
   since: number;
   why: [string, number][];
   workDay: number;
+  /** Block in which they have bought the flat they live in. */
+  flat?: number;
   /** When the dog last went out, for those who have one. */
   walk?: number;
   vote: string;

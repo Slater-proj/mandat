@@ -4,7 +4,7 @@
  */
 import { BUILDINGS, LOFT } from '@mandat/shared';
 import { apply } from './commands.ts';
-import { buildingPrice, buy } from './estate.ts';
+import { buildingPrice, buy, settled } from './estate.ts';
 import { decay, rescuePrice } from './evolve.ts';
 import { household, mark, remember, setHome } from './people.ts';
 import { no, ok, type Result } from './result.ts';
@@ -105,7 +105,7 @@ function programme(w: World, c: City, ruins: Building[]) {
 function moveIn(w: World, b: Building) {
   const a = w.agents.get(b.owner);
   if (!a || a.city !== b.city || a.way || a.jail || a.home === b.id) return;
-  if (a.owns.includes(a.home)) return;
+  if (settled(w, a)) return;
   const fam = household(w, a);
   if (fam.length > w.cap(b)) return;
   for (const f of fam) setHome(w, f, b);

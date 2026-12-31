@@ -6034,3 +6034,79 @@ details summary {
   color: var(--email);
   font-size: 14px;
 }
+/* The film of a town: a model on a table, the years above it, the thread of time below. */
+.modal.growth {
+  width: min(980px, 100%);
+  padding: 16px 18px;
+  gap: 10px;
+  overflow: hidden;
+}
+.growth header {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.growth .year {
+  font-size: 1.9rem;
+  line-height: 1;
+  color: var(--email2);
+  font-variant-numeric: tabular-nums;
+}
+.growth header .x {
+  margin-left: auto;
+  align-self: center;
+}
+.growth .table {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 40%, #dcebf4, #a9c6da);
+}
+.growth canvas {
+  display: block;
+  width: 100%;
+  height: min(62dvh, 560px);
+}
+.growth .table .muted {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.growth .told {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  text-align: center;
+  font-weight: 600;
+  color: #fff;
+  text-shadow:
+    0 1px 3px #0e1a38,
+    0 0 14px #0e1a38b0;
+  animation: told 0.5s ease-out;
+}
+@keyframes told {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .growth .told {
+    animation: none;
+  }
+}
+.growth footer {
+  justify-content: stretch;
+}
+.growth footer input {
+  flex: 1;
+  min-width: 60px;
+}
+.growth footer small {
+  margin: 0;
+  min-width: 14ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

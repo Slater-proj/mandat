@@ -18,6 +18,8 @@ export const landPrice = (w: World, i: number, index = w.cities[w.owner[i] - 1]?
   Math.round((160 + w.value[i] * 16) * index);
 /** Share of a rent the owner keeps, and days of it a buyer pays for. */
 const LET = 0.62,
+  /** What a household keeps aside after buying its flat. */
+  SPARE = 900,
   YIELD = 144;
 /** Market price of a building with its land. */
 export function buildingPrice(w: World, b: Building): number {
@@ -35,11 +37,49 @@ export function buildingPrice(w: World, b: Building): number {
   // A tower is worth the rents it brings in: nobody sells four years of them for one.
   return Math.round(b.type === 'res' ? Math.max(bricks, fairRent(w, b) * LET * w.cap(b) * YIELD) : bricks);
 }
+/** Price of the flat of a household: its share of the block. */
+export const flatPrice = (w: World, b: Building, adults = 1) =>
+  Math.round((buildingPrice(w, b) / Math.max(1, w.cap(b))) * adults);
+/** Does somebody live in what they, or the person they live with, own? */
+export const settled = (w: World, a: Agent, h = a.home) => {
+  const p = a.partner ? w.agents.get(a.partner) : undefined;
+  return !!h && (a.flat === h || p?.flat === h || a.owns.includes(h) || !!p?.owns.includes(h));
+};
+/** What an agency takes on the sale of a flat. */
+const AGENCY = 0.05;
+/** Hands a flat back: a company buys it, and lets it until somebody wants it for good. */
+export function sellFlat(w: World, a: Agent) {
+  const b = w.buildings.get(a.flat ?? 0);
+  a.flat = 0;
+  if (!b || b.dead) return remember(w, a, 'A tout perdu avec son appartement', -26);
+  const paid = Math.round(flatPrice(w, b, adultsOf(w, a)) * (1 - AGENCY));
+  w.cities[b.city].till.firms -= paid;
+  a.money += paid;
+}
+/** The mayor pulls the block down: those who had bought there get what their flat was worth. Returns the sum. */
+export function repayFlats(w: World, b: Building): number {
+  let sum = 0;
+  if (b.dead) return sum;
+  for (const id of b.res) {
+    const a = w.agents.get(id);
+    if (!a || a.flat !== b.id) continue;
+    const due = flatPrice(w, b, adultsOf(w, a));
+    a.flat = 0;
+    a.money += due;
+    sum += due;
+  }
+  return sum;
+}
+const adultsOf = (w: World, a: Agent) => {
+  const p = a.partner ? w.agents.get(a.partner) : undefined;
+  return p && p.home === a.home ? 2 : 1;
+};
 /** Rent per adult and per day that the place deserves. */
 export const fairRent = (w: World, b: Building) =>
   (7 + w.value[w.cellOf(b)] * 0.16 + b.q * 4 + b.lv) * w.cities[b.city].realty.index;
 export const wealth = (w: World, a: Agent) => {
-  let v = a.money;
+  const flat = a.flat ? w.buildings.get(a.flat) : undefined;
+  let v = a.money + (flat ? flatPrice(w, flat, adultsOf(w, a)) : 0);
   for (const id of a.owns) {
     const b = w.buildings.get(id);
     if (b) v += buildingPrice(w, b);
@@ -52,9 +92,11 @@ export function classOf(w: World, a: Agent): number {
     const p = a.parents.map((id) => w.agents.get(id)).find(Boolean);
     return p ? classOf(w, p) : 1;
   }
-  const v = a.money + a.wage * 45 + (w.age(a) >= RETIRE ? 1800 : 0) + a.owns.length * 4500;
+  const v = a.money + a.wage * 45 + (w.age(a) >= RETIRE ? 1800 : 0) + a.owns.length * 4500 + (a.flat ? FLAT : 0);
   return v < 2200 ? 0 : v < 7500 ? 1 : v < 17000 ? 2 : v < 42000 ? 3 : 4;
 }
+/** What a flat of one's own weighs in the standing of somebody. */
+const FLAT = 2500;
 const income = (w: World, a: Agent) => (a.job ? a.wage : w.age(a) >= RETIRE ? PENSION : BENEFIT);
 /** What someone can put into rent every day. */
 export function budgetOf(w: World, a: Agent): number {
@@ -84,7 +126,7 @@ export const yielding = (o: Agent, h: Building) => clamp(1.1 - o.owns.length * 0
 /** Pays for a roof, one day and one adult. Owners only pay for upkeep and taxes. Returns the share that could be paid. */
 export function payHome(w: World, c: City, a: Agent, h: Building): number {
   const tax = c.taxes.property * 0.7;
-  if (a.owns.includes(h.id) || (a.partner && w.agents.get(a.partner)?.owns.includes(h.id))) {
+  if (settled(w, a, h.id)) {
     spend(w, a, 5);
     a.money -= tax;
     return 1;
@@ -158,11 +200,26 @@ export function estateDaily(w: World, c: City) {
     if (age < 24 || a.jail || a.way) continue;
     if (a.owns.length) a.owns = a.owns.filter((id) => w.buildings.get(id)?.owner === a.id);
     const h = w.buildings.get(a.home);
+    // Whoever has moved out sells.
+    if (a.flat && a.flat !== a.home) sellFlat(w, a);
     // Buying one's home, then a building to let.
     if (h?.type === 'res' && h.lv === 1 && !h.owner && a.money > 3000 && r.chance(0.03)) {
       const price = buildingPrice(w, h);
       if (a.money > price * 1.1) {
         buy(w, a, h, price);
+        c.realty.sales++;
+        mark(w, a, 'Propriétaire de son logement');
+        remember(w, a, 'Enfin propriétaire', 24);
+      }
+    } else if (h?.type === 'res' && h.lv > 1 && h.q > 0 && !settled(w, a) && !a.owns.length && r.chance(0.02)) {
+      // The flat one lives in, once there is enough aside to pay for it and to sleep well.
+      const price = flatPrice(w, h, adultsOf(w, a));
+      if (a.money > price + SPARE) {
+        a.money -= price;
+        a.flat = h.id;
+        const seller = w.agents.get(h.owner);
+        if (seller) seller.money += price;
+        else c.till.firms += price;
         c.realty.sales++;
         mark(w, a, 'Propriétaire de son logement');
         remember(w, a, 'Enfin propriétaire', 24);
@@ -175,6 +232,9 @@ export function estateDaily(w: World, c: City) {
         c.realty.sales++;
         if (a.owns.length === 2) mark(w, a, 'Vit de ses loyers');
       }
+    } else if (a.flat && a.money < -200) {
+      sellFlat(w, a);
+      remember(w, a, 'A dû vendre un bien', -16);
     } else if (a.owns.length && a.money < 0) {
       // Forced sale.
       const b = w.buildings.get(a.owns[a.owns.length - 1])!;
@@ -185,13 +245,7 @@ export function estateDaily(w: World, c: City) {
       remember(w, a, 'A dû vendre un bien', -16);
     }
     // Rent out of reach for too long: eviction, or a cheaper place if there is one (see housing in city.ts).
-    if (
-      h?.type === 'res' &&
-      !a.owns.includes(h.id) &&
-      a.money <= -390 &&
-      h.ask > budgetOf(w, a) * 1.25 &&
-      r.chance(0.05)
-    ) {
+    if (h?.type === 'res' && !settled(w, a) && a.money <= -390 && h.ask > budgetOf(w, a) * 1.25 && r.chance(0.05)) {
       setHome(w, a, null);
       mark(w, a, 'Expulsé·e pour loyers impayés');
       remember(w, a, 'Expulsé·e pour loyers impayés', -34);
@@ -205,7 +259,7 @@ function inequality(w: World, c: City) {
     k = [0, 0, 0, 0, 0];
   for (const a of w.people(c.id)) {
     if (w.age(a) < ADULT) continue;
-    l.push(Math.max(0, a.money) + a.wage * 20 + a.owns.length * 3000 + 200);
+    l.push(Math.max(0, a.money) + a.wage * 20 + a.owns.length * 3000 + (a.flat ? 3000 : 0) + 200);
     k[classOf(w, a)]++;
   }
   l.sort((a, b) => a - b);

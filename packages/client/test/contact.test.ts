@@ -30,6 +30,18 @@ describe('rien ne se traverse', () => {
     expect(crosses(h, [4, 5], [6, 5], 0)).toBe(true);
     expect(crosses(h, [4, 6], [6, 6], 0)).toBe(false);
   });
+  it('vu de haut, qui avance sans regarder regarde quand même si une voiture vient de se garer là', () => {
+    const c = open();
+    c.begin(DT);
+    c.step(1, 5, 0, 5, 0);
+    c.begin(DT);
+    // Nothing there: carried straight on.
+    expect(c.step(1, 5.05, 0, 5, 0, GIRTH, true).x).toBeCloseTo(5.05);
+    c.add(car(5.05, 5));
+    c.begin(DT);
+    const s = c.step(1, 5.05, 0, 5, 0, GIRTH, true);
+    expect(inside(car(5.05, 5), s.x, s.z)).toBe(false);
+  });
   it('voit deux véhicules qui se touchent, à toutes les orientations', () => {
     expect(overlap(car(5, 5), car(5.1, 5))).toBe(true);
     expect(overlap(car(5, 5), car(5.14, 5))).toBe(false);

@@ -23,13 +23,14 @@ import {
   TICKS_PER_DAY,
   UNIT_KINDS,
 } from '@mandat/shared';
-import { FastForward, Send } from 'lucide-preact';
+import { FastForward, Film, Send } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, notify, S, seenCity, send, setPanel, talk } from '../state.ts';
 import { LOOK } from '../view/build.ts';
 import type { View } from '../view/view.ts';
 import { Bar, Chart, days, eur, nf, plural, Sec, Sheet, since } from './bits.tsx';
 import { Lines, Plan } from './command.tsx';
+import { watch } from './growth.tsx';
 import { Atom, Era } from './saga.tsx';
 
 const today = () => Math.floor(S.tick / TICKS_PER_DAY),
@@ -281,6 +282,9 @@ export function Chroniques({ c }: { c: CityDTO }) {
       .sort((x, y) => y[1] - x[1]);
   return (
     <>
+      <button type="button" class="btn" onClick={() => watch(c.id)}>
+        <Film size={18} aria-hidden="true" /> Revoir la ville grandir
+      </button>
       <Era c={c} />
       <Sec t="Population, année après année">
         <Chart xs={a.map((q) => q.y)} ys={a.map((q) => q.pop)} fmt={nf} label={String} />

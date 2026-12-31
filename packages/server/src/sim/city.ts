@@ -43,7 +43,7 @@ import { affinity, lawCost, solace } from './charter.ts';
 import { talent } from './crafts.ts';
 import { districtsDaily } from './districts.ts';
 import { customs } from './economy.ts';
-import { appeal, budgetOf, estateDaily, gradeFor, landPrice, payHome, selfBuilder } from './estate.ts';
+import { appeal, budgetOf, estateDaily, gradeFor, landPrice, payHome, selfBuilder, settled } from './estate.ts';
 import { vigour } from './evolve.ts';
 import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
@@ -771,7 +771,7 @@ function housing(w: World, c: City) {
     const apart = p && p.city === c.id && p.home !== a.home;
     const crowded = h && h.res.length > w.cap(h) && w.rng.chance(0.3);
     // Rent too heavy, or means that call for something better: people move.
-    const tight = h && h.ask > budgetOf(w, a) * 1.15 && !a.owns.includes(h.id) && w.rng.chance(0.06);
+    const tight = h && h.ask > budgetOf(w, a) * 1.15 && !settled(w, a) && w.rng.chance(0.06);
     if (h && !apart && !crowded && !tight && !w.rng.chance(a.mood < 34 ? 0.02 : 0.004)) continue;
     const fam = household(w, a),
       // Requisitioned homes go to whoever sleeps outside, whatever the rent.

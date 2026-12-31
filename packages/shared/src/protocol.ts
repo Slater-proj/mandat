@@ -693,6 +693,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   /** What would voters understand? Asked while typing. */
   z.object({ t: z.literal('grasp'), text: z.string().trim().min(1).max(240) }),
   z.object({ t: z.literal('demo'), city: z.number().int() }),
+  /** The day each building of a town was born, for the film of its growth. */
+  z.object({ t: z.literal('growth'), city: z.number().int() }),
   z.object({ t: z.literal('lapse'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   z.object({ t: z.literal('chat'), id: z.number().int(), text: z.string().trim().min(1).max(240) }),
 ]);
@@ -852,6 +854,8 @@ export interface DemoDTO {
   women: number[];
   men: number[];
   expecting: number;
+  /** Adults who live in what their household owns, in per cent. */
+  own: number;
   born: number;
   died: number;
   /** Average age at death, 0 when nobody died. */
@@ -1701,6 +1705,8 @@ export type ServerMsg =
   | { t: 'paper'; city: number; l: PaperDTO[] }
   | { t: 'grasp'; text: string; theme: string; side: number; p: number }
   | { t: 'demo'; d: DemoDTO }
+  /** Building, day; building, day… */
+  | { t: 'growth'; city: number; lots: number[] }
   | { t: 'say'; text: string }
   | { t: 'error'; msg: string };
 /** Hour, season with how much of it has gone (0 winter begins, 3.99 autumn ends) and hours that pass in a real second. */

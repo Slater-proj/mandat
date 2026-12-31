@@ -23,7 +23,7 @@ import {
   taken,
   WATER,
 } from '@mandat/shared';
-import { buildingPrice, expropriation } from './estate.ts';
+import { buildingPrice, expropriation, repayFlats } from './estate.ts';
 import { lever } from './levers.ts';
 import { remember } from './people.ts';
 import { leaving } from './plunder.ts';
@@ -90,7 +90,9 @@ export function wreck(w: World, c: City, b: Building): number {
       remember(w, a, 'Exproprié·e par la mairie', -30);
     }
   const o = w.agents.get(b.owner);
-  if (o) o.money += buildingPrice(w, b);
+  // Whoever has bought a flat there is paid for it, the owner of the walls for the rest.
+  const flats = repayFlats(w, b);
+  if (o) o.money += Math.max(0, buildingPrice(w, b) - flats);
   if (isPrivate(w, b)) c.boost -= 0.6;
   w.fx.push({ k: 'raze', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
   w.removeBuilding(b);

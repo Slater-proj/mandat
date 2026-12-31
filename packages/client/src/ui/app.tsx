@@ -64,6 +64,7 @@ import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory } from './crafts.tsx';
 import { HoverTag } from './doing.tsx';
+import { Growth } from './growth.tsx';
 import { LorrySheet } from './haulers.tsx';
 import { Headline } from './headline.tsx';
 import { BICO } from './icons.ts';
@@ -1089,6 +1090,7 @@ export function App({ view }: { view: View }) {
       <Crisis />
       <SceneDialog />
       <DebateStage />
+      <Growth />
       <Tribune view={view} />
       <LapseBar />
       <Gate view={view} />

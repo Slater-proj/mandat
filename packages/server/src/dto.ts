@@ -64,7 +64,7 @@ import { crisisDTO } from './sim/crises.ts';
 import { riseOf } from './sim/densify.ts';
 import { kindOf } from './sim/districts.ts';
 import { industryDTO, leasePrice } from './sim/economy.ts';
-import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
+import { buildingPrice, classOf, landPrice, settled } from './sim/estate.ts';
 import { patina, rescuePrice, workPrice } from './sim/evolve.ts';
 import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
@@ -727,7 +727,7 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
     origin: a.origin < 0 ? NATIVE : ORIGINS[a.origin].text,
     story: a.story,
     klass: CLASSES[classOf(w, a)],
-    owns: a.owns.length,
+    owns: a.owns.length + (settled(w, a) && !a.owns.includes(a.home) ? 1 : 0),
     rent: r(w.buildings.get(a.home)?.ask ?? 0),
     goal: a.goal ? GOALS_OF_LIFE[a.goal] : '',
     goalPct: r(goalProgress(w, a)),

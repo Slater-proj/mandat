@@ -278,6 +278,10 @@ export function Population({ c, list }: { c: CityDTO; list: (tabs: ComponentChil
                 <b>{d.span || '…'}</b>
                 <span>âge moyen au décès</span>
               </div>
+              <div>
+                <b>{d.own} %</b>
+                <span>propriétaires de leur logement</span>
+              </div>
             </div>
             <p class="muted">
               {d.expecting

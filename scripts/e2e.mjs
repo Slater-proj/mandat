@@ -810,7 +810,21 @@ try {
               return j ? `m${j.m} ${at(j.f)} > ${at(j.t)} L${(j.L ?? 0).toFixed(1)}` : '';
             };
           return {
-            clashes: view.audit(9),
+            clashes: view.audit(9).map((c) => {
+              const id = +(c.a.match(/^person (-?\d+)$/)?.[1] ?? NaN),
+                j = S.trips.get(id),
+                n = S.crowd.findIndex((v, i) => i % 3 === 0 && v === id),
+                b = n < 0 ? null : S.buildings.get(S.crowd[n + 1]);
+              // What somebody was doing there tells which rule put them in the way.
+              return {
+                ...c,
+                doing: j
+                  ? `trip m${j.m} e${j.e?.toFixed?.(2)} age${j.age?.toFixed?.(1)} rest${j.rest}`
+                  : b
+                    ? `crowd ${b.type}${b.id} n${b.n} at ${b.x},${b.y} act ${S.crowd[n + 2]}`
+                    : '-',
+              };
+            }),
             bodies: [...view.contact.here()].length,
             hulls: view.hard.reduce((s, m) => s + m.count, 0),
             // Who drives there, and what they wait for.

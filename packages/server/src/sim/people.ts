@@ -14,6 +14,7 @@ import {
   type Vec,
 } from '@mandat/shared';
 import { BRAIN_ACTS } from './brain.ts';
+import { sellFlat } from './estate.ts';
 import { raise } from './heritage.ts';
 import { clamp } from './rng.ts';
 import { CONVICTION } from './views.ts';
@@ -248,6 +249,9 @@ export function removeAgent(w: World, a: Agent) {
   // Property goes to the partner, or to the first child.
   const p = w.agents.get(a.partner),
     heir = p ?? a.kids.map((k) => w.agents.get(k)).find(Boolean);
+  // The flat stays with the one who lives there; the others sell it and share.
+  if (a.flat && p && !p.flat && p.home === a.flat) p.flat = a.flat;
+  else if (a.flat && w.buildings.has(a.flat)) sellFlat(w, a);
   for (const id of a.owns) {
     const b = w.buildings.get(id);
     if (!b) continue;

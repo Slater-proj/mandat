@@ -24,7 +24,7 @@ import {
 } from '@mandat/shared';
 import type { WebSocket } from 'ws';
 import { Advisor } from './advisor.ts';
-import { demoDTO, ecoDTO } from './census.ts';
+import { demoDTO, ecoDTO, growthOf } from './census.ts';
 import { CONFIG } from './config.ts';
 import {
   agentDTO,
@@ -1079,6 +1079,9 @@ export class Game {
         if (d) this.send(c, { t: 'demo', d });
         break;
       }
+      case 'growth':
+        if (w.cities[m.city]) this.send(c, { t: 'growth', city: m.city, lots: growthOf(w, m.city) });
+        break;
       case 'layer': {
         const l = layer(w, m.id);
         if (l) this.send(c, { t: 'layer', id: m.id, data: encodeLayer(l) });

@@ -9605,5 +9605,15 @@
   "Vol dans un commerce de {0} : {1} disparus": "Shop theft in {0}: {1} gone",
   "Maison cambriolée à {0} : {1} disparus": "House burgled in {0}: {1} gone",
   "Vol à l’arraché en pleine rue à {0}": "Bag snatched in the street in {0}",
-  "{0} : arrêt après {1} min, {2} jours laissés": "{0}: stopped after {1} min, {2} days left out"
+  "{0} : arrêt après {1} min, {2} jours laissés": "{0}: stopped after {1} min, {2} days left out",
+  "{0}, de la première maison à aujourd’hui": "{0}, from the first house to today",
+  "Cette ville n’a encore rien bâti.": "This town has not built anything yet.",
+  "On déplie la maquette…": "Unfolding the model…",
+  "Revoir": "Watch again",
+  "Lire": "Play",
+  "Date": "Date",
+  "bâtiments": "buildings",
+  "Revoir la ville grandir": "Watch the town grow",
+  "A tout perdu avec son appartement": "Lost everything with their flat",
+  "propriétaires de leur logement": "own their home"
 }

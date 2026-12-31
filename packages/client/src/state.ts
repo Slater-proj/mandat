@@ -309,6 +309,9 @@ export const S = {
   people: { list: [] as PersonLine[], total: 0 },
   eco: null as EcoDTO | null,
   demo: null as DemoDTO | null,
+  /** Building, day it was born, and so on: the town whose film is on. */
+  growth: null as { city: number; lots: number[] } | null,
+  film: -1,
   /** Local newspaper of the last city asked for, and what the server understood of a speech being typed. */
   papers: { city: -1, l: [] as PaperDTO[] },
   grasp: { text: '', theme: '', side: 0, p: 0 },
@@ -859,6 +862,9 @@ function receive(m: ServerMsg) {
       break;
     case 'demo':
       S.demo = m.d;
+      break;
+    case 'growth':
+      S.growth = { city: m.city, lots: m.lots };
       break;
     case 'layer':
       // Sent on the same scale as the overlay, which goes up to 160 (see layer() in dto.ts).

@@ -732,7 +732,6 @@ export function board(view: View, n: number[]) {
     actor(view, n, 0, j.i, x, z, Math.atan2(s.x - d.x, s.z - d.z) + out, 0, 0);
   }
 }
-/** Everything on wheels that waits for its owner. */
 /** Everything on wheels that waits, as last looked for: the arguments of `actor`. */
 interface Parked {
   key: number;
@@ -743,13 +742,15 @@ interface Parked {
   a: number;
   up: number;
 }
-const parked: { at: number; l: Parked[] } = { at: -1, l: [] };
+const parked: { at: number; many: number; l: Parked[] } = { at: -1, many: 0, l: [] };
+/** Everything on wheels that waits for its owner. */
 export function standing(view: View, n: number[]) {
   if (view.wasUnder) return;
-  // They do not move: from above, four times a second is enough to see who has left and who has come.
+  // They do not move: from above, four times a second is enough, unless one has just come or gone.
   const now = performance.now();
-  if (view.turns < 2 || now - parked.at > 250) {
+  if (view.turns < 2 || now - parked.at > 250 || parked.many !== S.rest.size) {
     parked.at = now;
+    parked.many = S.rest.size;
     parked.l = waiting(view);
   }
   for (const p of parked.l) if (S.rest.has(p.key)) actor(view, n, p.k, p.id, p.x, p.z, p.a, 0, 0, p.up);
