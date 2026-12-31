@@ -2,8 +2,8 @@ import { altitude, CELLS, cx, idx, type LineDTO, MAP, pointAt, roundTrip, vehicl
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import { motorway, platforms, railway } from '../src/sim/governor.ts';
-import { around, beside, clash, refreshLines, transportDaily } from '../src/sim/transport.ts';
-import type { World } from '../src/sim/world.ts';
+import { around, beside, clash, network, refreshLines, transportDaily } from '../src/sim/transport.ts';
+import type { Building, World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
 /** Drops a finished station on open ground near a city. */
@@ -52,6 +52,31 @@ describe('les trains', () => {
     refreshLines(w);
     expect(l.id).toBe(w.lines.find((q) => q.k === 'train')!.id);
     expect(w.lines.find((q) => q.k === 'train')!.on).toBe(false);
+  });
+  it('dix-sept gares font un réseau, pas une ligne par paire de gares', () => {
+    // Three towns in a row, every station within reach of every other one and of the edge of the map.
+    const l = Array.from({ length: 17 }, (_, n) => ({ id: n + 1, city: n % 3, x: (n % 3) * 50 + n }) as Building),
+      way = (n: number) => Array<number>(n + 4).fill(0),
+      pairs = l.flatMap((a, n) => [
+        ...l.slice(n + 1).map((b) => ({ a, b: b as Building | null, path: way(Math.abs(a.x - b.x)) })),
+        { a, b: null, path: way(a.x) },
+      ]),
+      kept = network(pairs),
+      between = kept.filter((p) => p.b);
+    expect(pairs.length).toBe(153);
+    expect(kept.length).toBeLessThan(24);
+    // Everybody is served, and one can go from any station to any other.
+    const seen = new Set([1]);
+    for (let k = 0; k < 17; k++)
+      for (const { a, b } of between) if (seen.has(a.id) || seen.has(b!.id)) seen.add(a.id).add(b!.id);
+    expect(seen.size).toBe(17);
+    for (const [p, q] of [
+      [0, 1],
+      [1, 2],
+      [0, 2],
+    ])
+      expect(between.some(({ a, b }) => (a.city === p && b!.city === q) || (a.city === q && b!.city === p))).toBe(true);
+    expect(kept.filter((p) => !p.b)).toHaveLength(3);
   });
   it('ne se percutent jamais, même quand trois gares partagent la voie', () => {
     const { w } = withPlayer(42);

@@ -287,6 +287,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 69 | Ronds de pluie d’un mètre cinquante, même sur l’herbe (vu en photo) | Taille fixe, partout | ✅ quelques centimètres, sur la chaussée et l’eau seulement | 2 |
 | 70 | Le serveur gèle 30 secondes (trouvé par nos simulations de 50 ans) | Un ruisseau bouché cherchait un nouveau lit : à cause d’un arrondi, le même chemin paraissait sans cesse meilleur que lui-même et la recherche recommençait, 4,2 millions de cases au lieu de 4 163 | ✅ 30,7 s ramenées à 0,2 s sur la même sauvegarde ; un test l’empêche de revenir ; les cartes générées sont identiques sur 12 graines | - |
 | 71 | Au bout de dix ans, plus aucun maire n’est réélu et la moitié des habitants sont endettés (trouvé par nos simulations de 50 ans) | Les loyers triplaient sans regarder les salaires ; la rumeur publique n’était pas rapportée à la taille de la ville ; les maires oubliaient leurs promesses | ✅ les loyers s’arrêtent à ce que les gens gagnent, les gros bénéfices se partagent avec les employés, un maire tient sa promesse d’impôts et construit d’abord ce qu’il a promis | 6 |
+| 72 | Le serveur gèle jusqu’à 52 secondes dans une grande région (trouvé par nos simulations de 50 ans) | Une ligne de train pour chaque paire de gares : 193 lignes pour 17 gares, à placer toutes dans le même horaire | ✅ un vrai réseau : chaque gare reliée à ses voisines, une ligne directe par paire de villes, une sortie par ville ; 27 lignes, horaire calculé en 0,3 s | - |
 
 ## Outils : ce qui est décidé
 

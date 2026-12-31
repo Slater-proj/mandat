@@ -205,12 +205,36 @@ function loop(w: World, a: Building): number[] | null {
     }
   return null;
 }
+/**
+ * The lines worth running among all those the tracks allow: from each station to its neighbours, a direct one for every
+ * pair of towns, and one way out of the map per town. A line for every pair of stations makes a hundred and twenty of
+ * them with seventeen stations: no track has room for that many trains, and no railway was ever run so.
+ */
+export function network<P extends { a: Building; b: Building | null; path: number[] }>(pairs: P[]): P[] {
+  const group = new Map<number, number>(),
+    root = (i: number): number => {
+      const up = group.get(i) ?? i;
+      return up === i ? i : root(up);
+    },
+    towns = new Set<string>(),
+    kept = new Set<P>();
+  for (const p of [...pairs].sort((q, o) => q.path.length - o.path.length || q.a.id - o.a.id)) {
+    const { a, b } = p,
+      key = b ? `${Math.min(a.city, b.city)}-${Math.max(a.city, b.city)}` : `${a.city}`,
+      apart = !!b && root(a.id) !== root(b.id);
+    if (!apart && (towns.has(key) || a.city === b?.city)) continue;
+    towns.add(key);
+    kept.add(p);
+    if (b) group.set(root(a.id), root(b.id));
+  }
+  return pairs.filter((p) => kept.has(p));
+}
 /** Train lines of the whole region. */
 function railways(w: World, stations: Building[]): LineDTO[] {
   const out: LineDTO[] = [],
     met = new Set<number>(),
     single = (p: number[]) => p.some((i) => w.rail[i] === 1);
-  for (const { a, b, path } of connectAll(stations, FOUR, railed(w))) {
+  for (const { a, b, path } of network(connectAll(stations, FOUR, railed(w)))) {
     const home = b ? circuit(w, path) : null,
       all = home ? [...path, ...home.slice(1)] : path,
       run = home ? all : berth(w, b ? berth(w, [...path].reverse(), b).reverse() : path, a),
