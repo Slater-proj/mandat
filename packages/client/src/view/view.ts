@@ -1082,6 +1082,10 @@ const CITY = 4;
 /** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
 const GUESTS = { hue: -1 };
 /** Attitudes of somebody who has a seat, a saddle or a rope: they stay where the game puts them. */
+/** One arm's length from the door they leave or reach: somebody pushes it. */
+const ARM = 0.07,
+  atDoor = (t: Journey | undefined) =>
+    !!t && t.m === 0 && !t.w && ((!!t.t && t.L - t.e < ARM) || (!!t.f && !t.from && t.e < ARM));
 const SEATED_ACTS = new Set(['sit', 'ride', 'moto', 'kick', 'ski', 'board', 'climb']);
 /** Where a walker is, which way they face, and how far they are from the middle of the street. */
 interface Paced {
@@ -5060,7 +5064,7 @@ export class View {
         look = this.clothes(id, !!(t?.w || t?.y), commutes(id, t));
       if (/rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
       const child = t?.w ? TODDLER : t?.y ? CHILDHOOD : 1;
-      if (!this.folks(id, look, x, y - 0.02, z, a, undefined, STAND, child))
+      if (!this.folks(id, look, x, y - 0.02, z, a, atDoor(t) ? 'door' : undefined, STAND, child))
         this.body(id, look, x, y - 0.012, z, a, t?.w ? SMALL : 1);
       if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
       return;

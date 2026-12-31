@@ -47,7 +47,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 | | Défaut | Où |
 |---|---|---|
 | A | ✅ Aucune table de cotes : étage de 2,45 à 4,3 m, porte d'atelier de 1,57 m pour un habitant de 1,76 m **→ une seule table, `measures.ts` : étage, porte, voiture, garage, ligne des façades, partagée par tous les dessinateurs ; un test la vérifie** | `build.ts`, `models.ts`, `civic.ts`, `millwork.ts` |
-| B | ✅ Voitures mal assemblées : barres de toit et hayon écartés de la caisse, pièces posées à des cotes fixes **→ barres de toit posées sur la courbe du toit, le reste de la voiture suit déjà la caisse** | `fleet.ts`, `bodywork.ts` |
+| B | Voitures mal assemblées : barres de toit et hayon écartés de la caisse, pièces posées à des cotes fixes **→ barres de toit posées sur la courbe du toit, le reste de la voiture suit déjà la caisse** | `fleet.ts`, `bodywork.ts` |
 | B | ✅ Annexes et vérandas posées sans regarder le bâtiment : dedans, ou détachées de plus d'un mètre **→ `adjoin.ts` lit le plan du bâtiment et cherche un mur et un terrain libres : une aile s'appuie sur le mur, une parcelle pleine monte d'un étage, la véranda part du mur du fond** | `upgrades.ts` |
 | B | ✅ Façades mitoyennes désalignées : profondeurs et retraits tirés au hasard **→ même ligne et même profondeur dès que deux immeubles se touchent, pas de fenêtre dans le mur commun, toits qui se suivent** | `build.ts` |
 | B | ✅ Garage de 3,6 m pour une voiture de 4,2 m ; porte qui coupe une fenêtre ; balcon sans porte **→ garage de 3 × 5,3 m contre la maison, la voiture tient devant ; la porte prend la place d'une fenêtre ; portes-fenêtres derrière les balcons** | `build.ts` |
@@ -61,10 +61,10 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 | B | ✅ Pattes des animaux sur une horloge globale, sans lien avec la vitesse : elles glissent **→ la patte avance de la distance parcourue : glissement mesuré sous 2 %** | `view.ts`, `menagerie.ts` |
 | B | ✅ Piétons à 2,8 m/s (petite course) avec une animation de marche accélérée **→ 1,5 m/s** | `journeys.ts`, `crowd.ts` |
 | B | ✅ Trajet porte-voiture toujours en 2,6 s, quelle que soit la distance ; aucune montée à bord **→ durée selon la distance, contournement de la voiture, puis la personne s'assoit ; filmé dans Chrome** | `journeys.ts` |
-| B | De près, plusieurs gestes disparaissent (lanceurs, musiciens, grimpeurs) | `cast.ts` |
+| B | ✅ De près, plusieurs gestes disparaissent (lanceurs, musiciens, grimpeurs) **→ une seule table de poses pour la foule et les corps proches (`attitudes.ts`), avec un passage progressif : un lancer est un vrai geste** | `cast.ts` |
 | B | ✅ Roues qui ne tournent pas sur la carte **→ les roues tournent de la distance parcourue** | `fleet.ts` |
 | C | ✅ Blessés inclinés à 57° au lieu d'être couchés **→ allongés sur le dos** | `view.ts` (`rescuers`) |
-| C | Pas d'animation pour démarrer, s'arrêter, pivoter, monter un escalier, ouvrir une porte | `tools/pack/moves.txt` |
+| C | ✅ Pas d'animation pour démarrer, s'arrêter, pivoter, monter un escalier, ouvrir une porte **→ prises de mouvement réelles pour partir, s'arrêter et pivoter, suivies à la distance et à l'angle ; bras sur la porte ; en pente et sur les marches, chaque pied se pose à sa hauteur** | `tools/pack/moves.txt` |
 
 ### Physique et unités
 | | Défaut | Où |

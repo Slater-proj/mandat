@@ -1,4 +1,5 @@
 # <name in the game> <clip in Microsoft-Rocketbox/Assets/Animations>
+# Clips played once (start, stop, turns) are added by steps.mjs.
 idle all_animations_max_motextr_static/m_idle_breathe_01
 idle2 all_animations_max_motextr_static/m_idle_neutral_02
 look all_animations_max_motextr_static/m_idle_look_around_01
