@@ -5,6 +5,7 @@
  */
 import {
   ASH,
+  type BType,
   BUILDINGS,
   BURN_MAX,
   CELLS,
@@ -48,8 +49,11 @@ export const wetSky = (w: World) =>
 const dryAir = (w: World) => (w.weather.kind === 'heatwave' ? 1.5 : 1) * (0.75 + w.weather.wind * 0.6);
 
 // --- Lighting and putting out ---------------------------------------------------------------
+/** Steel full of water, bare concrete, a court: nothing there to burn. */
+const FIREPROOF: ReadonlySet<BType> = new Set(['water', 'bunker', 'pitch']);
+export const burns = (t: BType) => !isGreen(t) && !FIREPROOF.has(t);
 export function ignite(w: World, b: Building) {
-  if (b.fire || isGreen(b.type)) return;
+  if (b.fire || !burns(b.type)) return;
   b.fire = 1;
   w.dirtyBuildings.add(b.id);
   if (w.rng.chance(0.5))

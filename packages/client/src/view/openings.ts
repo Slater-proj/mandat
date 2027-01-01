@@ -107,6 +107,47 @@ export function burning(l: Face[], n: number, seed: number): [x: number, y: numb
     far = (q: (typeof all)[0]) => Math.hypot(q[0] - x, q[1] - y, q[2] - z);
   return all.sort((p, q) => far(p) - far(q)).slice(0, n);
 }
+/**
+ * Where flames stand on a building known by its heights alone: `n` along its walls, `m` on its roof. `top` is what lies under
+ * a point, `x, z` the middle of the plot, `side` its width, `y` the ground.
+ */
+export function ablaze(
+  top: (x: number, z: number) => number,
+  x: number,
+  z: number,
+  side: number,
+  y: number,
+  n: number,
+  m: number,
+  seed: (i: number) => number,
+): { walls: [number, number, number][]; roof: [number, number, number][] } {
+  const walls: [number, number, number][] = [],
+    roof: [number, number, number][] = [],
+    LOW = 0.15;
+  for (let i = 0; i < n; i++) {
+    const a = seed(i) * Math.PI * 2;
+    // From the edge of the plot inwards, until a wall comes up.
+    for (let r = side * 0.7; r > 0.05; r -= 0.025) {
+      const X = x + Math.sin(a) * r,
+        Z = z + Math.cos(a) * r,
+        h = top(X, Z) - y;
+      if (Math.max(Math.abs(X - x), Math.abs(Z - z)) > side / 2 || h < LOW) continue;
+      walls.push([
+        X + Math.sin(a) * 0.04,
+        y + Math.min(h - 0.06, h * (0.2 + seed(i + 50) * 0.6)),
+        Z + Math.cos(a) * 0.04,
+      ]);
+      break;
+    }
+  }
+  for (let i = 0; i < m * 4 && roof.length < m; i++) {
+    const X = x + (seed(i + 100) - 0.5) * side * 0.9,
+      Z = z + (seed(i + 200) - 0.5) * side * 0.9,
+      h = top(X, Z);
+    if (h - y > LOW) roof.push([X, h - 0.02, Z]);
+  }
+  return { walls, roof };
+}
 /** Kind of wall in the numbers its vertices carry: power cuts and offices in flats put aside. */
 export const kindOf = (z: number) => {
   let k = Math.floor(z);

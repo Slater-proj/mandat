@@ -8,7 +8,6 @@ import {
   cx,
   cy,
   HIGHWAY,
-  isGreen,
   LEGEND_IDS,
   type LegendId,
   MAP,
@@ -27,6 +26,7 @@ import type { Game } from './game.ts';
 import { brawl } from './sim/crime.ts';
 import { CRISES, openCrisis } from './sim/crises.ts';
 import { exile } from './sim/exile.ts';
+import { burns } from './sim/fire.ts';
 import { crash, ignite, igniteTree, quake, storm } from './sim/hazards.ts';
 import { conjure } from './sim/legends.ts';
 import { impose } from './sim/nature.ts';
@@ -191,7 +191,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
     case 'event': {
       const c = city();
       if (a[1] === 'incendie') {
-        const b = [...w.buildings.values()].filter((q) => q.city === c.id && !isGreen(q.type) && q.type !== 'hall');
+        const b = [...w.buildings.values()].filter((q) => q.city === c.id && burns(q.type) && q.type !== 'hall');
         if (!b.length) throw new Error('Rien à brûler');
         ignite(w, w.rng.pick(b));
       } else if (a[1] === 'accident') {

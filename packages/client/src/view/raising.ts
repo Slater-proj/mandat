@@ -33,7 +33,7 @@ import { bars, opened, stands } from './kerb.ts';
 import { setGroom } from './look.ts';
 import { make, planOf } from './make.ts';
 import { variants, type Yard } from './models.ts';
-import { burning, facesOf } from './openings.ts';
+import { ablaze, burning, facesOf } from './openings.ts';
 import { halts, platforms } from './platforms.ts';
 import { inWorks, step, steps, turned } from './rise.ts';
 import { readRules } from './rules.ts';
@@ -321,23 +321,28 @@ export function kindleAll(view: View) {
   for (const b of S.buildings.values()) {
     if (!b.fire) continue;
     const n = b.n,
-      age = Math.min(1.8, 0.5 + b.fire * 0.22),
-      shape = told < 24 ? view.shape(b.id) : null,
-      walls = shape ? facesOf(shape) : [];
-    // It comes out of the windows first, then through the roof. After a raid, a few houses are enough to tell.
-    if (walls.length) told++;
-    for (const [x, y, z, wide] of burning(walls, Math.round(3 + b.fire * 3), hash(b.id)))
+      [x, z, y] = [b.x + n / 2, b.y + n / 2, view.yBase(b.x, b.y, n)],
+      age = Math.min(1.4, 0.45 + b.fire * 0.18);
+    // After a raid, a few houses are enough to tell: the others only glow through the roof.
+    if (told++ > 24) {
+      kindle(view, x, y + (n > 1 ? 0.2 : 0.25 * b.lv), z, n * 0.42, (1.2 + b.lv * 0.35) * age, 3 + n);
+      continue;
+    }
+    const shape = view.shape(b.id),
+      many = Math.round(3 + b.fire * 3 + n),
+      at = (i: number) => hash(b.id * 3.7 + i * 17.3),
+      found = ablaze((X, Z) => view.solids.top(X, Z), x, z, n, y, many, 2 + n + Math.round(b.fire / 2), at),
+      // It comes out of the windows first, wherever they are known one by one, then through the roof.
+      holes = shape ? burning(facesOf(shape), many, hash(b.id)) : [];
+    // Not drawn yet.
+    if (!shape || !found.roof.length)
+      kindle(view, x, y + (n > 1 ? 0.2 : 0.25 * b.lv), z, n * 0.42, (1.2 + b.lv * 0.35) * age, 3 + n);
+    for (const [X, Y, Z, wide] of holes.length ? holes : found.walls.map((q) => [...q, 0.12] as const))
       if (view.hearths.length < FIRES)
-        view.hearths.push([x, y, z, Math.min(0.9, wide * 2.6 + 0.12) * (0.75 + hash(x * 7 + y * 13 + z) * 0.5)]);
-    kindle(
-      view,
-      b.x + n / 2,
-      walls.length ? Math.max(...walls.map((f) => f.y1)) - 0.03 : view.yBase(b.x, b.y, n) + (n > 1 ? 0.2 : 0.25 * b.lv),
-      b.y + n / 2,
-      n * 0.42,
-      (1.2 + b.lv * 0.35) * age,
-      3 + n,
-    );
+        view.hearths.push([X, Y, Z, Math.min(0.9, wide * 2.6 + 0.12) * (0.75 + hash(X * 7 + Y * 13 + Z) * 0.5)]);
+    for (const [i, [X, Y, Z]] of found.roof.entries())
+      if (view.hearths.length < FIRES)
+        view.hearths.push([X, Y, Z, (0.9 + b.lv * 0.25) * age * (0.6 + at(i + 300) * 0.6)]);
   }
   const heat = S.wild.heat;
   for (let k = 0; k < heat.length; k += 2) {

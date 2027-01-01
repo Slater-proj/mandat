@@ -213,3 +213,18 @@ describe('catastrophes', () => {
     expect(pace(w)).toBeCloseTo(calm, 0);
   });
 });
+describe('ce qui brûle', () => {
+  it('ni un château d’eau en acier, ni un blockhaus, ni un terrain de sport', () => {
+    const w = createWorld(7),
+      b = [...w.buildings.values()].find((q) => q.type === 'hall')!;
+    for (const t of ['water', 'bunker', 'pitch'] as const) {
+      const is = b.type;
+      b.type = t;
+      ignite(w, b);
+      expect(b.fire).toBe(0);
+      b.type = is;
+    }
+    ignite(w, b);
+    expect(b.fire).toBe(1);
+  });
+});

@@ -3,7 +3,7 @@ import * as T from 'three';
 import { describe, expect, it } from 'vitest';
 import { construct, LOOK, Raw } from '../src/view/build.ts';
 import { Kit } from '../src/view/models.ts';
-import { burning, clutter, type Face, facesOf, kindOf, spotOf } from '../src/view/openings.ts';
+import { ablaze, burning, clutter, type Face, facesOf, kindOf, spotOf } from '../src/view/openings.ts';
 import { kneel, march } from '../src/view/poses.ts';
 import { orderOf } from '../src/view/ranks.ts';
 import { carve } from '../src/view/relief.ts';
@@ -167,6 +167,22 @@ describe('a blaze', () => {
       expect(z).toBeGreaterThan(0.4);
     }
     expect(burning([], 5, 0.1)).toEqual([]);
+  });
+  it('stands against the walls and on the roof of any building', () => {
+    // A block of 0.6 by 0.4, half a cell high, on ground at 1.
+    const top = (x: number, z: number) => (Math.abs(x - 5) < 0.3 && Math.abs(z - 7) < 0.2 ? 1.5 : 1),
+      seed = (i: number) => (i * 0.618) % 1,
+      { walls, roof } = ablaze(top, 5, 7, 1, 1, 8, 4, seed);
+    expect(walls).toHaveLength(8);
+    for (const [x, y, z] of walls) {
+      expect(top(x, z)).toBe(1);
+      expect(Math.abs(x - 5)).toBeLessThan(0.36);
+      expect(Math.abs(z - 7)).toBeLessThan(0.26);
+      expect(y).toBeGreaterThan(1.05);
+      expect(y).toBeLessThan(1.5);
+    }
+    expect(roof.length).toBeGreaterThan(1);
+    for (const [x, y, z] of roof) expect([top(x, z), y]).toEqual([1.5, 1.48]);
   });
 });
 describe('containers', () => {

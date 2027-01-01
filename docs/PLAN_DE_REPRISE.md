@@ -310,6 +310,8 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 92 | L’alerte disait « demain » pour une catastrophe qui arrivait deux heures plus tard (trouvé par nos essais) | Le délai était arrondi au jour | ✅ « dans les prochaines heures » |
 | 93 | Joint d’herbe ou de béton entre deux terrains voisins de services publics (trouvé par nos essais) | Un terrain plus petit que sa parcelle | ✅ les terrains se touchent |
 | 94 | À pied en pleine bataille : images qui se figent jusqu’à 3 secondes, et 6 à 9 images par seconde (trouvé par nos essais) | Des programmes de la carte graphique étaient utilisés avant d’être prêts ; rues, ruisseaux et reflets du ciel refaits sans raison ; façades et marches mesurées d’un seul coup | ◐ plus aucun gel de ce genre ; 17 à 23 images par seconde en marchant, au même endroit, pire image sous 0,2 s. Entre 5 et 15 images par seconde pendant les dix premières secondes. L’objectif de 30 n’est pas atteint : le frein est le processeur, pas la carte |
+| 95 | Panneaux solaires et gazon sur les conteneurs du port (trouvé par nos essais) | La rénovation écologique équipait tout ce qui est plat | ✅ rien ne se pose plus sur un conteneur |
+| 96 | Un immeuble en feu ne montrait ses flammes que derrière lui, et un château d’eau en acier pouvait brûler (trouvé par nos essais) | Flammes posées au milieu du bâtiment | ✅ elles sortent des fenêtres, gagnent de proche en proche puis percent le toit ; l’acier plein d’eau, le béton nu et les terrains de sport ne brûlent plus |
 
 ## Outils : ce qui est décidé
 
