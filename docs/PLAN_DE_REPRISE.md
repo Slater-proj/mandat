@@ -164,7 +164,7 @@ Le niveau Faible a beaucoup gagné. Moyen et Ultra sont un peu en dessous de la 
 ### Phase 6 : équilibre (moyenne)
 - Circuit d'argent fermé : chaque euro versé sort d'une caisse. Puis retrait des plafonds un par un.
 - Logement et emploi limitent la population avant le plafond technique.
-- *Fini quand* : sur trois graines et 50 ans, Gini entre 0,25 et 0,50, moins de 12 % de logements vides, un maire battu sur trois. **◐** Sur 50 ans : un maire battu sur trois ✅ ; Gini de 0,45 à 0,57 ; de 4 à 22 % de logements vides, le plus haut quand la région touche son plafond de 20 000 habitants. Mesures d’avant le crédit immobilier.
+- *Fini quand* : sur trois graines et 50 ans, Gini entre 0,25 et 0,50, moins de 12 % de logements vides, un maire battu sur trois. **◐** Sur 50 ans : un maire battu sur trois ✅ (mesuré avant le crédit immobilier) ; Gini de 0,47 à 0,56 à la cinquantième année, au-dessus de la cible : il monte pendant trente ans puis se stabilise ; 3, 15 et 16 % de logements vides selon la graine, crédit immobilier compris. Le vide vient du plafond de 20 000 habitants : une ville ne grandit plus qu’en vidant sa voisine, et l’une d’elles est restée à moitié vide pendant 25 ans. Essayé puis retiré : reloger les derniers habitants des immeubles presque vides. Sur deux villes reprises au même instant et jouées 8 ans avec et sans, 29 % de vide au lieu de 35 dans l’une, 20 au lieu de 18 dans l’autre, et jusqu’à 53 ruines en rue.
 
 ### Phase 7 : la vie au sol (grande)
 - Le joueur existe sur le serveur : position, argent, réputation.
@@ -312,6 +312,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 94 | À pied en pleine bataille : images qui se figent jusqu’à 3 secondes, et 6 à 9 images par seconde (trouvé par nos essais) | Des programmes de la carte graphique étaient utilisés avant d’être prêts ; rues, ruisseaux et reflets du ciel refaits sans raison ; façades et marches mesurées d’un seul coup | ◐ plus aucun gel de ce genre ; 17 à 23 images par seconde en marchant, au même endroit, pire image sous 0,2 s. Entre 5 et 15 images par seconde pendant les dix premières secondes. L’objectif de 30 n’est pas atteint : le frein est le processeur, pas la carte |
 | 95 | Panneaux solaires et gazon sur les conteneurs du port (trouvé par nos essais) | La rénovation écologique équipait tout ce qui est plat | ✅ rien ne se pose plus sur un conteneur |
 | 96 | Un immeuble en feu ne montrait ses flammes que derrière lui, et un château d’eau en acier pouvait brûler (trouvé par nos essais) | Flammes posées au milieu du bâtiment | ✅ elles sortent des fenêtres, gagnent de proche en proche puis percent le toit ; l’acier plein d’eau, le béton nu et les terrains de sport ne brûlent plus |
+| 97 | Une ville qui perd ses habitants garde jusqu’à la moitié de ses logements vides pendant des décennies (trouvé par nos simulations de 50 ans) | La région est à son plafond d’habitants et rien ne fait rétrécir une ville | ❌ un relogement a été essayé, mesuré puis retiré, faute d’effet net (voir l’étape sur l’équilibre à 50 ans) |
 
 ## Outils : ce qui est décidé
 
