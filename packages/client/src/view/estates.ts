@@ -627,7 +627,7 @@ function furrows(k: Kit, x: number, z: number, w: number, d: number, kind: numbe
           y = h * (1 + 0.16 * speck(r + 1, j));
         for (const [R, c, up] of [
           [0.017, '#efc52f', 0],
-          [0.0075, '#5b3d22', 0.0015],
+          [0.0075, '#8f6a3c', 0.0015],
         ] as const)
           k.add(
             new T.CircleGeometry(R, 7)
@@ -635,11 +635,172 @@ function furrows(k: Kit, x: number, z: number, w: number, d: number, kind: numbe
               .rotateY(long ? 0.6 : 0.2)
               .translate(...place(u, y + up, v)),
             c,
+            -CROP,
           );
       }
     }
   }
   f.lay(k);
+}
+/** A mine shaft seen from outside: two braced legs, two stays towards the winding house, a deck and the great wheels. */
+function headframe(k: Kit, X: number, Z: number, H: number) {
+  const leg = (s: number, e: number, y: number): P3 => {
+      const t = (y - 0.02) / (H - 0.02);
+      return [X + s * (0.19 - t * 0.07), y, Z + e * (0.15 - t * 0.05)];
+    },
+    steps = [0.44, 0.78, 1.12, 1.45, H];
+  for (const s of [-1, 1]) {
+    for (const e of [-1, 1]) rod(k, leg(s, e, 0.02), leg(s, e, H), 0.02, RED, 0.016, 8);
+    // The stays take the pull of the ropes.
+    const foot: P3 = [X + s * 0.25, 0.02, Z + 0.86],
+      head: P3 = [X + s * 0.12, H, Z + 0.1];
+    rod(k, foot, head, 0.024, RED, 0.019, 8);
+    k.box(foot[0], 0.02, foot[2], 0.11, 0.05, 0.11, '#a9a69c');
+    for (const t of [0.35, 0.65]) {
+      const at = (i: number) => foot[i] + (head[i] - foot[i]) * t;
+      rod(k, [at(0), at(1), at(2)], leg(s, 1, at(1)), 0.009, RED, 0.009, 6);
+    }
+  }
+  for (const t of [0.3, 0.6]) {
+    const y = 0.02 + (H - 0.02) * t,
+      z = Z + 0.86 - 0.76 * t,
+      w = 0.25 - 0.13 * t;
+    rod(k, [X - w, y, z], [X + w, y, z], 0.011, RED, 0.011, 6);
+  }
+  for (let i = 0; i < steps.length; i++) {
+    const y = steps[i],
+      low = steps[i - 1];
+    for (const q of [-1, 1]) {
+      rod(k, leg(-1, q, y), leg(1, q, y), 0.01, RED, 0.01, 6);
+      rod(k, leg(q, -1, y), leg(q, 1, y), 0.01, RED, 0.01, 6);
+      if (!i) continue;
+      // Saint Andrew's crosses, on the four sides.
+      for (const u of [-1, 1]) {
+        rod(k, leg(-u, q, low), leg(u, q, y), 0.006, RED, 0.006, 5);
+        rod(k, leg(q, -u, low), leg(q, u, y), 0.006, RED, 0.006, 5);
+      }
+    }
+  }
+  k.box(X, H, Z, 0.4, 0.014, 0.34, '#59636a');
+  for (const s of [-1, 1]) {
+    for (const [x, z, w, d] of [
+      [X + s * 0.195, Z, 0.005, 0.34],
+      [X, Z + s * 0.167, 0.4, 0.005],
+    ])
+      for (const y of [0.045, 0.08]) k.box(x, H + y, z, w, 0.005, d, '#e8a321');
+    for (const e of [-1, 0, 1]) k.box(X + s * 0.195, H + 0.014, Z + e * 0.165, 0.006, 0.072, 0.006, '#e8a321');
+    // A wheel: its rim, eight spokes, the axle on two bearings.
+    const x = X + s * 0.07,
+      y = H + 0.16;
+    k.add(new T.TorusGeometry(0.14, 0.011, 8, 32).rotateY(Math.PI / 2).translate(x, y, Z), '#33373b');
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      rod(k, [x, y, Z], [x, y + Math.cos(a) * 0.135, Z + Math.sin(a) * 0.135], 0.004, '#4b5258', 0.004, 5);
+    }
+    rod(k, [x - 0.035, y, Z], [x + 0.035, y, Z], 0.014, '#8b979d', 0.014, 10);
+    for (const e of [-1, 1]) k.box(x + e * 0.03, H + 0.014, Z, 0.012, y - H - 0.004, 0.05, RED);
+    // The rope goes down into the shaft.
+    rod(k, [x, 0.44, Z - 0.14], [x, y, Z - 0.14], 0.004, '#33373b', 0.004, 5);
+  }
+  ladder(k, X + 0.2, Z, 0.44, H, Math.PI / 2);
+}
+/** The hall around the shaft: brick between piers, a cornice, tall windows, a gate for the tubs. */
+function shaftHall(k: Kit, x: number, z: number, wall: string) {
+  const [w, h, d] = [0.66, 0.42, 0.62],
+    STEEL_BARS = '#3f484e';
+  k.box(x, 0.02, z, w, h, d, wall, -3).box(x, 0.02, z, w + 0.024, 0.055, d + 0.024, '#a9a69c');
+  k.rim(x, 0.02 + h, z, w + 0.03, d + 0.03, '#c9c6bc', 0.03, 0.03).box(
+    x,
+    0.02 + h,
+    z,
+    w - 0.02,
+    0.006,
+    d - 0.02,
+    '#8f959a',
+  );
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const u = -0.315 + i * 0.21;
+      k.box(x + u, 0.02, z + s * (d / 2), 0.034, h, 0.022, wall, -3);
+      k.box(x + s * (w / 2), 0.02, z + u * 0.94, 0.022, h, 0.034, wall, -3);
+      if (i > 2) continue;
+      const c = u + 0.105;
+      // Glass set between the piers, its bars, its stone sill.
+      if (s < 0 || i !== 1) {
+        k.box(x + c, 0.14, z + s * (d / 2 + 0.002), 0.11, 0.2, 0.004, '#6f8b99', 0.3);
+        k.box(x + c, 0.128, z + s * (d / 2 + 0.006), 0.125, 0.012, 0.014, '#c9c6bc');
+        for (const b of [-0.028, 0, 0.028])
+          k.box(x + c + b, 0.14, z + s * (d / 2 + 0.005), 0.004, 0.2, 0.004, STEEL_BARS);
+        k.box(x + c, 0.24, z + s * (d / 2 + 0.005), 0.11, 0.004, 0.004, STEEL_BARS);
+      }
+      k.box(x + s * (w / 2 + 0.002), 0.14, z + c * 0.94, 0.004, 0.2, 0.105, '#6f8b99', 0.3);
+      k.box(x + s * (w / 2 + 0.006), 0.128, z + c * 0.94, 0.014, 0.012, 0.12, '#c9c6bc');
+      for (const b of [-0.028, 0, 0.028])
+        k.box(x + s * (w / 2 + 0.005), 0.14, z + c * 0.94 + b, 0.004, 0.2, 0.004, STEEL_BARS);
+    }
+  }
+  k.box(x, 0.02, z + d / 2 + 0.002, 0.13, 0.25, 0.006, '#4d5257').box(
+    x,
+    0.27,
+    z + d / 2 + 0.02,
+    0.17,
+    0.012,
+    0.05,
+    '#59636a',
+  );
+  for (const y of [0.07, 0.13, 0.19]) k.box(x, y, z + d / 2 + 0.006, 0.125, 0.004, 0.003, '#3a3f43');
+}
+/** The flare of a refinery: a pipe held in a lattice of steel, a deck under the burner, and the flame bent by the wind. */
+function flare(k: Kit, x: number, z: number, h: number) {
+  const top = h * 0.9,
+    at = (i: number, y: number): P3 => {
+      const a = (i * Math.PI * 2) / 3 + 0.5,
+        R = 0.15 - (0.1 * y) / top;
+      return [x + Math.sin(a) * R, 0.02 + y, z + Math.cos(a) * R];
+    };
+  k.cyl(x, 0.02, z, 0.19, 0.18, 0.03, '#a9a69c', 20);
+  rod(k, [x, 0.05, z], [x, h, z], 0.024, '#b9c1c4', 0.02, 14);
+  for (let i = 0; i < 3; i++) {
+    rod(k, at(i, 0.03), at(i, top), 0.009, '#8d979d', 0.007, 6);
+    for (let j = 0; j < 7; j++) {
+      const [a, b] = [0.03 + ((top - 0.03) * j) / 7, 0.03 + ((top - 0.03) * (j + 1)) / 7];
+      rod(k, at(i, b), at(i + 1, b), 0.005, '#8d979d', 0.005, 5);
+      rod(k, at(i + (j % 2), a), at(i + 1 - (j % 2), b), 0.004, '#8d979d', 0.004, 5);
+    }
+  }
+  k.cyl(x, 0.02 + top, z, 0.085, 0.085, 0.008, '#59636a', 20);
+  railing(k, x, 0.028 + top, z, 0.08, 0.075);
+  ladder(k, x, z + 0.05, 0.05, 0.02 + top, 0);
+  // The burner: a shield against the wind, pierced at the foot, blackened by years of soot.
+  turned(
+    k,
+    x,
+    z,
+    [
+      [0.02, h - 0.02],
+      [0.036, h],
+      [0.038, h + 0.075],
+      [0.032, h + 0.075],
+      [0.028, h + 0.02],
+      [0.001, h + 0.018],
+    ],
+    (y) => (y > h + 0.05 ? '#2b2724' : '#5a5551'),
+    16,
+  );
+  for (const [r, l, c, y] of [
+    [0.05, 0.3, '#ff8a2a', h + 0.04],
+    [0.03, 0.18, '#ffe08a', h + 0.045],
+  ] as const) {
+    const g = new T.SphereGeometry(1, 14, 14),
+      q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const t = (q.getY(i) + 1) / 2,
+        thin = Math.sqrt(1 - t) * (0.75 + 0.5 * t);
+      q.setXYZ(i, q.getX(i) * r * thin + t * t * l * 0.42, t * l, q.getZ(i) * r * thin + Math.sin(t * 6) * 0.008);
+    }
+    g.computeVertexNormals();
+    k.add(g.translate(x, y, z), c, 1);
+  }
 }
 /** Glazed vault along x: ribs of white steel over panes that glow at night. */
 export function vault(p: Plot, x: number, y: number, z: number, w: number, d: number) {
@@ -1028,18 +1189,12 @@ const PLANS: Record<string, (p: Plot) => void> = {
     const X = m * 0.3,
       Z = -0.5,
       H = 1.75;
-    for (const s of [-1, 1]) {
-      p.beam([X + s * 0.17, 0.02, Z], [X + s * 0.09, H, Z], 0.05, 0.05, RED);
-      p.beam([X + s * 0.26, 0.02, Z + 0.95], [X + s * 0.09, H, Z + 0.05], 0.05, 0.05, RED);
-      const w = new T.TorusGeometry(0.17, 0.02, 6, 18);
-      w.rotateY(Math.PI / 2);
-      w.translate(X + s * 0.07, H + 0.12, Z);
-      k.add(w, '#33373b');
-    }
-    for (const y of [0.4, 0.8, 1.2]) k.box(X, y, Z, 0.32, 0.03, 0.03, RED);
-    k.box(X, H, Z, 0.36, 0.05, 0.3, '#59636a').box(X, 0.02, Z - 0.05, 0.62, 0.42, 0.6, brick);
+    headframe(k, X, Z, H);
+    shaftHall(k, X, Z - 0.05, brick);
+    // The winding house behind: brick piers, tall windows, and the two ropes that leave by the gable for the wheels.
     p.shed(X, Z + 1.3, 0.8, 0.42, 0.55, brick, '#5d7180', true);
-    p.beam([X, 0.55, Z + 1.05], [X, H + 0.25, Z], 0.012, 0.012, '#33373b');
+    for (const s of [-1, 1])
+      rod(k, [X + s * 0.07, 0.5, Z + 1.05], [X + s * 0.07, H + 0.285, Z + 0.04], 0.005, '#33373b', 0.005, 6);
     // Washery, silos over the railway, waste tips.
     p.works(m * -1.45, -0.4, 1.0, 0.7, 0.9, '#8d99a0').stack(m * -2.05, -1.05, 0.09, 1.5);
     p.belt([X - m * 0.2, 0.42, Z], [m * -1.0, 0.75, -0.4], '#c79a3a');
@@ -2247,7 +2402,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       0.05,
       '#c9d0d2',
     );
-    k.cyl(1.65, 0.02, -1.6, 0.045, 0.03, 2.3, '#8d979d', 8).cyl(1.65, 2.32, -1.6, 0.06, 0, 0.28, '#ffa53a', 8, 1);
+    flare(k, 1.65, -1.6, 2.3);
     p.block(-0.95, 0.9, 1.1, 0.55, 2, '#e4ddcc').park(-0.95, 1.4, 1.1, 0.34);
     for (let i = 0; i < 3; i++) p.truck(0.35 + i * 0.4, 1.2, 0, '#c8543f');
     // Where the tankers load: a light roof on two rows of posts, trusses under it, an arm over each lane.
@@ -3526,7 +3681,7 @@ export const FLUES: Record<string, [x: number, y: number, z: number, wide?: numb
     [1.1, 2.0, -1.3],
     [-1.0, 1.7, -0.95],
   ],
-  refinery: [[1.65, 2.6, -1.6]],
+  refinery: [[1.75, 2.62, -1.6]],
   carworks: [[2.2, 1.4, -2.2]],
   rig: [[-1.4, 1.9, -1.4]],
   coal: [

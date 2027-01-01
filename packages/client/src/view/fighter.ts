@@ -1223,6 +1223,7 @@ export class Fighter {
     // Soldiers count one by one, not squad by squad.
     this.bulks = this.v.near(b, -1).filter((o) => o.tall !== MAN.tall || o.unit === undefined);
     if (this.foot) this.bulks.push(...this.v.men(b.x, b.z));
+    this.works.sync(S.wild.heaps);
     this.works.draw(b.x, b.z);
     s.cover = !!f && !!this.works.cover(f.x, f.z);
     if (sec - this.said > 0.28) {

@@ -154,6 +154,8 @@ export const uni = {
   /** Real balconies and frames stand on the walls in view (see relief.ts): the painted ones step back. */
   relief: { value: 0 },
   bare: { value: 0 },
+  /** Crops of the farms: height, green, straw (see cladding.ts). */
+  crop: { value: new T.Vector3(1, 0, 0) },
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },
   snow: { value: 0 },

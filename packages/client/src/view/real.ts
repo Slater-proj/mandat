@@ -6,7 +6,7 @@
 
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
-import { CLAD } from './cladding.ts';
+import { CLAD, YEAR } from './cladding.ts';
 import { FACADE } from './facade.ts';
 import { sheet as shopNames } from './lettering.ts';
 import { DUG, HAZE, HEIGHTS, HOLE, LAID, LANE, MEADOW, NOISE, OPEN, TORN, uni, WEAR } from './look.ts';
@@ -335,17 +335,19 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uNames: { value: shopNames() },
       uVivid: uni.vivid,
       uGrove: uni.grove,
+      uCrop: uni.crop,
       uSoil: uni.soil,
     });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; uniform vec3 uGrove;',
+        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; uniform vec3 uGrove, uCrop;',
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vGlow = glow; vWin = win; vN0 = normal; vL = position;
+        ${YEAR}
         { mat4 q = modelMatrix;
           #ifdef USE_INSTANCING
           q = q * instanceMatrix;

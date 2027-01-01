@@ -85,15 +85,20 @@ export function brew(w: World, k: WrathId, target?: City, soon = WRATHS[k].warn 
     lost: 0,
   };
   for (const q of w.cities) q.measures = [];
-  const days = Math.round(soon / TICKS_PER_DAY);
+  const when = delay(soon);
   w.say(
     c.id,
     'weather',
-    `Alerte météo : ${WRATHS[k].name.toLowerCase()} attendu${k === 'tornado' || k === 'scorch' ? 'e' : ''} ${days > 1 ? `dans ${days} jours` : 'demain'}. ${WRATHS[k].desc}`,
+    `Alerte météo : ${WRATHS[k].name.toLowerCase()} attendu${k === 'tornado' || k === 'scorch' ? 'e' : ''} ${when}. ${WRATHS[k].desc}`,
     { big: true },
   );
   return w.wrath;
 }
+/** How far away something is, in the words of a weather report. */
+export const delay = (soon: number) => {
+  const days = Math.round(soon / TICKS_PER_DAY);
+  return days > 1 ? `dans ${days} jours` : days ? 'demain' : 'dans les prochaines heures';
+};
 /** An observatory has seen something. `at`: the very place, when somebody has chosen it. */
 export function fall(w: World, soon: number, target?: City, at?: { x: number; y: number }): WrathDTO {
   const q: WrathDTO = {

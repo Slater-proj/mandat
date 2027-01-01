@@ -6,7 +6,7 @@ import { bowl } from '../src/sim/meteor.ts';
 import { answerThreat, powersDaily, powersTick, talkOdds, threaten } from '../src/sim/powers.ts';
 import { questAct } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
-import { brew, fall, raging, strain, wrathDaily } from '../src/sim/wrath.ts';
+import { brew, delay, fall, raging, strain, wrathDaily } from '../src/sim/wrath.ts';
 import { run, same, sound, withPlayer } from './helpers.ts';
 
 /** The same grown town for every disaster, so that only the sky differs. */
@@ -40,6 +40,11 @@ const strike = (k: WrathId, days: number, ready = false) => {
 };
 
 describe('grandes catastrophes', () => {
+  it('l’alerte dit la vérité sur le temps qui reste', () => {
+    expect(delay(12)).toBe('dans les prochaines heures');
+    expect(delay(TICKS_PER_DAY)).toBe('demain');
+    expect(delay(3 * TICKS_PER_DAY)).toBe('dans 3 jours');
+  });
   it('un ouragan abîme, et une ville préparée s’en sort mieux', () => {
     const bad = strike('hurricane', 7),
       good = strike('hurricane', 7, true);

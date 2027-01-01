@@ -304,6 +304,11 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 86 | À pied, Faible, Moyen et Ultra donnaient la même image (trouvé par nos essais) | Seule la carte graphique était regardée | ✅ le choix du joueur fixe un maximum. ◐ Vitesse : 20 à 26 images par seconde en guerre dans une ville de 10 000 habitants, et une dizaine de secondes saccadées au début |
 | 87 | Presque personne n’était propriétaire (trouvé par nos essais) | Il fallait payer comptant une maison entière | ✅ achat de son appartement, à crédit si l’on travaille ; revente, héritage, indemnité. De 5–8 % à 12–19 % de propriétaires en huit ans |
 | 88 | Revoir l’histoire de sa ville (idée) (trouvé par nos essais) | Rien ne le permettait | ✅ film de la ville qui grandit, dans les chroniques |
+| 89 | Champs toujours mûrs, été comme hiver (trouvé par nos essais) | Une seule couleur toute l’année | ✅ pousses en hiver, vert au printemps, blé doré en été, chaume en automne |
+| 90 | Puits de mine et torche de raffinerie grossiers (trouvé par nos essais) | Modèles anciens | ✅ chevalement en treillis, bâtiment du puits en brique, torche avec son pylône et sa flamme |
+| 91 | Les murets de sacs de sable disparaissaient au redémarrage, et les autres joueurs ne les voyaient pas (trouvé par nos essais) | Gardés en mémoire seulement | ✅ sauvegardés, visibles de tous, retirés par la ville vingt jours après la paix |
+| 92 | L’alerte disait « demain » pour une catastrophe qui arrivait deux heures plus tard (trouvé par nos essais) | Le délai était arrondi au jour | ✅ « dans les prochaines heures » |
+| 93 | Joint d’herbe ou de béton entre deux terrains voisins de services publics (trouvé par nos essais) | Un terrain plus petit que sa parcelle | ✅ les terrains se touchent |
 
 ## Outils : ce qui est décidé
 

@@ -226,6 +226,7 @@ export const S = {
     stars: [],
     wrecks: [],
     hulks: [],
+    heaps: [],
     ruins: [],
     hamlets: [],
     flood: 0,

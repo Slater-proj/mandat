@@ -156,6 +156,7 @@ import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
 import type { Hulk } from './hulks.ts';
 import { seedAway } from './journeys.ts';
+import type { Heap } from './lead.ts';
 import { type Mains, newMains, oldPipes } from './mains.ts';
 import type { March } from './marches.ts';
 import { newPress } from './media.ts';
@@ -1119,6 +1120,8 @@ export class World {
   wrecks: { i: number; until: number }[] = [];
   /** Shells of cars burnt or carried away (see hulks.ts). */
   hulks: Hulk[] = [];
+  /** Sandbags piled up by engineers led in person (see lead.ts). */
+  heaps: Heap[] = [];
   /** Current price of each resource compared with its usual price. */
   prices: Stock = emptyStock(1);
   /** Economic weather of the world and its contracts (see economy.ts), deposits, powers and skies that threaten. */
@@ -1763,7 +1766,7 @@ export function linesDue(w: World): string {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 30,
+    v: 31,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1832,6 +1835,7 @@ const FIELDS = [
   'runs',
   'wrecks',
   'hulks',
+  'heaps',
   'prices',
   'treaties',
   'tension',
@@ -1946,7 +1950,8 @@ export function deserialize(json: string): World {
   if (d.v === 27) migrate27(d);
   if (d.v === 28) migrate28(d);
   if (d.v === 29) migrate29(d);
-  if (d.v !== 30) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 30) migrate30(d);
+  if (d.v !== 31) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -2080,6 +2085,11 @@ function migrate29(d: Save) {
   const day = Math.floor(d.tick / TICKS_PER_DAY);
   for (const k of d.wars) k.since ??= (d.beat ?? d.tick) - (day - k.start) * WATCH;
   for (const c of d.cities) c.till ??= newTill();
+}
+/** v30 to v31: sandbags stay where they were piled up. */
+function migrate30(d: Save) {
+  d.v = 31;
+  d.heaps = [];
 }
 /** v28 to v29: walls remember what they are made of. */
 function migrate28(d: Save) {

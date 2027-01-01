@@ -236,6 +236,7 @@ export const wildDTO = (w: World): WildDTO => ({
     v: s.answer,
   })),
   wrecks: w.wrecks.map((k) => k.i),
+  heaps: w.heaps.map((h) => [h.x, h.y, h.a]),
   hulks: w.hulks.map((h) => ({ x: h.x, y: h.y, a: h.a, k: h.k, s: h.at })),
   flood: w.flood,
   dry: r(w.dry),

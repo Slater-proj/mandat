@@ -23,6 +23,7 @@ import { faultsHourly } from './faults.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
 import { runoff } from './forestry.ts';
 import { hulksTick, loseCars } from './hulks.ts';
+import { heapsTick } from './lead.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -560,6 +561,7 @@ export function hazardsTick(w: World) {
   crewsTick(w);
   if (w.weather.kind === 'storm') lightning(w);
   hulksTick(w);
+  heapsTick(w);
   if (w.wrecks.length) w.wrecks = w.wrecks.filter((k) => k.until > w.tick);
   const smart = w.flames.size > 0 && w.cities.some((c) => knows(c, 'sentinel'));
   if (w.tick % (smart ? TICKS_PER_HOUR / 2 : TICKS_PER_HOUR) === 0) dispatch(w);

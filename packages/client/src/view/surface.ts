@@ -2,7 +2,7 @@
 
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
-import { CLAD } from './cladding.ts';
+import { CLAD, YEAR } from './cladding.ts';
 import { FACADE } from './facade.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { CREST, EVEN } from './gaits.ts';
@@ -73,12 +73,13 @@ export function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf 
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow, trod; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform float uTime, uCold, uStride;',
+        '#include <common>\nattribute float glow, trod; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform float uTime, uCold, uStride; uniform vec3 uCrop;',
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vGlow = glow; vWin = win; vN0 = normal; vL = position;
+${YEAR}
 #ifdef USE_INSTANCING
 vG = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xz;
 #else
@@ -103,6 +104,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.uniforms.uNames = { value: shopNames() };
     s.uniforms.uGold = uni.gold;
     s.uniforms.uBare = uni.bare;
+    s.uniforms.uCrop = uni.crop;
     s.uniforms.uCold = uni.cold;
     s.fragmentShader = s.fragmentShader
       .replace(

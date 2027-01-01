@@ -44,6 +44,7 @@ import { bend, covered, length } from './bends.ts';
 import { livery, white } from './camo.ts';
 import type { Kind } from './cast.ts';
 import { Cataracts } from './cataract.ts';
+import { CROPS } from './cladding.ts';
 import { Contact, type Hull } from './contact.ts';
 import { Crowd, type Deed } from './crowd.ts';
 import type { Coach, Cycle } from './cycle.ts';
@@ -1728,6 +1729,7 @@ export class View {
       const most = mostly(cal.turn);
       if ((most === 0) !== (this.season === 0))
         for (const [q, c] of this.chunks.entries()) if (c.ids.includes(0)) this.stale.add(q);
+      uni.crop.value.set(along(CROPS.tall, cal.turn), along(CROPS.green, cal.turn), along(CROPS.straw, cal.turn));
       uni.gold.value = along([0, 0, 0, 1], cal.turn);
       uni.bare.value = cal.season === 3 ? lean(cal.turn) : cal.season === 0 ? 1 - lean(cal.turn) : 0;
       if (phase(cal.turn) !== phase(this.turn) || most !== this.season || step !== this.wasSnow) {

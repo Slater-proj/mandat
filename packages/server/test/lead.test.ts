@@ -1,10 +1,10 @@
-import { hidden, idx, LEAD, workAt } from '@mandat/shared';
+import { hidden, idx, LEAD, TICKS_PER_DAY, workAt } from '@mandat/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { shelter, warTick, wound } from '../src/sim/battle.ts';
 import { apply } from '../src/sim/commands.ts';
-import { follow } from '../src/sim/lead.ts';
+import { follow, heapsTick } from '../src/sim/lead.ts';
 import { declareWar, enlist } from '../src/sim/war.ts';
-import type { City, Unit, World } from '../src/sim/world.ts';
+import { type City, deserialize, serialize, type Unit, type World } from '../src/sim/world.ts';
 import { withPlayer } from './helpers.ts';
 
 let w: World, me: City, foe: City, u: Unit, e: Unit;
@@ -195,6 +195,17 @@ describe('une unité menée par le joueur', () => {
     expect(loss()).toBeLessThan(open * 0.7);
     u.sup = 0;
     expect(news({ build: 1 }).ok).toBe(false);
+    // The wall is still there after a restart; long after the peace, the town takes it away.
+    const v = deserialize(serialize(w));
+    expect(v.heaps).toHaveLength(1);
+    expect(v.heaps).toEqual(w.heaps);
+    v.tick += 21 * TICKS_PER_DAY;
+    heapsTick(v);
+    expect(v.heaps).toHaveLength(1);
+    v.wars = [];
+    v.tick += 21 * TICKS_PER_DAY;
+    heapsTick(v);
+    expect(v.heaps).toHaveLength(0);
   });
   it('la mitrailleuse d’un char blesse comme un fusil, et ne vide pas le canon', () => {
     u.k = 'tank';

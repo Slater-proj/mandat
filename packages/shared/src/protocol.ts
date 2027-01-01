@@ -913,6 +913,8 @@ export interface WildDTO {
   wrecks: number[];
   /** Shells of cars, burnt or left there by the water. `s`: since when. */
   hulks: { x: number; y: number; a: number; k: 'burnt' | 'swept'; s: number }[];
+  /** Sandbags piled up by engineers: middle and direction. */
+  heaps: [number, number, number][];
   /** Rise of the water, in height steps. */
   flood: number;
   /** Dryness of the forest, 0 to 100. */

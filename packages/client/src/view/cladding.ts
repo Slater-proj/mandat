@@ -18,6 +18,20 @@ export const SKINS: Record<Coat | 'salvage' | 'patched', number> = {
 };
 /** Standing crops, seen from above and from the side: ears, leaves, clods. Same shader, whatever way they look. */
 export const CROP = 22;
+/**
+ * The same crops through the year, in the vertex shader, after the place and the colour of a corner: young blades in
+ * winter, green in spring, ripe in summer, stubble once it is harvested. `uCrop`: height, green, straw, 0 to 1. Earth
+ * that is ploughed, darker than any plant, stays as it is.
+ */
+export const YEAR = `
+if (glow < -21.5 && glow > -22.5) {
+  float plant = smoothstep(0.10, 0.15, dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  transformed.y = mix(transformed.y, 0.021 + (transformed.y - 0.021) * uCrop.x, plant);
+  vColor.rgb = mix(vColor.rgb, vec3(0.16, 0.30, 0.06), uCrop.y * plant);
+  vColor.rgb = mix(vColor.rgb, vec3(0.44, 0.32, 0.15), uCrop.z * plant);
+}`;
+/** Winter, spring, summer, autumn. */
+export const CROPS = { tall: [0.16, 0.62, 1, 0.2], green: [0.75, 0.9, 0, 0], straw: [0.1, 0, 0, 0.9] } as const;
 /** `clad(skin, place on the wall, paint)`: colour there. `cladFeel`: slope of the relief, then roughness. */
 export const CLAD = `
 vec3 cladFeel = vec3(0.0, 0.0, 0.7), cladLight = vec3(0.0);
