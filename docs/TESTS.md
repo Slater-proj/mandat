@@ -36,14 +36,16 @@
 ## Le général, en chiffres
 `npm run manoeuvres -- --exam` : 360 batailles jamais vues à l'entraînement ni au réglage, soixante contre chacune des six doctrines, camps échangés une fois sur deux. De -1 (tout perdu) à 1 (tout gagné).
 
-| Général | Résultat moyen |
+| Général (1er janvier 2027) | Résultat moyen |
 |---|---|
-| Intuition et imagination (0.9) | 0,228 |
-| Intuition seule (0.8) | 0,141 |
-| Toujours l'assaut | 0,088 |
-| Toujours le siège | 0,046 |
+| Intuition et imagination, réentraîné | 0,120 |
+| Intuition seule, réentraînée | 0,139 |
+| Intuition et imagination, avant ce réentraînement | 0,097 |
+| Intuition seule, avant ce réentraînement | 0,069 |
+| Toujours l'assaut | 0,113 |
+| Toujours le siège | 0,055 |
 
-L'erreur de mesure est d'environ 0,04 : le progrès est net face aux doctrines fixes, plus modeste face à l'ancien général. Une décision coûte une dizaine de millisecondes, toutes les trois heures de jeu et seulement en guerre.
+L'erreur de mesure est d'environ 0,04 : réentraîner a aidé l'intuition, mais le général ne bat plus nettement un assaut permanent. En version 0.9 il en était à 0,228 contre 0,088 ; les règles de la guerre ont beaucoup changé depuis (maisons tenues, sièges, tranchées). Sa table de bataille suit de nouveau la vraie règle du siège (`holds` dans `battle.ts`). Une décision coûte une dizaine de millisecondes, toutes les trois heures de jeu et seulement en guerre.
 
 ## Vérification à la main avant une version
 1. Nouveau joueur sur téléphone : premiers habitants en moins de cinq minutes, sans lire la documentation.

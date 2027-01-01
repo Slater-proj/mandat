@@ -17,7 +17,7 @@ import {
   type UnitKind,
   WATCH,
 } from '@mandat/shared';
-import { bulk, campaign, enemyOf, fullHp, hall, isLand, isSea, mid, side } from './battle.ts';
+import { bulk, campaign, enemyOf, fullHp, hall, holds, isLand, isSea, mid, side } from './battle.ts';
 import { wallsOf } from './garrison.ts';
 import { clamp } from './rng.ts';
 import type { War, World } from './world.ts';
@@ -391,14 +391,16 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
       for (const s of [0, 1] as const) {
         const H = T.halls[1 - s];
         let us = 0,
-          them = 0;
+          them = 0,
+          whole = 0;
         for (const p of live) {
           if (!p.land) continue;
           const d = gap2(p, H);
+          if (p.s !== s) whole += p.n * up(p);
           if (p.s === s && d < 25) us += p.n * up(p);
           else if (p.s !== s && d < 81) them += p.n * up(p);
         }
-        siege[s] = us > them ? siege[s] + 1 : 0;
+        siege[s] = holds(us, them, whole) ? siege[s] + 1 : 0;
         // Sooner is better: less time for the other side to find an answer.
         if (siege[s] >= 4) return (s ? -1 : 1) * (1 - (t / AHEAD) * 0.15);
       }

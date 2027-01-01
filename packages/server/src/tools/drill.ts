@@ -273,7 +273,7 @@ async function school() {
     w = champion.map((x) => Math.round(x * 1000) / 1000);
     fs.writeFileSync(
       new URL('../sim/tactics-weights.ts', import.meta.url),
-      `/** Weights of a general fresh out of school. Written by \`npm run manoeuvres\`: do not edit by hand. */\nexport const DRILLED: number[] = [\n  ${w.join(', ')},\n];\n`,
+      `// biome-ignore-all lint/suspicious/noApproximativeNumericConstant: numbers found by training\n/** Weights of a general fresh out of school. Written by \`npm run manoeuvres\`: do not edit by hand. */\nexport const DRILLED: number[] = [\n  ${w.join(', ')},\n];\n`,
     );
     console.log('Examen final :', await exam(w, 90000, 60));
     console.log('Assaut permanent, pour comparer :', await exam(stubborn(0), 90000, 60));

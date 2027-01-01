@@ -338,6 +338,10 @@ export const stirring = (w: World) => {
   for (const u of w.units.values()) if (u.mode !== 'base' || u.fort) return true;
   return false;
 };
+/** Units a besieger needs: one for so many of the whole enemy army. */
+const HOLD = 4;
+/** Is a town hall held by those around it? More of them than of defenders close by, and no handful against a whole army. */
+export const holds = (us: number, close: number, all: number) => us > close && us * HOLD >= all;
 /** Column speed per city: the army moves at the pace of its slowest unit, to strike together. */
 const pace = [1, 1, 1, 1];
 export function warTick(w: World) {

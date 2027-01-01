@@ -29,6 +29,7 @@ import {
   enemyOf,
   flies,
   hall,
+  holds,
   hostile,
   isLand,
   isSea,
@@ -518,8 +519,6 @@ export function askPeace(w: World, k: War, from: City): string {
 }
 
 // --- Daily review ---
-/** One besieger for so many soldiers left to the besieged, or the ring around the hall does not hold. */
-const HOLD = 4;
 export function warDaily(w: World) {
   for (const c of w.cities) {
     if (!c.founded) continue;
@@ -577,7 +576,7 @@ export function review(w: World) {
         theirs = unitsOf(w, o.id).filter(isLand),
         def = theirs.filter((u) => d2(u, H) < 9).length;
       // A handful of volunteers may slip through; they do not hold a town whose army is whole.
-      k.siege[s] = us > def && us * HOLD >= theirs.length ? k.siege[s] + 1 : 0;
+      k.siege[s] = holds(us, def, theirs.length) ? k.siege[s] + 1 : 0;
       if (k.siege[s] === 1) w.say(o.id, 'war', `La mairie de ${o.name} est encerclée`, { big: true, x: H.x, y: H.y });
       if (k.siege[s] >= 4) {
         endWar(w, k, c.id, 'la mairie est tombée');
