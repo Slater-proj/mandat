@@ -2,10 +2,13 @@ import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { describe, expect, it } from 'vitest';
 import { construct, LOOK, Raw } from '../src/view/build.ts';
-import { clutter, type Face, facesOf, kindOf, spotOf } from '../src/view/openings.ts';
+import { Kit } from '../src/view/models.ts';
+import { burning, clutter, type Face, facesOf, kindOf, spotOf } from '../src/view/openings.ts';
 import { kneel, march } from '../src/view/poses.ts';
 import { orderOf } from '../src/view/ranks.ts';
 import { carve } from '../src/view/relief.ts';
+import { container } from '../src/view/sheds.ts';
+import { annex } from '../src/view/upgrades.ts';
 
 const face = (o: Partial<Face> = {}): Face => ({
   a: 0,
@@ -146,5 +149,40 @@ describe('attitudes of a soldier', () => {
     expect(orderOf(march(0, 1, 0), 300, true)).toBe('run');
     expect(orderOf(march(0, 0, 1), 0, true)).toBe('aim');
     expect(orderOf(kneel(1, 0), 0, true)).toBe('kneel');
+  });
+});
+
+describe('a blaze', () => {
+  it('comes out of the windows, from one to the next', () => {
+    const l = [face(), face({ a: Math.PI / 2, kind: 0 })],
+      few = burning(l, 3, 0.4),
+      more = burning(l, 9, 0.4);
+    expect(few).toHaveLength(3);
+    expect(more.slice(0, 3)).toEqual(few);
+    for (const [x, y, z] of more) {
+      expect(Math.abs(x)).toBeLessThan(0.4);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(0.6);
+      // In front of the wall, never inside.
+      expect(z).toBeGreaterThan(0.4);
+    }
+    expect(burning([], 5, 0.1)).toEqual([]);
+  });
+});
+describe('containers', () => {
+  it('carry neither panels nor another floor', () => {
+    const k = new Kit(3);
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 4; j++)
+        for (let y = 0; y < 3; y++) container(k, -0.5 + i * 0.4, y * 0.14, -0.3 + j * 0.16, '#b8503c');
+    const before = k.p.length;
+    annex(k, 0, 6, 2);
+    expect(k.p.length).toBe(before);
+    // The same place under a roof would have them.
+    const shed = new Kit(3);
+    shed.box(0, 0, 0, 1.4, 0.45, 0.9, '#8d979c');
+    const bare = shed.p.length;
+    annex(shed, 0, 6, 2);
+    expect(shed.p.length).toBeGreaterThan(bare);
   });
 });

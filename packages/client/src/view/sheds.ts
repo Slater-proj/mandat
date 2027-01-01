@@ -433,6 +433,8 @@ export function container(k: Kit, x: number, y: number, z: number, c: string, tu
     box = (u: number, h: number, v: number, a: number, t: number, b: number, q: string) =>
       turned ? k.box(x + v, y + h, z + u, b, t, a, q) : k.box(x + u, y + h, z + v, a, t, b, q),
     dark = `#${new T.Color(c).multiplyScalar(0.72).getHexString()}`;
+  const [a, b] = turned ? [W / 2, L / 2] : [L / 2, W / 2];
+  k.loose.push(x - a, z - b, x + a, z + b);
   box(0, 0.004, 0, L - 0.012, H - 0.008, W - 0.012, c);
   for (const s of [-1, 1]) {
     for (const e of [-1, 1]) box((s * (L - 0.012)) / 2, 0, (e * (W - 0.012)) / 2, 0.012, H, 0.012, dark);

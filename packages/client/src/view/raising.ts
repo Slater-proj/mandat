@@ -33,6 +33,7 @@ import { bars, opened, stands } from './kerb.ts';
 import { setGroom } from './look.ts';
 import { make, planOf } from './make.ts';
 import { variants, type Yard } from './models.ts';
+import { burning, facesOf } from './openings.ts';
 import { halts, platforms } from './platforms.ts';
 import { inWorks, step, steps, turned } from './rise.ts';
 import { readRules } from './rules.ts';
@@ -316,14 +317,22 @@ export function mood(city: number) {
 /** Redraws every fire at its present strength: buildings by age of the blaze, woods by heat. */
 export function kindleAll(view: View) {
   view.hearths = [];
+  let told = 0;
   for (const b of S.buildings.values()) {
     if (!b.fire) continue;
     const n = b.n,
-      age = Math.min(1.8, 0.5 + b.fire * 0.22);
+      age = Math.min(1.8, 0.5 + b.fire * 0.22),
+      shape = told < 24 ? view.shape(b.id) : null,
+      walls = shape ? facesOf(shape) : [];
+    // It comes out of the windows first, then through the roof. After a raid, a few houses are enough to tell.
+    if (walls.length) told++;
+    for (const [x, y, z, wide] of burning(walls, Math.round(3 + b.fire * 3), hash(b.id)))
+      if (view.hearths.length < FIRES)
+        view.hearths.push([x, y, z, Math.min(0.9, wide * 2.6 + 0.12) * (0.75 + hash(x * 7 + y * 13 + z) * 0.5)]);
     kindle(
       view,
       b.x + n / 2,
-      view.yBase(b.x, b.y, n) + (n > 1 ? 0.2 : 0.25 * b.lv),
+      walls.length ? Math.max(...walls.map((f) => f.y1)) - 0.03 : view.yBase(b.x, b.y, n) + (n > 1 ? 0.2 : 0.25 * b.lv),
       b.y + n / 2,
       n * 0.42,
       (1.2 + b.lv * 0.35) * age,

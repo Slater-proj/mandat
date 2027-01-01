@@ -416,7 +416,7 @@ export function shores(view: View): string {
     }
   // On foot the ground is drawn finer, with every hole that was dug.
   if (view.fine) for (const [i, l] of S.digs) if (near[i]) for (const v of l) mix(v + i * 0.01);
-  return `${+view.fine}:${s}`;
+  return `${+!!view.fine}:${s}`;
 }
 /** Layer fingerprint: avoids recomputing everything when a message does not concern it. */
 export function print(...l: ArrayLike<number>[]) {

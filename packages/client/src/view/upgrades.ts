@@ -66,9 +66,20 @@ export function roofs(m: Pick<Mesh, 'p' | 'n'> & { c?: number[] }): (x: number, 
   };
 }
 /** Level of a place of the roof that is free and flat all over, or 0. A lift shaft or a helipad is left alone. */
-function free(at: (x: number, z: number) => number, x: number, z: number, w: number, d: number) {
+function free(
+  at: (x: number, z: number) => number,
+  x: number,
+  z: number,
+  w: number,
+  d: number,
+  loose: readonly number[] = [],
+) {
   const y = at(x, z);
   if (y < 0.3) return 0;
+  // A container leaves with the next ship.
+  for (let i = 0; i < loose.length; i += 4)
+    if (x + w / 2 > loose[i] && x - w / 2 < loose[i + 2] && z + d / 2 > loose[i + 1] && z - d / 2 < loose[i + 3])
+      return 0;
   for (const a of [-0.55, 0, 0.55])
     for (const b of [-0.55, 0, 0.55]) if (Math.abs(at(x + a * w, z + b * d) - y) > 0.0015) return 0;
   return y;
@@ -108,7 +119,7 @@ function raise(k: Kit, n: number, i: number) {
   ])
     for (let z = -n / 2 + d / 2 + 0.06; z < n / 2 - d / 2 - 0.1; z += 0.05)
       for (let x = -n / 2 + w / 2 + 0.05; x < n / 2 - w / 2 - 0.04; x += 0.05) {
-        const y = free(at, x, z, w, d);
+        const y = free(at, x, z, w, d, k.loose);
         if (!y || y > 1.4) continue;
         k.box(x, y - 0.004, z, w, HOME * 0.9, d, ['#e8e2d4', '#d9dde0', '#e6d3bd'][i])
           .windows(x, y, z, w, d, 1, HOME * 0.8, Math.max(2, Math.round(w * 7)), 2, '#48607a', 0.52)
@@ -195,7 +206,7 @@ export function annex(k: Kit, ext: number, gen: number, n: number) {
     spots: [number, number, number][] = [];
   for (let z = -n / 2 + 0.12; z < n / 2 - 0.1 && spots.length < most; z += 0.19)
     for (let x = -n / 2 + 0.14; x < n / 2 - 0.1 && spots.length < most; x += 0.18) {
-      const y = free(at, x, z, w, d);
+      const y = free(at, x, z, w, d, k.loose);
       if (y) spots.push([x, y, z]);
     }
   for (const [x, y, z] of spots) panel(k, x, y, z, w, d);
@@ -279,7 +290,7 @@ export function renewed(k: Raw, b: BuildingDTO, from: number) {
       wind = b.gen > 3 ? 1 : 0;
     for (const z of [-0.3, -0.12, 0.06, 0.24])
       for (const x of [-0.3, -0.1, 0.1, 0.3]) {
-        const y = free(on, x, z, 0.16, 0.12);
+        const y = free(on, x, z, 0.16, 0.12, k.loose);
         if (!y) continue;
         if (wind && (b.g + Math.round(x * 10)) % 3 === 0) {
           wind = 0;

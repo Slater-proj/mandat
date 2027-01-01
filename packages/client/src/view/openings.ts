@@ -84,6 +84,29 @@ export interface Face {
   kind: number;
   tint: [number, number, number];
 }
+/**
+ * Windows a blaze comes out of, `n` of them at most: the point of the wall, on its sill, and how wide it is. The fire goes
+ * from one to the next, always in the same order: `seed` tells where it broke out.
+ */
+export function burning(l: Face[], n: number, seed: number): [x: number, y: number, z: number, wide: number][] {
+  const all: [number, number, number, number][] = [];
+  for (const f of l) {
+    if (!f.kind || f.y1 - f.y0 < f.h * 0.5) continue;
+    const [sin, cos] = [Math.sin(f.a), Math.cos(f.a)],
+      bays = Math.min(40, Math.floor((f.s1 - f.u0) / f.w + 0.02)),
+      floors = Math.min(40, Math.floor((f.y1 - f.v0) / f.h + 0.02));
+    for (let k = 0; k < floors; k++)
+      for (let b = 0; b < bays; b++) {
+        const s = f.u0 + (b + 0.5) * f.w,
+          d = f.off + 0.03;
+        all.push([d * sin + s * cos, f.v0 + (k + 0.3) * f.h, d * cos - s * sin, f.w]);
+      }
+  }
+  if (!all.length) return [];
+  const [x, y, z] = all[Math.floor(seed * all.length) % all.length],
+    far = (q: (typeof all)[0]) => Math.hypot(q[0] - x, q[1] - y, q[2] - z);
+  return all.sort((p, q) => far(p) - far(q)).slice(0, n);
+}
 /** Kind of wall in the numbers its vertices carry: power cuts and offices in flats put aside. */
 export const kindOf = (z: number) => {
   let k = Math.floor(z);

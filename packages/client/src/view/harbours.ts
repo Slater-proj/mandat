@@ -17,7 +17,7 @@ const ASPH = '#5c6268',
   WHITE = '#eef1f2',
   RED = '#d6433a',
   YELLOW = '#e8b93a',
-  BOXES = ['#b8503c', '#3b7a9e', '#d09a3a', '#5d8a56', '#6d5a86', '#dcdeda', '#cf6a40', '#2a5c8a'];
+  BOXES = ['#b8503c', '#3b7a9e', '#d09a3a', '#8b9299', '#6d5a86', '#dcdeda', '#cf6a40', '#2a5c8a'];
 
 /** A container seen from afar in the middle of its stack: posts, rails, and ribs on the sides one can see. */
 export function bin(k: Kit, x: number, y: number, z: number, c: string, along: 'x' | 'z', ribs: readonly number[]) {
@@ -25,6 +25,8 @@ export function bin(k: Kit, x: number, y: number, z: number, c: string, along: '
     dark = `#${new T.Color(c).multiplyScalar(0.74).getHexString()}`,
     box = (u: number, h: number, v: number, a: number, t: number, b: number, q: string) =>
       along === 'x' ? k.box(x + u, y + h, z + v, a, t, b, q) : k.box(x + v, y + h, z + u, b, t, a, q);
+  const [a, b] = along === 'x' ? [L / 2, W / 2] : [W / 2, L / 2];
+  k.loose.push(x - a, z - b, x + a, z + b);
   box(0, 0, 0, L - 0.01, H - 0.004, W - 0.01, c);
   for (const s of ribs) {
     for (const h of [0, H - 0.012]) box(0, h, s * (W / 2 - 0.003), L - 0.004, 0.012, 0.007, dark);

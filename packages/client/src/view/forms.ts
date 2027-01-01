@@ -773,6 +773,7 @@ export function oddWorks(k: Raw, b: BuildingDTO): number[][] | null {
 function box(k: Raw, x: number, y: number, z: number, c: C) {
   const [w, h, d] = [0.28, 0.088, 0.1],
     P = '#4b545a';
+  k.loose.push(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
   k.box(x, y + 0.003, z, w - 0.008, h - 0.006, d - 0.008, c);
   for (const s of [-1, 1]) {
     for (const e of [-1, 1]) k.box(x + s * (w / 2 - 0.004), y, z + e * (d / 2 - 0.004), 0.008, h, 0.008, c);

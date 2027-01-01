@@ -143,6 +143,8 @@ export const TREE = -0.3;
 export class Kit {
   /** Place, size and colour of each tree: x, y, z, size, r, g, b. */
   trees: number[] = [];
+  /** What comes and goes, like containers: x0, z0, x1, z1 of each. Nothing is ever built on it. */
+  loose: number[] = [];
   p: number[] = [];
   n: number[] = [];
   c: number[] = [];

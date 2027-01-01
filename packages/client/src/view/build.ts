@@ -56,6 +56,8 @@ interface O {
 export class Raw {
   /** See `Kit.trees`. */
   trees: number[] = [];
+  /** See `Kit.loose`: those of the building being drawn. */
+  loose: number[] = [];
   p: number[] = [];
   n: number[] = [];
   c: number[] = [];
@@ -1399,6 +1401,7 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
   k.mat = mat;
   k.wash = washOf(b);
   k.home = b.type === 'res';
+  k.loose.length = 0;
   let out: number[][] = [];
   const from = k.p.length;
   if (b.type === 'res') {
