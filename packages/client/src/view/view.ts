@@ -4,6 +4,7 @@ import {
   BUILDINGS,
   type BuildingDTO,
   bastionOf,
+  CELL,
   CELLS,
   cx,
   cy,
@@ -111,6 +112,7 @@ import {
   buildBuildings,
   buildChunk,
   buildRoads,
+  frontage,
   kindleAll,
   lightUp,
   mood,
@@ -122,7 +124,7 @@ import {
   unveil,
 } from './raising.ts';
 import { Rambles } from './rambles.ts';
-import { land, open, sky, street, swap, twin, weather } from './real.ts';
+import { ambience, land, open, sky, street, swap, twin, weather } from './real.ts';
 import { Relief } from './relief.ts';
 import { Riders } from './riders.ts';
 import { type Floor, inWorks } from './rise.ts';
@@ -154,6 +156,7 @@ import { Ways } from './ways.ts';
 import { Workshop } from './workshop.ts';
 import {
   AIR,
+  BESIDE,
   CALM,
   CH,
   CHILDHOOD,
@@ -178,6 +181,7 @@ import {
   SUPPLY_TINT,
   TILT,
   type Tip,
+  UNHURRIED,
 } from './yardstick.ts';
 
 SUPPLY_TINT[SUPPLY.live] = [64, 196, 255, 190];
@@ -198,7 +202,9 @@ export class View {
   deck = new Float32Array(M1 * M1);
   /** Level of the platform under each cell, NaN where nothing is built. */
   pads = new Float32Array(N).fill(Number.NaN);
-  private sig = [0];
+  /** What the relief, then the streets, were last drawn from. */
+  private sig = [Number.NaN, Number.NaN];
+  private railed: unknown = null;
   ground!: T.Mesh;
   over!: T.Mesh;
   gTex: T.DataTexture;
@@ -332,13 +338,22 @@ export class View {
       antialias: !mobile || devicePixelRatio < 2.5,
       powerPreference: 'high-performance',
     });
+    // The card was lost, and is back: everything it held is gone. The town itself is safe on the server.
+    el.addEventListener('webglcontextrestored', () => location.reload());
     this.r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.75 : 2));
+    // Reading the log of each program stops everything until the card has finished it: for us, and for the browser tests.
+    this.r.debug.checkShaderErrors = import.meta.env.DEV || navigator.webdriver;
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = T.PCFShadowMap;
-    this.r.toneMapping = T.NeutralToneMapping;
     this.r.toneMappingExposure = 1.22;
     this.r.shadowMap.autoUpdate = false;
     this.finish = new Finish(this.r);
+    // The street and the map each have their film: both are ready before they are needed.
+    for (const film of [T.ACESFilmicToneMapping, T.NeutralToneMapping]) {
+      this.r.toneMapping = film;
+      this.finish.prepare();
+    }
+    ambience(this.r).dispose();
     this.bed.magFilter = this.bed.minFilter = T.LinearFilter;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(mobile ? 1536 : 4096);
@@ -563,7 +578,9 @@ export class View {
       if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24);
     });
     on('map', (m?: never) => {
-      touch(this, m as unknown as { cells: number[]; rm: number[]; up: BuildingDTO[] });
+      const change = m as unknown as { cells: number[]; rm: number[]; up: BuildingDTO[] };
+      touch(this, change);
+      if (this.beside(change)) this.nearby = performance.now();
       // Grass changes with nature only: no need to repaint everything when a shop opens.
       this.outdoors.forget();
       this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true;
@@ -614,12 +631,26 @@ export class View {
     this.scene.add(i);
     return i;
   }
+  /** Last time something changed where the player can see it: on foot, the rest of the region is redrawn at leisure. */
+  private nearby = 0;
+  private beside(m: { cells: number[]; rm: number[]; up: BuildingDTO[] }) {
+    if (!this.pilot.on) return true;
+    const { x, z } = this.pilot.cam.position,
+      near = (X: number, Y: number) => Math.abs(X - x) < BESIDE && Math.abs(Y - z) < BESIDE;
+    for (let i = 0; i < m.cells.length; i += CELL) if (near(cx(m.cells[i]), cy(m.cells[i]))) return true;
+    for (const b of m.up) if (near(b.x, b.y)) return true;
+    for (const id of m.rm) {
+      const b = S.fallen.get(id);
+      if (!b || near(b.x, b.y)) return true;
+    }
+    return false;
+  }
   all() {
     for (const k in this.dirty) this.dirty[k as keyof typeof this.dirty] = true;
     this.urgent = true;
     this.settled = false;
     for (const j of ['relief', 'roads', 'ground', 'woods']) this.errands.drop(j);
-    this.sig[0] = Number.NaN;
+    this.sig.fill(Number.NaN);
   }
   look(x: number, z: number, zoom?: number) {
     this.target.set(x, 1, z);
@@ -952,7 +983,7 @@ export class View {
       } else flatten(this);
       // Holes and heaps are measured differently on each of the two grounds.
       if (S.digs.size) {
-        this.sig[0] = Number.NaN;
+        this.sig.fill(Number.NaN);
         this.dirty.h = true;
       }
       // Whatever grows follows the ground.
@@ -1749,8 +1780,12 @@ export class View {
         // Time flies, and somewhere in the region a house goes up every second: the land is redrawn for several of them
         // at once. A mayor with a tool in hand sees their own works at once.
         rush = S.ms > 0 && S.ms < 300 && !S.tool,
+        // In the street, what happens out of sight can wait: in wartime a wall falls somewhere every second.
+        calm = this.pilot.on && performance.now() - this.nearby > 3000,
         ripe = (name: string, wait = GATHER) => {
-          if (this.urgent || !rush || ms - (this.redrawn.get(name) ?? -1e9) > wait) {
+          const hand = this.pilot.on;
+          if (hand) wait = calm ? UNHURRIED : 2500;
+          if (this.urgent || !(rush || hand) || ms - (this.redrawn.get(name) ?? -1e9) > wait) {
             this.redrawn.set(name, ms);
             return true;
           }
@@ -1772,7 +1807,18 @@ export class View {
       }
       // Streets, houses and trees stand on the ground: they wait until it is ready.
       if (D.road && !moving() && !this.errands.busy('roads') && ripe('roads')) {
-        start('roads', buildRoads(this));
+        // A wall chipped by a shell, a family that moves in: the town sends the house again, and the streets are the same.
+        const s = print(S.h, S.road, S.surf, S.rail, S.span, S.over, S.wall, S.at, S.quarter) + frontage() * 0.37;
+        if (s !== this.sig[1] || this.railed !== S.lines) {
+          this.sig[1] = s;
+          this.railed = S.lines;
+          start('roads', buildRoads(this));
+        } else {
+          // A tree less, or a slope to groom: these two look at it by themselves.
+          setGroom(S.lawn, S.wood, S.tree);
+          this.alps.dirty = true;
+          if (this.rambles) this.rambles.dirty = true;
+        }
         D.road = false;
         // Ways in reach the kerb of the street as it is now.
         D.b = true;
@@ -1781,6 +1827,7 @@ export class View {
       if (!moving())
         for (const q of [...this.stale].sort((a, b) => this.off(a) - this.off(b))) {
           if (this.errands.busy('block')) break;
+          if (calm && this.off(q) > BESIDE && !ripe('far')) break;
           this.stale.delete(q);
           if (arriving && performance.now() - cpu < SLICE) finish(buildChunk(this, q));
           else start('block', buildChunk(this, q));
@@ -1800,7 +1847,7 @@ export class View {
         D.tree = false;
       }
       // A fifth of the picture's own time: imperceptible on a fast device, and a slow one still gets there.
-      this.errands.step(arriving ? SLICE : Math.min(60, Math.max(4, (ms - this.lastMs) * 0.2)));
+      this.errands.step(arriving ? SLICE : Math.min(60, Math.max(4, (ms - this.lastMs) * (this.pilot.on ? 0.1 : 0.2))));
       this.lastMs = ms;
       if (arriving && this.arrive(ms)) return;
       if (D.over && ms - this.lastOver > 30) {
@@ -1820,7 +1867,7 @@ export class View {
         // Roundabouts come and go with the vote of the council.
         const o = S.cities.map((c) => +c.policies.includes('roundabouts')).join();
         if (o !== this.rounds && this.rounds) {
-          this.sig[0] = Number.NaN;
+          this.sig.fill(Number.NaN);
           D.h = D.road = true;
         }
         this.rounds = o;
@@ -1828,7 +1875,7 @@ export class View {
         if (v !== this.countryside && this.countryside) {
           for (let i = 0; i < NC * NC; i++) this.stale.add(i);
           // Streets too: those of a village have no painted line.
-          this.sig[0] = Number.NaN;
+          this.sig.fill(Number.NaN);
           D.h = D.road = true;
         }
         this.countryside = v;
@@ -2054,9 +2101,10 @@ export class View {
     this.life.soot(lit, sec);
     fall(this, W, live, sec);
     splash(this, W, live, sec);
-    // Shadows refresh one frame in three, and on every camera move. Far away, trees are simplified.
+    // Shadows refresh one frame in three, and on every move of the camera over the map. In the street they stay where they
+    // fell until the next turn: one step further, nobody sees the difference. Far away, trees are simplified.
     const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101;
-    if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
+    if (this.frames % 3 === 0 || (!hand && Math.abs(cam - this.seen) > 1e-3)) this.r.shadowMap.needsUpdate = true;
     this.seen = cam;
     const lod = hand
       ? this.lean
@@ -2098,7 +2146,11 @@ export class View {
       this.since = 0;
       this.fps = f;
       this.slowT = ms;
-      if (hand && f < 24 && !this.hold && this.pilot.slower(f)) return;
+      // While things are still being put in place, the pace says nothing about the computer.
+      if (hand && !this.warm.pending && !this.errands.busy()) {
+        this.pilot.swift(f);
+        if (f < 24 && !this.hold && this.pilot.slower(f)) return;
+      }
     }
     // On the ground the player's own scenery is lightened first, see above.
     if (!this.hold && !this.bench) this.ease.frame(ms, this.errands.busy(), this.steps.length);

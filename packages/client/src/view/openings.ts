@@ -144,12 +144,22 @@ export function facesOf(q: Shape): Face[] {
   return [...seen.values()];
 }
 /** Bays that already have something in front of them: a modelled balcony, an awning, a drain. Keys as in `spotOf`. */
-export function clutter(q: Shape, l: Face[]): Set<string> {
+export const clutter = (q: Shape, l: Face[]) => whole(cluttering(q, l));
+/** Lets a job cut into slices run to its end. */
+export function whole<R>(job: Generator<void, R, void>): R {
+  for (;;) {
+    const r = job.next();
+    if (r.done) return r.value;
+  }
+}
+/** The same, a slice at a time. */
+export function* cluttering(q: Shape, l: Face[]): Generator<void, Set<string>, void> {
   const p = q.geo.getAttribute('position'),
     g = q.geo.getAttribute('win'),
     ix = q.geo.index,
     out = new Set<string>();
   for (let t = q.from; t < q.to; t++) {
+    if (t % 300 === 299) yield;
     const k = [0, 1, 2].map((n) => (ix ? ix.getX(t * 3 + n) : t * 3 + n));
     if (g.getZ(k[0]) > 0.5) continue;
     A.fromBufferAttribute(p, k[0]);

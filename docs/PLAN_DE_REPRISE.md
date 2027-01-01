@@ -301,7 +301,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 83 | Trois chars ou quinze soldats au même endroit dans une caserne (trouvé par nos essais) | La place venait du numéro de l’unité, à huit près | ✅ une place chacun (`berths.test.ts`) |
 | 84 | Un hélicoptère posé sur une statue ou dans un immeuble, des sapeurs dans leur camion (trouvé par nos essais) | Rien ne regardait ce qu’il y avait dessous | ✅ il reste en vol au-dessus des toits et des statues ; les sapeurs se tiennent autour du camion |
 | 85 | Une décision sans urgence cachait la tornade (trouvé par nos essais) | Toute décision s’ouvrait au milieu de l’écran | ✅ pendant une catastrophe, elle attend sous forme de pastille |
-| 86 | À pied, Faible, Moyen et Ultra donnaient la même image (trouvé par nos essais) | Seule la carte graphique était regardée | ✅ le choix du joueur fixe un maximum. ◐ Vitesse : 20 à 26 images par seconde en guerre dans une ville de 10 000 habitants, et une dizaine de secondes saccadées au début |
+| 86 | À pied, Faible, Moyen et Ultra donnaient la même image (trouvé par nos essais) | Seule la carte graphique était regardée | ✅ le choix du joueur fixe un maximum. ✅ Vitesse : voir la ligne 94 |
 | 87 | Presque personne n’était propriétaire (trouvé par nos essais) | Il fallait payer comptant une maison entière | ✅ achat de son appartement, à crédit si l’on travaille ; revente, héritage, indemnité. De 5–8 % à 12–19 % de propriétaires en huit ans |
 | 88 | Revoir l’histoire de sa ville (idée) (trouvé par nos essais) | Rien ne le permettait | ✅ film de la ville qui grandit, dans les chroniques |
 | 89 | Champs toujours mûrs, été comme hiver (trouvé par nos essais) | Une seule couleur toute l’année | ✅ pousses en hiver, vert au printemps, blé doré en été, chaume en automne |
@@ -309,6 +309,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 91 | Les murets de sacs de sable disparaissaient au redémarrage, et les autres joueurs ne les voyaient pas (trouvé par nos essais) | Gardés en mémoire seulement | ✅ sauvegardés, visibles de tous, retirés par la ville vingt jours après la paix |
 | 92 | L’alerte disait « demain » pour une catastrophe qui arrivait deux heures plus tard (trouvé par nos essais) | Le délai était arrondi au jour | ✅ « dans les prochaines heures » |
 | 93 | Joint d’herbe ou de béton entre deux terrains voisins de services publics (trouvé par nos essais) | Un terrain plus petit que sa parcelle | ✅ les terrains se touchent |
+| 94 | À pied en pleine bataille : images qui se figent jusqu’à 3 secondes, et 6 à 9 images par seconde (trouvé par nos essais) | Des programmes de la carte graphique étaient utilisés avant d’être prêts ; rues, ruisseaux et reflets du ciel refaits sans raison ; façades et marches mesurées d’un seul coup | ◐ plus aucun gel de ce genre ; 17 à 23 images par seconde en marchant, au même endroit, pire image sous 0,2 s. Entre 5 et 15 images par seconde pendant les dix premières secondes. L’objectif de 30 n’est pas atteint : le frein est le processeur, pas la carte |
 
 ## Outils : ce qui est décidé
 

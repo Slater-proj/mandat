@@ -211,7 +211,7 @@ export class Terraces {
     this.job ??= want < 0 ? null : { at: want, run: this.lay(want, this.blocks.get(want)!) };
     const { job } = this,
       from = performance.now();
-    while (job && this.job && performance.now() - from < 3) {
+    while (job && this.job && performance.now() - from < (walk ? 1.5 : 3)) {
       const r = job.run.next();
       if (!r.done) continue;
       const b = this.blocks.get(job.at);

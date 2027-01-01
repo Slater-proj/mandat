@@ -215,6 +215,7 @@ export function moveActors(view: View, t: number, sec: number) {
             // On foot one turns round in a blink, but nobody makes out a face three hundred metres away.
             const d = view.sight.far(by.x, by.z);
             if (d > 20) view.later.set(tr, sec + Math.min(3, (d - 12) / 12) + (tr.i % 8) * 0.02);
+            else if (d > 8) view.later.set(tr, sec + 0.12 + (tr.i % 4) * 0.02);
           }
           continue;
         }
@@ -226,9 +227,15 @@ export function moveActors(view: View, t: number, sec: number) {
       }
       const far = view.pilot.on ? view.sight.far(by.x, by.z) : 0,
         // Two hundred metres away, a step is less than a pixel: one picture in four finds them again, each in their turn.
-        kept = far > HAZY && !followed ? view.paces.get(tr) : undefined,
-        p = kept && (view.frames + tr.i) & 3 ? kept : pace(view, tr, tr.e, tr.side, far > HAZY || view.turns > 1);
-      if (far > HAZY || view.turns > 1) view.paces.set(tr, p);
+        kept = far > NEARBY && !followed ? view.paces.get(tr) : undefined,
+        // Nearer than that, one in two is carried straight on: a stride is far too short for anybody to notice.
+        p =
+          kept && (view.frames + tr.i) & (far > HAZY ? 3 : 1)
+            ? far > HAZY
+              ? kept
+              : onward(kept, tr.e)
+            : pace(view, tr, tr.e, tr.side, far > HAZY || view.turns > 1);
+      if (far > NEARBY || view.turns > 1) view.paces.set(tr, p);
       if (!followed && !view.sight.has(p.x, view.lift, p.z, 0.3)) continue;
       walkers.push({ id: tr.i, x: p.x, z: p.z, a: p.a, side: tr.side, tr, was: tr.side, p });
     }
@@ -632,7 +639,8 @@ export function folks(
 }
 /** Place and heading of somebody on foot after `e` cells, along the pavement, from one door to the other. */
 /** From how far, in cells, passers-by are only followed roughly. */
-const HAZY = 14;
+const HAZY = 14,
+  NEARBY = 5;
 /** `rough`: far away, the way of the street is the way they look. */
 /** A step further the way they were going, since the last time they were looked for. */
 const onward = (p: Paced, e: number): Paced => {
@@ -754,7 +762,7 @@ export function standing(view: View, n: number[]) {
   if (view.wasUnder) return;
   // They do not move: from above, four times a second is enough, unless one has just come or gone.
   const now = performance.now();
-  if (now - parked.at > (view.turns < 2 ? 100 : 250) || parked.many !== S.rest.size) {
+  if (now - parked.at > (view.turns < 2 && !view.pilot.on ? 100 : 250) || parked.many !== S.rest.size) {
     parked.at = now;
     parked.many = S.rest.size;
     parked.l = waiting(view);

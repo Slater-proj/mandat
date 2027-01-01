@@ -192,6 +192,9 @@ export const FIRES = 2600;
 export const FUMES = 230 * 8;
 /** While time flies, works of the whole region wait this long for one another before the land is redrawn, in ms. */
 export const GATHER = 9000;
+/** The same in the street, for whatever is further from the player than `BESIDE` cells. */
+export const UNHURRIED = 20_000,
+  BESIDE = 16;
 export const CH = 16,
   NC = Math.ceil(MAP / CH);
 /** Drawn block by block with its neighbours. Larger plots have a plan of their own, see parcels.ts. */

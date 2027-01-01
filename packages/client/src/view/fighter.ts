@@ -214,7 +214,9 @@ export class Fighter {
     } else {
       this.guns = (TURRETS[k] ?? ['twin']).map((g) => new Gun(GUNS[g as GunKey]));
       if (k === 'heli') {
-        this.copter = new Copter(u.X, u.Y, u.Z, u.a);
+        // Taken in hand as it leaves, it is already above whatever stands there.
+        const over = v.landing(u.X, u.Z) ? 0 : v.clearance(u.X, u.Z);
+        this.copter = new Copter(u.X, Math.max(u.Y, v.yAt(u.X, u.Z) + 0.08 + over), u.Z, u.a);
         this.chopper = new Chopper(team);
         v.scene.add(this.chopper.group);
       } else {

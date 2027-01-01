@@ -69,6 +69,10 @@ const POND = -11,
   DEEP = 1.05;
 export class Solids {
   private kept = new Map<number, { geo: unknown; from: number; hp: number; m: Mass | null }>();
+  /** Time spent measuring during this picture, in ms, and whether whoever asks can wait. */
+  private at = -1;
+  private spent = 0;
+  private patient = false;
   constructor(private v: View) {}
   /** The cubes of a building, measured again once it is drawn differently. */
   mass(id: number): Mass | null {
@@ -78,9 +82,14 @@ export class Solids {
       k = this.kept.get(id);
     if (k && s && k.geo === s.geo && k.from === s.from) return k.m;
     if (!s) return k?.m ?? null;
-    if (this.kept.size > 400) this.kept.clear();
+    // Somebody else's shoes can wait for the next picture, when many buildings come up at once.
+    const from = performance.now();
+    if (this.v.frames !== this.at) [this.at, this.spent] = [this.v.frames, 0];
+    if (this.patient && this.spent > 3) return k?.m ?? null;
+    if (this.kept.size > 800) this.kept.clear();
     const m = this.measure(b, s);
     this.kept.set(id, { geo: s.geo, from: s.from, hp: b.hp, m });
+    this.spent += performance.now() - from;
     return m;
   }
   private measure(b: BuildingDTO, s: NonNullable<ReturnType<View['shape']>>) {
@@ -154,7 +163,11 @@ export class Solids {
   /** The same for anybody near the player, who may have gone up the steps of a town hall. */
   stairs(x: number, z: number) {
     const eye = this.v.pilot.cam.position;
-    return Math.hypot(x - eye.x, z - eye.z) > 9 ? this.v.yRoad(x, z) : this.tread(x, z, FLIGHT);
+    if (Math.hypot(x - eye.x, z - eye.z) > 9) return this.v.yRoad(x, z);
+    this.patient = true;
+    const y = this.tread(x, z, FLIGHT);
+    this.patient = false;
+    return y;
   }
   /** Roof or ground: what a helicopter lands on. */
   top(x: number, z: number) {

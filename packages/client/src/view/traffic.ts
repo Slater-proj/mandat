@@ -2121,9 +2121,18 @@ export class Traffic {
         s.lag += v.dt;
         const plain = !v.run && v.k !== TRAM && S.follow !== v.id && S.agent?.id !== v.id,
           calm = every > 1 && plain && !(close && seen(v.x, v.z)),
-          // From the ground, three hundred metres down the street a car is a few pixels: one picture in three moves it.
+          // From the ground, the further down the street, the less often a driver looks around: in between, the car
+          // rolls straight on.
           far = plain && this.gaze.foot ? Math.hypot(v.x - this.gaze.x, v.z - this.gaze.z) : 0,
-          turn = calm ? every : far > 28 ? Math.min(5, every) : far > 16 ? Math.min(3, every) : 1;
+          turn = calm
+            ? every
+            : far > 24
+              ? Math.min(5, every)
+              : far > 12
+                ? Math.min(3, every)
+                : far > 6
+                  ? Math.min(2, every)
+                  : 1;
         if (turn > 1 && s.hull && (this.pictures + s.turn) % turn) {
           v.off = true;
           s.seen = sec;
@@ -2310,7 +2319,11 @@ export class Traffic {
       const s = v.s;
       if (v.off) {
         const q = s.hull;
-        if (q && !s.hid && seen(q.x, q.z)) draw(v.k, v.id, q.x, q.z, s.head ?? s.a, 0, 0, s.up, s.v > 0.06);
+        if (q && !s.hid && seen(q.x, q.z)) {
+          const a = s.head ?? s.a,
+            on = this.gaze.foot && s.v > 0.06 && !s.kerb ? s.v * Math.min(0.15, s.lag) : 0;
+          draw(v.k, v.id, q.x + Math.sin(a) * on, q.z + Math.cos(a) * on, a, 0, 0, s.up, s.v > 0.06);
+        }
         continue;
       }
       const dt = v.dt,

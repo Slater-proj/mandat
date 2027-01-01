@@ -378,8 +378,6 @@ export function* landed(view: View): Job {
  * built at the other end of the region is no reason to dig every bed again.
  */
 export function shores(view: View): string {
-  // On foot the ground is finer than what is read here.
-  if (view.fine) return `${view.frames}`;
   const near = new Uint8Array(N);
   let s = 17;
   const mix = (v: number) => {
@@ -416,7 +414,9 @@ export function shores(view: View): string {
         mix(v);
       mix(view.corner[cy(i) * M1 + cx(i)]);
     }
-  return `${s}`;
+  // On foot the ground is drawn finer, with every hole that was dug.
+  if (view.fine) for (const [i, l] of S.digs) if (near[i]) for (const v of l) mix(v + i * 0.01);
+  return `${+view.fine}:${s}`;
 }
 /** Layer fingerprint: avoids recomputing everything when a message does not concern it. */
 export function print(...l: ArrayLike<number>[]) {

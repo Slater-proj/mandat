@@ -173,7 +173,7 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Tunnels.** `view/ways.ts` creuse la rampe et écrit dans `uni.pit` où le sol ne se dessine plus.
 - **Entrées.** Chaque modèle déclare son accès (`Kit.yard`) : la voiture suit l'allée au lieu de traverser le trottoir.
 - **Qualité automatique.** `view/ease.ts` mesure les images des premières secondes, puis monte ou descend.
-- **Ouverture.** La ville se construit par tranches de 45 ms derrière un écran de chargement (`arrive` dans `view.ts`). `view/warm.ts` prépare les programmes de la carte graphique en arrière-plan : un objet reste caché tant que le sien n'est pas prêt.
+- **Ouverture.** La ville se construit par tranches de 45 ms derrière un écran de chargement (`arrive` dans `view.ts`). `view/warm.ts` prépare les programmes de la carte graphique en arrière-plan : un objet reste caché tant que le sien n'est pas prêt, et garde l'ancien tant que le nouveau ne l'est pas (`holding`) : Three.js passe sinon au nouveau tout de suite, et l'image attend la carte. La retouche d'image et le reflet du ciel sont préparés dès l'ouverture.
 - **Ce qui coûte.** Le nombre de triangles, ombres comprises, plus que celui de pixels. De loin : un arbre sur deux (`grove.ts`), des silhouettes calculées pour les véhicules (`outline.ts`), des formes simples pour les ombres. `thrift.ts` n'envoie que les instances dessinées.
 
 ### Merveilles (1.7)

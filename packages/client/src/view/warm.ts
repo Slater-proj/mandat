@@ -18,6 +18,26 @@ function mark(o: Drawn, l: T.Material[]) {
   for (const m of l) s += `/${m.id}.${m.version}`;
   return s;
 }
+/** What belongs to a material whatever the program it is drawn with. */
+const SHARED = new Set(['programs', 'programVariants', 'uniforms']);
+/**
+ * Preparing a program makes three.js draw with it at once, ready or not: the first thing drawn, the sky, then held the
+ * picture for seconds. Each material goes back to the program it had. Returns how to do that.
+ */
+export function holding(r: Pick<T.WebGLRenderer, 'properties'>, l: Iterable<T.Material>): () => void {
+  const was = new Map<Record<string, unknown>, Record<string, unknown>>();
+  for (const m of l) {
+    const p = r.properties.get(m) as Record<string, unknown>;
+    if (p.currentProgram && !was.has(p)) was.set(p, { ...p });
+  }
+  return () => {
+    for (const [p, old] of was) {
+      if (p.currentProgram === old.currentProgram) continue;
+      for (const k in old) if (!SHARED.has(k)) p[k] = old[k];
+      p.uniformsList = null;
+    }
+  };
+}
 /** What the light of the whole scene asks of every program. */
 function air(scene: T.Scene, r: T.WebGLRenderer, to: T.WebGLRenderTarget | null) {
   const n: Record<string, number> = {};
@@ -33,6 +53,8 @@ export class Warmup {
   private lit = '';
   private hidden = new Map<Drawn, { mask: number; id: string }>();
   private able: boolean;
+  /** Last time the card handed something over. */
+  private moved = 0;
   /** Materials being prepared, and how many have been so far. */
   pending = 0;
   done = 0;
@@ -53,13 +75,20 @@ export class Warmup {
       return true;
     }
     if (this.next?.mode !== mode) {
-      const was = this.r.getRenderTarget();
+      const was = this.r.getRenderTarget(),
+        all = new Set<T.Material>();
+      scene.traverse((o) => {
+        const m = (o as Drawn).material;
+        if (m) for (const q of Array.isArray(m) ? m : [m]) all.add(q);
+      });
+      const back = holding(this.r, all);
       set(true);
       this.r.compile(scene, cam);
       set(false);
+      back();
       this.r.setRenderTarget(was);
-      const all = (this.r.info.programs ?? []) as unknown as { isReady(): boolean }[];
-      this.next = { mode, wait: all.filter((p) => !p.isReady()), at: now };
+      const made = (this.r.info.programs ?? []) as unknown as { isReady(): boolean }[];
+      this.next = { mode, wait: made.filter((p) => !p.isReady()), at: now };
     }
     this.next.wait = this.next.wait.filter((p) => !p.isReady());
     if (this.next.wait.length && now - this.next.at < 15000) return false;
@@ -72,10 +101,12 @@ export class Warmup {
     if (!this.able) return;
     for (const [id, q] of this.sent) {
       const l = (this.r.properties.get(q.m) as Kept).programs;
-      // Ten seconds: a driver that never answers must not hide the town.
-      if (l && now - q.at < 10000 && ![...l.values()].every((p) => p.isReady())) continue;
+      // Ten seconds without anything: a driver that never answers must not hide the town. As long as it works, we wait,
+      // for asking now would stop everything until it is done. And never for two of them in the same picture.
+      if (l && now - Math.max(q.at, this.moved) < 10000 && ![...l.values()].every((p) => p.isReady())) continue;
       this.sent.delete(id);
       this.done++;
+      this.moved = now;
       let s = this.ready.get(q.m);
       if (!s) this.ready.set(q.m, (s = new Set()));
       s.add(q.k);
@@ -116,8 +147,10 @@ export class Warmup {
           if (!this.sent.has(id)) {
             // One object alone, wherever it hangs: its neighbours are looked at in their turn.
             const alone = { traverse: (f: (q: T.Object3D) => void) => f(o), traverseVisible() {} };
-            const v = m.version;
+            const v = m.version,
+              back = holding(this.r, [m]);
             this.r.compile(alone as unknown as T.Object3D, cam, scene);
+            back();
             // Two-sided glass is prepared once for each side, which counts as a change.
             if (m.version !== v) this.last.delete(o);
             this.sent.set(`${m.id} ${m.version} ${k}`, { m, k: `${m.version} ${k}`, at: now });

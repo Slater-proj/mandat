@@ -847,6 +847,21 @@ export class Finish {
     this.out.uniforms.tAO.value = this.ao.texture;
     this.out.uniforms.tGlow.value = this.g1.texture;
   }
+  /** Asks the card for its programs ahead of time: waiting for them in the middle of a picture held it up for seconds. */
+  prepare() {
+    const was = this.r.getRenderTarget();
+    for (const [m, to] of [
+      [this.aoM, this.ao],
+      [this.hot, this.g1],
+      [this.blur, this.g2],
+      [this.out, null],
+    ] as const) {
+      this.quad.material = m;
+      this.r.setRenderTarget(to);
+      this.r.compile(this.scene, this.cam);
+    }
+    this.r.setRenderTarget(was);
+  }
   private pass(m: T.ShaderMaterial, to: T.WebGLRenderTarget | null) {
     this.quad.material = m;
     this.r.setRenderTarget(to);

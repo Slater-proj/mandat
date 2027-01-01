@@ -90,10 +90,27 @@ async function unpack(name: string): Promise<Record<string, unknown>> {
   for (const [k, [t, at, l]] of Object.entries(head.arrays)) head[k] = new TYPES[t](b, 4 + n + at, l);
   return head;
 }
+/**
+ * Unpacked away from the game, already upside down as the card wants it. An ordinary picture would be unpacked at the
+ * moment it is first drawn: thirty people round the corner, and everything stood still for more than a second.
+ */
 async function picture(name: string, srgb: boolean): Promise<T.Texture> {
-  const t = await new T.TextureLoader().loadAsync(BASE + name);
+  const r = await fetch(BASE + name);
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  const q = await createImageBitmap(await r.blob(), {
+      imageOrientation: 'flipY',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    }),
+    t = new T.Texture(q);
+  // Ten megabytes each: once the card has it, nobody needs it here.
+  t.onUpdate = () => {
+    t.onUpdate = null;
+    q.close();
+  };
+  t.needsUpdate = true;
   t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
-  t.flipY = true;
+  t.flipY = false;
   t.anisotropy = mobile ? 2 : 8;
   return t;
 }
@@ -104,7 +121,7 @@ function reduced(t: T.Texture): T.Texture {
   c.getContext('2d')!.drawImage(t.image as CanvasImageSource, 0, 0, 256, 256);
   const s = new T.CanvasTexture(c);
   s.colorSpace = T.SRGBColorSpace;
-  s.flipY = true;
+  s.flipY = false;
   s.anisotropy = 4;
   return s;
 }
@@ -135,6 +152,13 @@ async function dress(id: string, tall: number, woman: boolean): Promise<Look> {
     tall,
     woman,
   };
+}
+/** Newcomers get ready one after the other, a few pictures apart: each sends its two photographs to the card. */
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<V>(v: V): Promise<V> {
+  const mine = queue.then(() => new Promise<V>((ok) => setTimeout(() => ok(v), 60)));
+  queue = mine;
+  return mine;
 }
 /** Clothes of one person, for DYE. `uWorn` below zero: as photographed. */
 interface Own {
@@ -1059,6 +1083,7 @@ export class Cast {
     if (!k) {
       this.looks.set(id, 'wait');
       body(id)
+        .then(inTurn)
         .then((v) => this.looks.set(id, v))
         .catch(() => this.looks.set(id, 'none'));
     }

@@ -68,6 +68,17 @@ export function* buildRoads(view: View): Job {
   yield;
   putLamps(view);
 }
+/** What the streets owe to the buildings along them: gates, garages and the walls that hold the plots. */
+export function frontage(): number {
+  let s = 17;
+  // Traffic lights come with the people.
+  for (const c of S.cities) s = (Math.imul(s, 31) + Math.round(c.pop / 50)) | 0;
+  for (const b of S.buildings.values()) {
+    for (const n of [b.id, b.lv, b.n, b.v, b.ext, b.look, b.st, b.gen]) s = (Math.imul(s, 31) + (+n || 0)) | 0;
+    for (let i = 0; i < b.type.length; i++) s = (Math.imul(s, 31) + b.type.charCodeAt(i)) | 0;
+  }
+  return s;
+}
 /** Lamp posts, on the pavement, clear of the gates and garages known so far. */
 export function putLamps(view: View) {
   view.gated = stands.gates;

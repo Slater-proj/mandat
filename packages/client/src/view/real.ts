@@ -616,8 +616,13 @@ export function vault() {
   m.renderOrder = -10;
   return m;
 }
-/** What the sky pours on everything, and what glass and paint mirror of it. */
+let air: { r: T.WebGLRenderer; make: () => T.WebGLRenderTarget } | null = null;
+/**
+ * What the sky pours on everything, and what glass and paint mirror of it. Its programs are made while the game loads, and
+ * kept: asked for later, they had to wait for everything else the card was preparing, and the picture stopped for seconds.
+ */
 export function ambience(r: T.WebGLRenderer) {
+  if (air?.r === r) return air.make();
   const s = new T.Scene(),
     ball = new T.Mesh(
       new T.SphereGeometry(10, 48, 32),
@@ -633,10 +638,7 @@ export function ambience(r: T.WebGLRenderer) {
       }),
     );
   s.add(ball);
-  const p = new T.PMREMGenerator(r),
-    t = p.fromScene(s, 0);
-  p.dispose();
-  ball.geometry.dispose();
-  (ball.material as T.Material).dispose();
-  return t;
+  const p = new T.PMREMGenerator(r);
+  air = { r, make: () => p.fromScene(s, 0) };
+  return air.make();
 }

@@ -27,7 +27,7 @@ import type { Bulk } from '../drive/bulk.ts';
 import { Car, KMH, type Streets, Walker } from '../drive/car.ts';
 import { Pads } from '../drive/input.ts';
 import { Motor } from '../drive/motor.ts';
-import { type Level, measure, type Power } from '../drive/power.ts';
+import { type Level, learn, measure, type Power, recall } from '../drive/power.ts';
 import { METRES } from '../drive/scale.ts';
 import { FINE, NODES, SITE, Soil } from '../drive/soil.ts';
 import { MACHINES, type Machine } from '../drive/specs.ts';
@@ -318,16 +318,27 @@ export class Pilot {
     if (this.level < 2 || fps > 23) return false;
     this.since = performance.now();
     this.level = (this.level - 1) as Level;
+    learn(measure(mobile).name, this.level);
     this.v.dress(this.level);
     toast('Votre machine peine : j’allège le décor');
     return true;
+  }
+  private easy = 0;
+  /** Smooth for half a minute: the next walk may try one step higher. Never this one, a new picture takes seconds. */
+  swift(fps: number) {
+    this.easy = fps > 50 ? this.easy + 1 : 0;
+    if (this.easy < 30) return;
+    this.easy = Number.NEGATIVE_INFINITY;
+    const card = measure(mobile).name;
+    if (this.level < 3 && recall(card) === this.level) learn(card, (this.level + 1) as Level);
   }
   /** Checks once that this computer can take it, and says so honestly when it cannot. */
   private enter(run: () => string): string {
     const p = measure(mobile),
       deep = S.opts.deep ?? -1;
     // What the card can do, and no more than what the player has asked for on the map.
-    this.level = (deep >= 0 ? deep : Math.min(p.level, S.opts.look + 1)) as Level;
+    this.level = (deep >= 0 ? deep : Math.min(p.level, S.opts.look + 1, recall(p.name))) as Level;
+    this.easy = 0;
     if (p.level || deep >= 0 || this.warned) return run();
     this.gate = {
       power: p,
