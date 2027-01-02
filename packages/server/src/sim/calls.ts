@@ -11,6 +11,7 @@ import {
   cx,
   cy,
   faultOf,
+  fleetOf,
   HOUSES,
   idx,
   inMap,
@@ -18,7 +19,6 @@ import {
   type Service,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
-  UNITS_OF,
 } from '@mandat/shared';
 import { atWar } from './battle.ts';
 import { repaired } from './faults.ts';
@@ -111,7 +111,7 @@ const crewOf = (w: World, q: Call, s: Service) => w.crews.find((k) => k.call ===
 /** Vehicles still in the garage of a house. Without staff nobody drives them. */
 export const ready = (w: World, b: Building) =>
   b.on && b.road >= 0 && !b.dead && b.work.length
-    ? Math.max(0, Math.min(UNITS_OF[b.type] ?? 0, hands(w, b)) - w.crews.filter((k) => k.base === b.id).length)
+    ? Math.max(0, Math.min(fleetOf(b), hands(w, b)) - w.crews.filter((k) => k.base === b.id).length)
     : 0;
 /** Sends one vehicle of a service to a call, from a given house or from the closest one. */
 export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | 'none' | 'far' {

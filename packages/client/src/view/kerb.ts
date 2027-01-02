@@ -105,7 +105,11 @@ function onStairs(b: BuildingDTO, x: number, z: number, near: number) {
   return false;
 }
 /** Height of a plot above the street, at a place of the plot. Set by whoever knows the ground. */
-export const relief = { drop: (_b: BuildingDTO, _x: number, _z: number): number => 0 };
+export const relief = {
+  drop: (_b: BuildingDTO, _x: number, _z: number): number => 0,
+  /** Level of the yard, where its own vehicles stand. */
+  floor: (_b: BuildingDTO): number => 0,
+};
 /** Do the steps up to the door run along the wall here? See access.ts. */
 function onSteps(b: BuildingDTO, along: number) {
   const f = flight(b.type, b.n, (x, z) => relief.drop(b, x, z));
@@ -174,7 +178,7 @@ export function bayPlaces(b: BuildingDTO): Stand[] {
   }));
 }
 /** From the plot of a building to the map. */
-function placed(b: BuildingDTO, x: number, z: number): [number, number] {
+export function placed(b: BuildingDTO, x: number, z: number): [number, number] {
   const f = facing(b, b.n),
     [s, c] = [Math.sin(f), Math.cos(f)];
   return [b.x + b.n / 2 + x * c + z * s, b.y + b.n / 2 - x * s + z * c];

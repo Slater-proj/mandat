@@ -324,9 +324,10 @@ export class Play {
     private v: View,
     mat: T.Material,
   ) {
+    relief.floor = (b) => v.yBase(b.x, b.y, b.n) + 0.02;
     relief.drop = (b, x, z) => {
       const p = outOf(b, v.facing(b), x, z);
-      return v.yBase(b.x, b.y, b.n) + 0.02 - v.yRoad(p.x, p.z);
+      return relief.floor(b) - v.yRoad(p.x, p.z);
     };
     for (const k of NAMES) {
       const kit = new Kit(),

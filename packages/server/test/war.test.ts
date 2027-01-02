@@ -128,8 +128,8 @@ describe('war', () => {
       H = w.of(0, 'hall')[0],
       far = w.of(1, 'hall')[0];
     declareWar(w, b, a, 'tribute');
-    // However many the town could call up, five of them went.
-    for (const u of unitsOf(w, 1).slice(5)) w.units.delete(u.id);
+    // However many the town could call up, four of them went.
+    for (const u of unitsOf(w, 1).slice(4)) w.units.delete(u.id);
     const k = w.wars[0],
       s = k.a === 1 ? 0 : 1,
       ring = () => {

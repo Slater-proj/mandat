@@ -14,6 +14,7 @@ import {
   FAITHS,
   FEELINGS,
   FUNDS,
+  fleetOf,
   HELD_COST,
   HOBBIES,
   hoursOf,
@@ -34,7 +35,6 @@ import {
   starCost,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
-  UNITS_OF,
 } from '@mandat/shared';
 import { Crosshair, MapPin, Search } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
@@ -101,7 +101,7 @@ import { WorldPanel } from './world.tsx';
 function Reach({ id }: { id: number }) {
   const b = S.buildings.get(id),
     d = b && BUILDINGS[b.type],
-    units = (b && b.type !== 'hall' && UNITS_OF[b.type]) || 0;
+    units = b && b.type !== 'hall' ? fleetOf(b) : 0;
   if (!b || !d || b.st || (!d.service && !units)) return null;
   const out = S.wild.crews.filter((k) => k.h === b.id).length,
     s = d.service;
@@ -112,7 +112,7 @@ function Reach({ id }: { id: number }) {
       )}
       {units > 0 && (
         <p>
-          {`${units} véhicule${units > 1 ? 's' : ''} d’intervention, dont ${out} dehors. Pour en avoir plus, il en faut un autre.`}
+          {`${units} véhicule${units > 1 ? 's' : ''} d’intervention, dont ${out} dehors. Pour en avoir plus : agrandir le bâtiment, ou en ouvrir un autre.`}
         </p>
       )}
       {s && (

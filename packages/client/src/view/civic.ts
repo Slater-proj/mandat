@@ -130,12 +130,8 @@ const bays = (k: Kit, z: number, leaf: string, arch: boolean) => {
         k.box(x, 0.02 + q * 0.042, z + 0.012, 0.17, 0.004, 0.004, arch ? '#7d2219' : '#59636a');
   }
 };
-const engines = (k: Kit) =>
-  k
-    .van(-0.1, 0.32, '#d63427', '#f3efe6', 0.3, -Math.PI / 2)
-    .box(-0.1, 0.112, 0.3, 0.03, 0.012, 0.24, '#d5d9da')
-    .van(0.3, 0.4, '#d63427', '#f2b43c', 0.22);
-const patrol = (k: Kit) => k.van(0.22, 0.4, '#f4f4f0', BLUE, 0.23).van(0.38, 0.22, '#f4f4f0', BLUE, 0.21, Math.PI / 2);
+const engines = (k: Kit) => k.rank(-0.1, 0.32, 0).rank(0.3, 0.4);
+const patrol = (k: Kit) => k.rank(0.22, 0.4).rank(0.38, 0.2, 0);
 const cross = (k: Kit, x: number, y: number, z: number) =>
   k.box(x, y + 0.055, z, 0.16, 0.05, 0.03, CROSS, 1).box(x, y, z, 0.05, 0.16, 0.03, CROSS, 1);
 
@@ -339,7 +335,7 @@ const LOOKS: Record<string, Look[]> = {
       glazing(k, -0.12, 0.02, 0.172, 0.24, 0.24, 4);
       cross(k, 0.3, 0.34, 0.2);
       for (const x of [-0.3, 0.06]) k.cyl(x, 0.02, 0.3, 0.008, 0.008, 0.26, '#8b979d', 6);
-      k.van(0.27, 0.4, '#ffffff', CROSS, 0.23).tree(-0.42, 0.42, 1).bench(-0.28, 0.42).tree(0.43, -0.42, 0.9);
+      k.rank(0.27, 0.4).tree(-0.42, 0.42, 1).bench(-0.28, 0.42).tree(0.43, -0.42, 0.9);
     },
     // Former hospice: stone, slates, a bell turret.
     (k) => {
@@ -355,7 +351,7 @@ const LOOKS: Record<string, Look[]> = {
         .box(0, 0.7, -0.16, 0.1, 0.1, 0.1, TRIM)
         .hip(0, 0.8, -0.16, 0.13, 0.16, 0.13, SLATE, 0.05);
       cross(k, 0, 0.3, 0.14);
-      k.van(0.27, 0.4, '#ffffff', CROSS, 0.23).tree(-0.4, 0.38, 1.1).tree(-0.2, 0.44, 0.7, '#6aa84f').bench(-0.3, 0.3);
+      k.rank(0.27, 0.4).tree(-0.4, 0.38, 1.1).tree(-0.2, 0.44, 0.7, '#6aa84f').bench(-0.3, 0.3);
     },
   ],
   culture: [

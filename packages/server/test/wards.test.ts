@@ -77,8 +77,11 @@ describe('entraide', () => {
     for (const k of w.cities)
       if (k !== c) for (const t of ['clinic', 'hospital'] as const) for (const h of w.of(k.id, t)) h.on = false;
     expect(sendTo(w, q, 'health')).toBe('none');
-    // A surgery next door, in the hands of another town.
+    // A surgery next door, in the hands of another town. Its only ambulance stays for its own people.
     Object.assign(b, { on: true, city: o.id });
+    w.bVersion++;
+    expect(sendTo(w, q, 'health')).toBe('none');
+    b.ext = 1;
     w.bVersion++;
     const [cash, theirs] = [c.money, o.money];
     expect(sendTo(w, q, 'health')).toBe('ok');

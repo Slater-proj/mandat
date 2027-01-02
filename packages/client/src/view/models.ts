@@ -103,6 +103,8 @@ function drum(top: number, foot: number, h: number, sides: number, smooth: boole
 export interface Yard {
   mouth: [number, number, number] | null;
   bays: [number, number, number][];
+  /** Where the vehicles of the house wait for a call: x, z, heading. */
+  ranks?: [number, number, number][];
   /** What stands on the plot at the height of a bumper, and the way to each bay once somebody has asked: see lanes.ts. */
   plan?: () => Cut | null;
   /** Corners of the drawing: another number, other walls, and the ways are looked for again. */
@@ -496,6 +498,11 @@ export class Kit {
     utility(this, x, z, ry + Math.PI / 2, long, c, band, c === '#ffffff' || c === '#d63427');
     return this;
   }
+  /** Where one of its own vehicles waits for a call, nose towards `a`: drawn there only while it is at home. */
+  rank(x: number, z: number, a = Math.PI / 2) {
+    this.yard.ranks = [...(this.yard.ranks ?? []), [x, z, a]];
+    return this;
+  }
   /** Where vehicles come in from the street, along the front, and the bays marked on the ground: see `Yard`. */
   yard: Yard = { mouth: null, bays: [] };
   build() {
@@ -872,7 +879,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
       k.cyl(0.2, 0.52, -0.3, 0.01, 0.006, 0.42, '#8b979d', 5)
         .cyl(-0.42, 0.02, 0.36, 0.006, 0.005, 0.5, '#d5d9da', 5)
         .box(-0.375, 0.44, 0.36, 0.08, 0.06, 0.006, '#2453a6');
-      k.van(0.22, 0.4, '#f4f4f0', '#2453a6', 0.23).van(0.38, 0.22, '#f4f4f0', '#2453a6', 0.21, Math.PI / 2);
+      k.rank(0.22, 0.4).rank(0.38, 0.2, 0);
       break;
     case 'fire':
       base(k, 0.98, PAVE);
@@ -900,9 +907,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .box(0.37, 0.9, -0.26, 0.2, 0.02, 0.23, '#f3efe6')
         .hip(0.37, 0.97, -0.26, 0.23, 0.12, 0.26, '#5d7180', 0.05)
         .cyl(0.37, 1.09, -0.26, 0.007, 0.004, 0.14, '#8b979d', 5);
-      k.van(-0.1, 0.32, '#d63427', '#f3efe6', 0.3, -Math.PI / 2)
-        .box(-0.1, 0.112, 0.3, 0.03, 0.012, 0.24, '#d5d9da')
-        .van(0.3, 0.4, '#d63427', '#f2b43c', 0.22);
+      k.rank(-0.1, 0.32, 0).rank(0.3, 0.4);
       break;
     case 'clinic':
       base(k, 0.98, PAVE);
@@ -924,7 +929,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .box(-0.12, 0.02, 0.275, 0.2, 0.18, 0.01, '#26445a')
         .box(-0.12, 0.21, 0.36, 0.34, 0.018, 0.18, '#3aa57c');
       for (const x of [-0.27, 0.03]) k.box(x, 0.02, 0.43, 0.014, 0.19, 0.014, '#dfe3e2');
-      k.vent(0.32, 0.28, -0.25).vent(0.32, 0.28, -0.12).van(0.27, 0.4, '#ffffff', '#23a36f', 0.23).tree(-0.4, 0.4, 0.9);
+      k.vent(0.32, 0.28, -0.25).vent(0.32, 0.28, -0.12).rank(0.27, 0.4).tree(-0.4, 0.4, 0.9);
       break;
     case 'school':
       base(k, 1.96, '#d8c79f');

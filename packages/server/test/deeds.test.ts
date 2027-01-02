@@ -134,6 +134,7 @@ it('un vol commis à pied reste dans la mémoire d’un témoin, et arrive dans 
   expect(b).toBeDefined();
   w.cover.police.fill(0);
   shop.cash = 4000;
+  w.calls = [];
   for (const q of [o, ...crowd]) {
     w.trips.delete(q.id);
     q.at = shop.id;

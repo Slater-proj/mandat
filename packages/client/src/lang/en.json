@@ -9066,7 +9066,6 @@
   "Aucun bâtiment ne rend ce service.": "No building provides this service.",
   "Zone d’action": "Reach",
   "Sert les habitants jusqu’à {0} m. Plus un logement est près, mieux il est servi.": "Serves residents up to {0} m away. The closer a home is, the better it is served.",
-  "{0} véhicule{1} d’intervention, dont {2} dehors. Pour en avoir plus, il en faut un autre.": "{0} response vehicle{1}, {2} of them out. To get more, build another one.",
   "Masquer la zone": "Hide the reach",
   "Voir la zone sur la carte": "Show the reach on the map",
   "Cette terre est à une autre ville": "This land belongs to another town",
@@ -9630,5 +9629,6 @@
   "Avancez : le godet se remplit et se cabre tout seul": "Drive forward: the bucket fills and rolls back by itself",
   "Levez, puis reculez": "Lift, then back away",
   "Levez le godet": "Lift the bucket",
-  "X : le bras arrière. Puis maintenez C pour creuser": "X: the arm at the back. Then hold C to dig"
+  "X : le bras arrière. Puis maintenez C pour creuser": "X: the arm at the back. Then hold C to dig",
+  "{0} véhicule{1} d’intervention, dont {2} dehors. Pour en avoir plus : agrandir le bâtiment, ou en ouvrir un autre.": "{0} emergency vehicle{1}, {2} of them out. To get more: extend the building, or open another one."
 }

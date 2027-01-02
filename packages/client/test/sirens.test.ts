@@ -5,7 +5,7 @@ import type { Run } from '../src/view/sirens.ts';
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {} }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 const { S } = await import('../src/state.ts');
-const { atWork, heed, LIFT, roll, rushing, STAY, SWING, urgent } = await import('../src/view/sirens.ts');
+const { abroad, atWork, heed, LIFT, roll, rushing, STAY, SWING, urgent } = await import('../src/view/sirens.ts');
 
 const crew = (o: Partial<CrewDTO> = {}): CrewDTO => ({
   i: 7,
@@ -27,6 +27,9 @@ function town(loop: boolean) {
   for (let x = 16; x <= 22; x++) S.road[idx(x, 14)] = 1;
   for (let y = 10; y <= 14; y++) S.road[idx(16, y)] = S.road[idx(22, y)] = 1;
 }
+/** Ten cells of street take a truck this long with the siren on, and this long on the way home. */
+const OUT = 13,
+  BACK = 19;
 const go = (all: Map<number, Run>, s: number) => {
   for (let t = 0; t < s; t += 0.1) roll(all, 0.1);
 };
@@ -34,12 +37,12 @@ describe('véhicules de secours', () => {
   it('font tout le trajet, restent sur place et rentrent, même si la simulation a déjà fini', () => {
     const all = new Map<number, Run>();
     heed(all, [crew()]);
-    go(all, 2);
+    go(all, 4);
     heed(all, []);
     const r = all.get(7)!;
     expect(rushing(r)).toBe(true);
     expect(r.e).toBeGreaterThan(2);
-    go(all, 4);
+    go(all, OUT - 4);
     expect(atWork(all.get(7)!)).toBe(true);
     // Siren off, but still at the very place where it stopped: see `stance` in traffic.ts.
     expect(rushing(all.get(7)!)).toBe(false);
@@ -49,7 +52,7 @@ describe('véhicules de secours', () => {
     expect(back.home).toBe(true);
     expect(back.p).toEqual([idx(20, 10), idx(10, 10)]);
     expect(back.t).toBe(3);
-    go(all, 12 + SWING);
+    go(all, BACK + SWING);
     expect(all.size).toBe(0);
   });
   it('le retour ne garde rien de l’aller : il part de là où il est, pas du garage', () => {
@@ -61,7 +64,7 @@ describe('véhicules de secours', () => {
       moves: { from: null },
       afar: { from: true, to: true },
     });
-    go(all, 6);
+    go(all, OUT);
     heed(all, []);
     go(all, STAY + 1);
     const back = all.get(7)!;
@@ -72,7 +75,7 @@ describe('véhicules de secours', () => {
     town(true);
     const all = new Map<number, Run>();
     heed(all, [crew()]);
-    go(all, 6);
+    go(all, OUT);
     const stood = all.get(7)!.L;
     heed(all, []);
     go(all, STAY - 0.5);
@@ -88,7 +91,7 @@ describe('véhicules de secours', () => {
     town(false);
     const all = new Map<number, Run>();
     heed(all, [crew()]);
-    go(all, 6);
+    go(all, OUT);
     heed(all, []);
     for (let t = 0; t < 200 && !all.get(7)!.home; t++) roll(all, 0.1);
     expect(all.get(7)!.swing).toBe(0);
@@ -118,7 +121,7 @@ describe('véhicules de secours', () => {
   it('l’ambulance ne repart qu’une fois le malade à bord', () => {
     const all = new Map<number, Run>();
     heed(all, [crew({ k: 'ambulance' })]);
-    go(all, 8);
+    go(all, OUT);
     heed(all, [crew({ k: 'ambulance', r: 1, a: 42, p: [idx(20, 10), idx(10, 10)] })]);
     go(all, STAY - 1);
     expect(all.get(7)!.rider).toBe(42);
@@ -126,6 +129,18 @@ describe('véhicules de secours', () => {
     expect(all.get(7)!.lift).toBeGreaterThan(0);
     go(all, LIFT + 0.5);
     expect(all.get(7)!.home).toBe(true);
+  });
+  it('ne sortent pas plus nombreux que les v�hicules de la caserne : le suivant attend un retour', () => {
+    S.buildings.set(3, { id: 3, type: 'fire', ext: 0 } as never);
+    const all = new Map<number, Run>(),
+      three = [1, 2, 3].map((i) => crew({ i }));
+    heed(all, three);
+    expect([...all.keys()]).toEqual([1, 2]);
+    expect(abroad(all, 3)).toBe(2);
+    all.delete(1);
+    heed(all, three.slice(1));
+    expect([...all.keys()]).toEqual([2, 3]);
+    S.buildings.delete(3);
   });
   it('attendent sur place tant que le travail n’est pas fini', () => {
     const all = new Map<number, Run>();

@@ -2,13 +2,14 @@
  * Emergency vehicles as the eye follows them: out of the station, through the traffic with the siren on, a stay on the
  * spot, and all the way back. The simulation may already be done with them: nobody vanishes in the middle of a street.
  */
-import { type CallDTO, CELLS, type CrewDTO, type CrewKind, cx, cy, faultOf } from '@mandat/shared';
+import { type CallDTO, CELLS, type CrewDTO, type CrewKind, cx, cy, faultOf, fleetOf } from '@mandat/shared';
+import { S } from '../state.ts';
 import { type Journey, journey } from './journeys.ts';
 import { cells, roundBlock } from './kerb.ts';
 
-/** Cells per second with the siren on. A snow plough takes its time. */
-const RUSH: Partial<Record<CrewKind, number>> = { truck: 2, ambulance: 2.3, patrol: 2.5, plow: 0.55 };
-const CALM = 1.1;
+/** Cells per minute of the town with the siren on. A snow plough takes its time. */
+const RUSH: Partial<Record<CrewKind, number>> = { truck: 0.8, ambulance: 0.9, patrol: 0.95, plow: 0.3 };
+const CALM = 0.55;
 /** Shortest stay on the spot, in seconds: time to be seen at work. */
 export const STAY = 9;
 /** Seconds to roll the stretcher to the back of the ambulance and close the doors. */
@@ -18,6 +19,8 @@ export const SHORT = 0.62;
 const blocked = (k?: CallDTO['k']) => k === 'crash' || (!!k && !!faultOf(k));
 export interface Run extends Journey {
   crew: number;
+  /** The house it belongs to. */
+  base: number;
   kind: CrewKind;
   call: number;
   staff: number[];
@@ -59,6 +62,7 @@ function run(c: CrewDTO, p: number[], done: number, k?: CallDTO['k'], behind = 0
     row: behind,
     v: RUSH[c.k] ?? CALM,
     crew: c.i,
+    base: c.h,
     kind: c.k,
     call: c.o,
     staff: c.w,
@@ -77,6 +81,9 @@ export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false, call
     const r = all.get(c.i);
     if (!r) {
       if (c.r) continue;
+      // Its vehicle is still on the way back from the last call: it leaves again once it is home. None appears from nowhere.
+      const house = S.buildings.get(c.h);
+      if (house && !late && abroad(all, c.h) >= Math.max(1, fleetOf(house))) continue;
       const end = c.p[c.p.length - 1],
         // The first free place along the kerb, not the number of those who are there: one of them may have left.
         taken = new Set([...all.values()].filter((o) => !o.home && o.p[o.p.length - 1] === end).map((o) => o.row));
@@ -90,6 +97,12 @@ export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false, call
   }
   for (const [id, r] of all) if (!seen.has(id)) r.over = true;
 }
+/** Vehicles of a house that are out on the map. */
+export const abroad = (all: Map<number, Run>, house: number) => {
+  let n = 0;
+  for (const r of all.values()) if (r.base === house) n++;
+  return n;
+};
 const turned = (p: number[]) => [...p].reverse();
 /**
  * The way back from where they stand, bonnet forward: straight on and round the block, like anybody else. In a dead end
@@ -146,7 +159,7 @@ export function roll(all: Map<number, Run>, dt: number) {
       // Back from where they stood, not from where the lane was closed.
       j.e = Math.min(j.L, way.e);
       const { swing } = way,
-        v = swing !== undefined ? 0 : r.kind === 'plow' ? 0.55 : CALM;
+        v = swing !== undefined ? 0 : r.kind === 'plow' ? 0.3 : CALM;
       // Another trip: it has nothing left of the way out, least of all the garage it came from.
       const fresh = { ends: undefined, moves: undefined, afar: undefined, stuck: undefined };
       all.set(id, { ...r, ...j, ...fresh, short: 0, f: undefined, v, home: true, off: j.e, swing });

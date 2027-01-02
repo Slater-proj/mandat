@@ -6,6 +6,7 @@ import {
   cx,
   cy,
   estate,
+  fleetOf,
   HIGHWAY,
   idx,
   inMap,
@@ -127,7 +128,7 @@ export function dispatch(w: World) {
   for (const c of w.cities) {
     const stations = w.of(c.id, 'fire').filter((b) => b.on && b.road >= 0 && b.work.length);
     for (const s of stations) {
-      const max = s.mode === 2 ? 1 : 2,
+      const max = Math.min(fleetOf(s), s.mode === 2 ? 1 : 2),
         out = w.crews.filter((k) => k.base === s.id).length;
       for (let n = out; n < max; n++) {
         const goal = w.flames.size ? woodFireByRoad(w, s) : -1;
@@ -194,8 +195,8 @@ const retire = (w: World, k: Crew) => {
   w.crews = w.crews.filter((q) => q !== k);
 };
 function groundTick(w: World, k: Crew) {
-  // Slow enough to be followed with the eyes.
-  for (let n = k.k === 'plow' ? 1 : 2; n > 0 && k.path.length; n--) {
+  // With the siren on, a little faster than anybody else in the street; on the way home, like the others.
+  for (let n = k.k === 'plow' ? 1 : k.call && !k.back ? 6 : 4; n > 0 && k.path.length; n--) {
     const i = k.path.shift()!;
     k.x = cx(i);
     k.y = cy(i);

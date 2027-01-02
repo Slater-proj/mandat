@@ -15,6 +15,7 @@ import {
   cx,
   cy,
   fair,
+  fleetOf,
   frontOf,
   HAUL_HUES,
   HIGHWAY,
@@ -52,7 +53,7 @@ import { QUARTER } from './harbours.ts';
 import { helm, type Quay } from './helm.ts';
 import { Channels, plate } from './ice.ts';
 import { crosses, EXPRESS, inside, type Journey, journey, outward } from './journeys.ts';
-import { ACROSS, bars, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
+import { ACROSS, bars, doorOf, gateOf, gateway, keyOf, placed, relief, type Stand, stands, yards } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
 import {
@@ -78,7 +79,7 @@ import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
 import type { Block } from './repairs.ts';
 import { bumpy, lights, ruleOf } from './rules.ts';
 import { HULLS, type Vessel } from './ships.ts';
-import { atWork, type Run, rushing, SWING, urgent } from './sirens.ts';
+import { abroad, atWork, type Run, rushing, SWING, urgent } from './sirens.ts';
 import type { Pole } from './solids.ts';
 import { type Sway, slowing, sway, verve } from './sway.ts';
 import { bore, depthOf } from './tunnel.ts';
@@ -171,6 +172,12 @@ const STUCK = 9,
   HEARD = 6;
 /** Those whose crews leave in a hurry. */
 const RESCUE = new Set<BType>(['fire', 'police', 'clinic', 'hospital']);
+const AT_HOME: Partial<Record<BType, string>> = {
+  fire: 'truck',
+  police: 'patrol',
+  clinic: 'ambulance',
+  hospital: 'ambulance',
+};
 /** Distance between carriages, and number of them. */
 export const CAR = 0.9,
   TRAIN = 5,
@@ -572,6 +579,7 @@ export class Traffic {
     if (beat > EXPRESS) this.express(sec, dt, buses, zoom, draw, n, seen);
     else this.road(sec, dt, buses, zoom, draw, n, beat, seen);
     this.garages(sec, dt, n);
+    if (zoom < 75) this.ranks(n, zoom, seen);
     if (zoom < 30) this.semaphores(n, seen);
     this.glow.count = this.lit;
     if (this.lit) {
@@ -582,6 +590,21 @@ export class Traffic {
       this.m[k].count = Math.min(n[k], this.m[k].instanceMatrix.count);
       if (n[k]) this.m[k].instanceMatrix.needsUpdate = true;
       if (n[k] && this.m[k].instanceColor) this.m[k].instanceColor!.needsUpdate = true;
+    }
+  }
+  /** Fire engines, patrols and ambulances that are at home: as many as the house owns, less those on the map. */
+  private ranks(n: Record<string, number>, zoom: number, seen: (x: number, z: number) => boolean) {
+    for (const [id, y] of yards) {
+      if (!y.ranks) continue;
+      const b = S.buildings.get(id),
+        kind = b && AT_HOME[b.type];
+      if (!b || !kind || b.st || !seen(b.x + b.n / 2, b.y + b.n / 2)) continue;
+      const home = Math.max(0, fleetOf(b) - abroad(S.runs, id)),
+        f = facing(b, b.n);
+      y.ranks.slice(0, home).forEach(([u, v, a]) => {
+        const [x, z] = placed(b, u, v);
+        this.put(kind, n, x, relief.floor(b), z, f + a, 0, 0, CARS * Math.max(1, Math.min(1.2, zoom / 30)));
+      });
     }
   }
   /** A shelter at each stop, on the pavement, open towards the street. */
@@ -1298,7 +1321,7 @@ export class Traffic {
       if (!b) this.shutters.delete(id);
       if (!b || n.garage >= m.instanceMatrix.count) continue;
       this.m4.compose(
-        this.p.set(o.x, this.yDeck(o.x, o.z) + relief.drop(b, o.x, o.z) + 0.02, o.z),
+        this.p.set(o.x, relief.floor(b) + 0.02, o.z),
         this.q.setFromEuler(this.e.set(0, o.a, 0, 'YXZ')),
         this.s.set(1, 0.118 * o.up, 1),
       );

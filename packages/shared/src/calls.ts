@@ -11,12 +11,12 @@ export const HOUSES: Record<Service, BType[]> = {
   // Whoever feeds a network repairs it (see mains.ts); the town hall lends two hands to those who have no plant.
   works: ['water', 'gasworks', 'biogas', 'gasplant', 'coal', 'hydro', 'mill', 'solar', 'wind', 'fusion', 'hall'],
 };
-/** Vehicles a house can have out at the same time. */
-export const UNITS_OF: Partial<Record<BType, number>> = {
-  fire: 3,
-  police: 4,
-  clinic: 2,
-  hospital: 4,
+/** Vehicles a house owns, as many as its garage holds. */
+const UNITS_OF: Partial<Record<BType, number>> = {
+  fire: 2,
+  police: 2,
+  clinic: 1,
+  hospital: 3,
   water: 1,
   gasworks: 2,
   biogas: 1,
@@ -29,6 +29,11 @@ export const UNITS_OF: Partial<Record<BType, number>> = {
   fusion: 2,
   hall: 1,
 };
+/** Those whose garage grows with each wing. */
+const GARAGES = new Set<BType>(['fire', 'police', 'clinic', 'hospital']);
+/** Its fleet: these very vehicles, at home or out. One that is out is not in the yard, and no other leaves in its place. */
+export const fleetOf = (b: { type: BType; ext?: number }) =>
+  (UNITS_OF[b.type] ?? 0) + (GARAGES.has(b.type) ? (b.ext ?? 0) : 0);
 export const SERVICE_NAMES: Record<Service, { name: string; unit: string }> = {
   fire: { name: 'Pompiers', unit: 'Fourgon' },
   police: { name: 'Police', unit: 'Patrouille' },

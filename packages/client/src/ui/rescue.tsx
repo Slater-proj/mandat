@@ -8,12 +8,12 @@ import {
   cy,
   DUTIES,
   type Duty,
+  fleetOf,
   HOUSES,
   SERVICE_NAMES,
   SERVICES,
   type Service,
   TICKS_PER_HOUR,
-  UNITS_OF,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { cmd, isGod, myCity, openAgent, S, setPanel } from '../state.ts';
@@ -49,7 +49,7 @@ const crewOn = (q: CallDTO, s: Service) => S.wild.crews.find((k) => k.o === q.i 
 const outOf = (b: { id: number }) => S.wild.crews.filter((k) => k.h === b.id);
 const housesOf = (city: number, s: Service) =>
   [...S.buildings.values()].filter((b) => b.city === city && HOUSES[s].includes(b.type));
-const free = (b: BuildingDTO) => (b.on ? Math.max(0, (UNITS_OF[b.type] ?? 0) - outOf(b).length) : 0);
+const free = (b: BuildingDTO) => (b.on ? Math.max(0, fleetOf(b) - outOf(b).length) : 0);
 /** Calls of a town, the most pressing first. */
 export const callsOf = (city: number) => S.wild.calls.filter((q) => q.c === city).sort((a, b) => a.u - b.u);
 /** Calls that wait for a decision of the mayor. */
@@ -144,7 +144,7 @@ export function Rescue({ c, view }: { c: NonNullable<ReturnType<typeof myCity>>;
       <Sec t="Qui décide des départs ?">
         {SERVICES.map((s) => {
           const h = housesOf(c.id, s),
-            all = h.reduce((t, b) => t + (b.on ? (UNITS_OF[b.type] ?? 0) : 0), 0),
+            all = h.reduce((t, b) => t + (b.on ? fleetOf(b) : 0), 0),
             B = BADGE[s];
           return (
             <div key={s} class="duty">

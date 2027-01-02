@@ -15,7 +15,7 @@ const SIGHT = 2,
 const KNOWN = 3;
 const HOURS = [7, 23] as const;
 
-/** Every hour: which stations send a car out. Two always stay behind for the calls. */
+/** Every hour: which stations send a car out. One at a time, and there is always another for the calls. */
 export function roundsHourly(w: World) {
   const h = Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
   if (h < HOURS[0] || h > HOURS[1]) return;
@@ -23,7 +23,8 @@ export function roundsHourly(w: World) {
     if (!c.founded || c.pop < 40) continue;
     if (w.calls.some((q) => q.city === c.id && !q.done.includes('police') && (q.k === 'assault' || q.k === 'heist')))
       continue;
-    for (const b of w.of(c.id, 'police')) if (ready(w, b) > 2 && w.rng.chance(0.3)) patrol(w, c, b);
+    for (const b of w.of(c.id, 'police'))
+      if (ready(w, b) > 1 && !w.crews.some((k) => k.base === b.id && !k.call) && w.rng.chance(0.3)) patrol(w, c, b);
   }
 }
 /** One round: out through the worst of a few streets, and back. */
