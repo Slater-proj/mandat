@@ -936,6 +936,9 @@ try {
   console.log('Parcours complet réussi.');
 } catch (e) {
   console.error(e);
+  // Shown on the page of the run itself: reading the whole log asks for an account with rights on the repository.
+  if (process.env.GITHUB_ACTIONS)
+    console.log(`::error title=${what}::${`${e.message}`.slice(0, 1500).replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
   // What the player was looking at: the log alone must be enough to understand a failure in CI.
   for (const c of browser?.contexts() ?? [])
     for (const p of c.pages()) {
