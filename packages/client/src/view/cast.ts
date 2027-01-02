@@ -1042,6 +1042,18 @@ interface Call {
   d: number;
   l: Look;
 }
+/**
+ * How far the detailed bodies go next. `far`: distance of everyone who has one now. Too many: as far as the last one
+ * there is room for. It only grows again once several places are free: growing as soon as it fits, the one at the edge
+ * changed bodies in every picture.
+ */
+export function span(radius: number, far: readonly number[], limit: number, reach: number, dt: number): number {
+  if (far.length > limit) return Math.min(reach, Math.max(0.6, [...far].sort((p, q) => p - q)[limit - 1]));
+  if (far.length > limit - Math.max(1, Math.ceil(limit * 0.15))) return Math.min(reach, radius);
+  return Math.min(reach, radius * (1 + dt * 0.4));
+}
+/** Whoever has a detailed body keeps it a little further: no change of mind on the line. */
+export const KEEP = 1.06;
 export class Cast {
   private looks = new Map<string, Look | 'wait' | 'none'>();
   private actors = new Map<string, Actor>();
@@ -1067,7 +1079,11 @@ export class Cast {
   }
   /** False when there is no body for this one: the caller draws them the simple way. */
   put(w: Who, x: number, y: number, z: number, a: number, sc: number, o: Pose, d: number): boolean {
-    if (!this.ready || (!w.self && (d > this.radius || this.calls.size > this.limit * 1.5))) return false;
+    if (
+      !this.ready ||
+      (!w.self && (d > this.radius * (this.actors.has(w.key) ? KEEP : 1) || this.calls.size > this.limit * 1.5))
+    )
+      return false;
     const l = this.actors.get(w.key)?.look ?? this.wear(w);
     if (l) this.calls.set(w.key, { w, x, y, z, a, sc, o, d: w.self ? -1 : d, l });
     return !!l;
@@ -1100,10 +1116,8 @@ export class Cast {
     const dt = Math.min(0.1, Math.max(0.001, sec - this.last));
     this.last = sec;
     for (const a of this.actors.values()) a.used = false;
-    if (this.calls.size > this.limit) {
-      const far = [...this.calls.values()].map((c) => c.d).sort((p, q) => p - q);
-      this.radius = Math.max(0.6, far[this.limit - 1]);
-    } else this.radius = Math.min(this.reach, this.radius * (1 + dt * 0.4));
+    const far = [...this.calls.values()].map((c) => c.d);
+    this.radius = span(this.radius, far, this.limit, this.reach, dt);
     for (const c of this.calls.values()) {
       let a = this.actors.get(c.w.key);
       if (!a) this.actors.set(c.w.key, (a = new Actor(c.l, c.w.key, this.scene)));

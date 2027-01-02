@@ -313,6 +313,8 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 95 | Panneaux solaires et gazon sur les conteneurs du port (trouvé par nos essais) | La rénovation écologique équipait tout ce qui est plat | ✅ rien ne se pose plus sur un conteneur |
 | 96 | Un immeuble en feu ne montrait ses flammes que derrière lui, et un château d’eau en acier pouvait brûler (trouvé par nos essais) | Flammes posées au milieu du bâtiment | ✅ elles sortent des fenêtres, gagnent de proche en proche puis percent le toit ; l’acier plein d’eau, le béton nu et les terrains de sport ne brûlent plus |
 | 97 | Une ville qui perd ses habitants garde jusqu’à la moitié de ses logements vides pendant des décennies (trouvé par nos simulations de 50 ans) | La région est à son plafond d’habitants et rien ne fait rétrécir une ville | ❌ un relogement a été essayé, mesuré puis retiré, faute d’effet net (voir l’étape sur l’équilibre à 50 ans) |
+| 98 | Les ruisseaux et les sources clignotent, les phares des voitures aussi | La carte marque les matières transparentes à deux faces comme nouvelles à chaque image ; le jeu les cachait donc une image sur deux, le temps de les préparer : berges, phares, lampes de phare côtier, projecteurs, vitres des salles de sport et des véhicules conduits, peinture fraîche des routes | ✅ 37 objets clignotaient la nuit, plus aucun ; un test l’empêche de revenir |
+| 99 | Un soldat changeait de corps à chaque image dans une foule (trouvé en cherchant le point 98) | Le rayon des corps détaillés rétrécissait puis s’élargissait sans arrêt | ✅ le rayon ne bouge plus tant que des places ne se libèrent pas ; testé |
 
 ## Outils : ce qui est décidé
 

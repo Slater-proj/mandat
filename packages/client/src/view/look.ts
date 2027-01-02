@@ -433,6 +433,8 @@ export function banked<M extends T.Material>(m: M): M {
   m.transparent = m.polygonOffset = true;
   m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
   m.side = T.DoubleSide;
+  // Earth has nothing to show through itself: one pass is enough.
+  m.forceSinglePass = true;
   m.onBeforeCompile = (s, r) => {
     draw.call(m, s, r);
     s.vertexShader = s.vertexShader

@@ -615,6 +615,7 @@ export function beam() {
       transparent: true,
       opacity: 0,
       side: T.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
       toneMapped: false,

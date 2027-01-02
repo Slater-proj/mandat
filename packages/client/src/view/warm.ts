@@ -12,10 +12,16 @@ interface Kept {
 }
 const KINDS = ['color', 'uv', 'uv1', 'normal', 'tangent', 'skinIndex'] as const;
 
+/**
+ * Which state of a material this is. Three.js draws two-sided glass in two passes, and counts a change for each: by its
+ * version, such a material would be new in every picture, and hidden in one out of two while it is prepared.
+ */
+export const state = (m: T.Material) =>
+  m.transparent && m.side === (2 satisfies typeof T.DoubleSide) && !m.forceSinglePass ? 0 : m.version;
 /** Everything that may call for another program: the material, the shape it covers, its colours, its shadow. */
 function mark(o: Drawn, l: T.Material[]) {
   let s = `${o.geometry.id}${(o as unknown as T.InstancedMesh).instanceColor ? 'c' : ''}${o.receiveShadow ? 'r' : ''}`;
-  for (const m of l) s += `/${m.id}.${m.version}`;
+  for (const m of l) s += `/${m.id}.${state(m)}`;
   return s;
 }
 /** What belongs to a material whatever the program it is drawn with. */
@@ -142,20 +148,18 @@ export class Warmup {
         a = o.geometry.attributes,
         k = `${this.mode}${lit}${i.isInstancedMesh ? 1 : 0}${i.instanceColor ? 1 : 0}${o.receiveShadow ? 1 : 0}${(o as unknown as T.SkinnedMesh).isSkinnedMesh ? 1 : 0}${Object.keys(o.geometry.morphAttributes).length}${KINDS.map((q) => (a[q] ? a[q].itemSize : 0)).join('')}`;
       for (const m of l) {
-        const id = `${m.id} ${m.version} ${k}`;
-        if (!this.ready.get(m)?.has(`${m.version} ${k}`)) {
+        const v = state(m),
+          id = `${m.id} ${v} ${k}`;
+        if (!this.ready.get(m)?.has(`${v} ${k}`)) {
           if (!this.sent.has(id)) {
             // One object alone, wherever it hangs: its neighbours are looked at in their turn.
             const alone = { traverse: (f: (q: T.Object3D) => void) => f(o), traverseVisible() {} };
-            const v = m.version,
-              back = holding(this.r, [m]);
+            const back = holding(this.r, [m]);
             this.r.compile(alone as unknown as T.Object3D, cam, scene);
             back();
-            // Two-sided glass is prepared once for each side, which counts as a change.
-            if (m.version !== v) this.last.delete(o);
-            this.sent.set(`${m.id} ${m.version} ${k}`, { m, k: `${m.version} ${k}`, at: now });
+            this.sent.set(id, { m, k: `${v} ${k}`, at: now });
           }
-          if (!this.hidden.has(o)) this.hidden.set(o, { mask: o.layers.mask, id: `${m.id} ${m.version} ${k}` });
+          if (!this.hidden.has(o)) this.hidden.set(o, { mask: o.layers.mask, id });
           o.layers.mask = 0;
         }
       }

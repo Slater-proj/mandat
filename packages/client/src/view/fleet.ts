@@ -747,6 +747,7 @@ export const headlightMat = () =>
     blending: T.AdditiveBlending,
     depthWrite: false,
     side: T.DoubleSide,
+    forceSinglePass: true,
     polygonOffset: true,
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,

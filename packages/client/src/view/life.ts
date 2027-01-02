@@ -367,6 +367,7 @@ export class Life {
     const wash = new T.MeshBasicMaterial({ color: '#eef8fa', transparent: true, opacity: 0.55, depthWrite: false });
     wash.vertexColors = true;
     wash.side = T.DoubleSide;
+    wash.forceSinglePass = true;
     this.foam = add(wake(), wash, 80);
     this.blast = add(new T.PlaneGeometry(2, 2), fireball(), 80);
     this.bits = add(new T.DodecahedronGeometry(0.045, 0), new T.MeshLambertMaterial({ color: '#6b5a4c' }), 600);

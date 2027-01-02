@@ -552,6 +552,7 @@ export class Fair {
         blending: T.AdditiveBlending,
         depthWrite: false,
         side: T.DoubleSide,
+        forceSinglePass: true,
         fog: false,
       }),
       24,
