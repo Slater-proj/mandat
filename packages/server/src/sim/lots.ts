@@ -13,6 +13,8 @@ import {
   LOTS,
   type Lots,
   MAP,
+  riverbed,
+  steepAt,
   stretchOf,
   TOWN,
   TRACK,
@@ -36,7 +38,8 @@ export const vacant = (w: World, c: City, i: number) =>
   !taken(w.span[i]) &&
   !w.wall[i] &&
   !w.rubble[i] &&
-  !w.isWater(i);
+  !w.isWater(i) &&
+  !inBed(w, i);
 
 /** Inhabitants from which shops, then workshops, of each size open. */
 const SHOPS: [number, number][] = [
@@ -92,6 +95,17 @@ export function wanted(w: World, c: City, zone: number, i: number, owner: Agent 
     modest = w.value[i] < 52 || c.policies.includes('socialHousing');
   return allowed(w, c, cx(i), cy(i)) > 1 && crowded && modest && w.rng.chance(0.5) ? largest(w, c, 0) : 1;
 }
+/** Would a house there need more wall or more digging than anybody pays for, or stand in a river? */
+export const steep = (w: World, x: number, y: number, n: number) =>
+  steepAt(w, x, y, n) || w.footprint(x, y, n).some((i) => inBed(w, i));
+const beds = new WeakMap<World, { v: number; land: number; l: Set<number> }>();
+/** Does a river run there? Its bed is kept clear, and read again only when a stream or the ground has moved. */
+export function inBed(w: World, i: number): boolean {
+  let k = beds.get(w);
+  if (k?.v !== w.placesVersion || k.land !== w.landVersion)
+    beds.set(w, (k = { v: w.placesVersion, land: w.landVersion, l: riverbed(w.places, w.height) }));
+  return k.l.has(i);
+}
 /** Corner of a plot of `n` cells a side that holds cell `i`, stands on a street and hardly slopes. -1 when there is none. */
 export function plotAt(w: World, c: City, i: number, n: number, taken: (i: number) => boolean): number {
   const z = w.zone[i];
@@ -105,7 +119,7 @@ export function plotAt(w: World, c: City, i: number, n: number, taken: (i: numbe
       if (l.some((j) => w.zone[j] !== z || !vacant(w, c, j) || taken(j)) || w.roadBeside(x, y, n) < 0) continue;
       const h = l.map((j) => w.height[j]),
         slope = Math.max(...h) - Math.min(...h);
-      if (slope > n + 1 || slope >= top || locks(w, c, x, y, n)) continue;
+      if (slope > n + 1 || slope >= top || locks(w, c, x, y, n) || steep(w, x, y, n)) continue;
       top = slope;
       best = idx(x, y);
     }

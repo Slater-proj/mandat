@@ -356,7 +356,7 @@ function soaked(w: World): Building[] {
   const l = new Set<Building>();
   for (const i of w.flooded) {
     const b = w.buildings.get(w.at[i]);
-    if (b && !BUILDINGS[b.type].shore) l.add(b);
+    if (b && !BUILDINGS[b.type].shore && b.type !== 'hydro') l.add(b);
   }
   return [...l];
 }

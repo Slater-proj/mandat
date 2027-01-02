@@ -67,7 +67,7 @@ import { stands } from './kerb.ts';
 import { crags, ROUGH } from './lift.ts';
 import { setDug, uni } from './look.ts';
 import { exits, fold, shaped } from './outland.ts';
-import { anchor, bother, gives, lane, plot, verdict, within } from './placing.ts';
+import { anchor, bother, gives, lane, levelled, plot, verdict, within } from './placing.ts';
 import { knollAt } from './planting.ts';
 import { block, carve, rounding, STEPS } from './round.ts';
 import { cellsOf } from './routing.ts';
@@ -777,6 +777,7 @@ export function paintOver(view: View) {
         v.why ||
         [
           lots && `Terrain acheté au passage, ${lots * COST.annex} €`,
+          !god && levelled(type, cx(spot), cy(spot)),
           access.length && `Rue prolongée devant l’entrée, ${access.length * COST.street} €`,
           gives(type, spot),
           reach && `${reach} bâtiment${reach > 1 ? 's' : ''} à portée`,

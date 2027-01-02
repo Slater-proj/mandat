@@ -513,12 +513,11 @@ export const BUILDINGS: Record<BType, BDef> = {
     edu: 1,
     desc: '340 kW, trois fois moins de fumée que le charbon. S’arrête sans gaz.',
   }),
-  hydro: b('Barrage au fil de l’eau', 'energy', 3, 16000, 90, [5], {
+  hydro: b('Centrale au fil de l’eau', 'energy', 3, 16000, 90, [5], {
     power: 260,
     water: 0,
-    shore: true,
     edu: 1,
-    desc: '260 kW propres. Produit plus après la pluie, moins en pleine sécheresse. Au bord de l’eau.',
+    desc: 'Dévie une partie d’une rivière vers trois turbines, et la lui rend plus bas : 230 à 340 kW propres selon le débit. Plus après la pluie, moins en pleine sécheresse. Se bâtit le long d’une rivière.',
   }),
   mill: b('Petite centrale hydraulique', 'energy', 1, 4200, 30, [1], {
     power: 45,
@@ -587,14 +586,14 @@ export const BUILDINGS: Record<BType, BDef> = {
     radius: 26,
     power: -2,
     water: 0,
-    desc: 'Une coupole tournée vers les étoiles. Les nuits claires, on y fait la queue.',
+    desc: 'Une coupole tournée vers les étoiles. Les nuits claires, on y fait la queue. À bâtir à l’écart des lumières de la ville.',
   }),
   lighthouse: b('Phare', 'wonder', 1, 7000, 25, [0], {
     service: 'leisure',
     radius: 18,
     power: -3,
     water: 0,
-    desc: 'Même loin de la mer, il rassure. Son faisceau balaie la ville toute la nuit.',
+    desc: 'Guide les bateaux et rassure les terriens : son faisceau balaie la ville toute la nuit. Se dresse au bord de la mer.',
   }),
   // One for each far discovery, see proto.ts.
   proto: b('Prototype', 'wonder', 1, 6500, 20, [0], {

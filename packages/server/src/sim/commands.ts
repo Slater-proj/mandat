@@ -25,12 +25,16 @@ import {
   GIFTS,
   gateOf,
   greenLook,
+  groundBill,
+  groundIssue,
+  groundwork,
   HALL_COST,
   HAMLET,
   HIGHWAY,
   harbourAt,
   headIssue,
   heightOf,
+  IN_BED,
   idx,
   inMap,
   isGreen,
@@ -47,6 +51,7 @@ import {
   nextProto,
   OFFSHORE,
   outlookIssue,
+  PICKY,
   type Plan,
   POLICIES,
   PROMISES,
@@ -68,7 +73,6 @@ import {
   STYLES,
   settled,
   skiIssue,
-  slopeMax,
   steepest,
   TECHS,
   TENDERS,
@@ -78,6 +82,7 @@ import {
   tooSteep,
   trailIssue,
   UNITS,
+  unfit,
   WATER,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
@@ -113,6 +118,7 @@ import { setGame } from './hunting.ts';
 import { lead } from './lead.ts';
 import { has, lever, nestEgg, sealed, vital } from './levers.ts';
 import { list } from './listing.ts';
+import { inBed } from './lots.ts';
 import { respond } from './marches.ts';
 import { herald, marvelIssue } from './marvels.ts';
 import { influence } from './media.ts';
@@ -178,6 +184,7 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
     if (why) return why;
   }
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
+  if (t !== 'rig' && !isHarbour(t, n) && w.footprint(x, y, n).some((i) => inBed(w, i))) return IN_BED;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
   if (t === 'ski') return skiIssue(w.height, (i) => blocked(w, i), x, y, n);
   if (t === 'mill')
@@ -214,6 +221,15 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
       n,
     ).why;
   }
+  const wrong = groundIssue(
+    { places: w.places, height: w.height, home: (i) => w.buildings.get(w.at[i])?.type === 'res' },
+    t,
+    x,
+    y,
+    n,
+    PICKY.has(t) ? [...w.buildings.values()].filter((b) => b.type === t && !b.dead) : [],
+  );
+  if (wrong) return wrong;
   if (d.shore) {
     for (let b = -1; b <= n; b++)
       for (let a = -1; a <= n; a++) if (inMap(x + a, y + b) && w.isWater(idx(x + a, y + b))) return '';
@@ -443,11 +459,13 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const issue = siteIssue(w, c, t, cmd.x, cmd.y, n);
       if (issue) return no(issue);
       const levels = f.map((i) => w.height[i]),
-        slope = Math.max(...levels) - Math.min(...levels),
-        flat = wharf ? WATER : levels.reduce((x, y) => x + y, 0) / levels.length,
-        // Small plots pay for their slope, large ones for the earth really moved.
-        earth = n > 2 ? levels.reduce((x, h) => x + Math.abs(h - flat), 0) : slope * 2;
-      if (!afloat && !wharf && slope > slopeMax(n)) return no('Terrain trop pentu : aplanissez-le');
+        // A harbour pays for what it wins over the water, the others for the earth that levels them with their street.
+        works = afloat || wharf ? null : groundwork(w, cmd.x, cmd.y, n),
+        barrier = works && !old && !w.divine ? unfit(works, n, t) : '',
+        earth = works
+          ? groundBill(works, c.soil)
+          : { cost: wharf ? levels.reduce((x, h) => x + Math.abs(h - WATER), 0) * COST.terra : 0, soil: c.soil };
+      if (barrier) return no(barrier);
       if (isGreen(t)) {
         if (!w.divine && w.strollFrom(cmd.x, cmd.y, n) < 0) return no(TOO_FAR);
       } else if (!w.divine && !afloat && w.roadBeside(cmd.x, cmd.y, n) < 0) {
@@ -459,7 +477,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       }
       // Zoned plots belong to someone: the town hall buys them at market price.
       const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0) * lever(c, 'land'),
-        fair = priceHere(w, c, t) + (afloat ? 0 : earth * COST.terra) + (w.divine ? 0 : land),
+        fair = priceHere(w, c, t) + earth.cost + (w.divine ? 0 : land),
         cost = Math.round(cmd.rig ? fair * RIG : fair),
         ground = more.size * COST.annex;
       const crates = cratesOf(w, c, t);
@@ -485,6 +503,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (!old && !w.divine && !vital(t) && c.money - cost < nestEgg(c) && has(c, 'golden'))
         return no(`Règle d’or : ${Math.round(nestEgg(c)).toLocaleString('fr-FR')} € doivent rester en caisse`);
       pay(cost + ground);
+      c.soil = Math.min(4000, earth.soil);
       settleOn(w, c, more);
       if (afloat)
         for (const i of f) {

@@ -71,6 +71,8 @@ describe('marché immobilier', () => {
       h = w.of(0, 'res').find((b) => !b.owner && b.res.length > 0)!,
       [o, a] = [...w.people(c.id)].filter((q) => w.age(q) > 25 && !q.owns.length && !q.partner);
     a.money = o.money = 5000;
+    // A tenant, whoever the draw has given: nobody pays rent for a flat of their own.
+    a.flat = 0;
     c.taxes.property = 0;
     o.owns = [h.id];
     h.owner = o.id;

@@ -93,6 +93,8 @@ describe('war', () => {
     for (const q of w.of(1, 'barracks')) w.removeBuilding(q);
     expect(apply(w, a, { k: 'war', city: 1, goal: 'tribute' }, p).ok).toBe(true);
     apply(w, a, { k: 'stance', v: 'attack' }, p);
+    // Everybody marches and nobody keeps the house: a few volunteers left behind them could take it meanwhile.
+    for (const u of unitsOf(w, 1).slice(2)) w.units.delete(u.id);
     let d = 0;
     while (atWar(w, 0) && d++ < 70) run(w, 1);
     // A campaign: a few days, neither an hour nor a season.

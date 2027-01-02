@@ -746,7 +746,9 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         crash(w, a, c, spot, rash);
         w.rides.delete(a.id);
         unpark(w, a);
+        // Out on the street, with a helper or waiting for one: no longer in the place they had just left.
         place = null;
+        a.at = 0;
         hours = 3;
         travel = Math.max(1, travel >> 1);
       }

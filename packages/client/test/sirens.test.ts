@@ -130,7 +130,7 @@ describe('véhicules de secours', () => {
     go(all, LIFT + 0.5);
     expect(all.get(7)!.home).toBe(true);
   });
-  it('ne sortent pas plus nombreux que les v�hicules de la caserne : le suivant attend un retour', () => {
+  it('ne sortent pas plus nombreux que les véhicules de la caserne : le suivant attend un retour', () => {
     S.buildings.set(3, { id: 3, type: 'fire', ext: 0 } as never);
     const all = new Map<number, Run>(),
       three = [1, 2, 3].map((i) => crew({ i }));

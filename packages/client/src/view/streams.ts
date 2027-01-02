@@ -22,6 +22,36 @@ const STEP = 0.12,
   /** How far the grass hides the edge of the cut. */
   LAP = 0.1,
   SEA = (WATER - 0.45) * 0.34;
+/** Deepest open cut, in cells. Below that the builders lay a pipe and put the earth back: no gorge through a town. */
+const OPEN = 0.4,
+  /** Shortest stretch in the open between two pipes, in cells. */
+  GLIMPSE = 2,
+  /** Points of a course within which the wall of a street does for the mouth of a pipe. */
+  NEXT = 9;
+/** Is this ground that somebody has worked on, next to a street or a house? A torrent in the wild keeps its gorge. */
+function worked(x: number, z: number) {
+  const [X, Z] = [Math.floor(x), Math.floor(z)];
+  for (let b = -1; b <= 1; b++)
+    for (let a = -1; a <= 1; a++) {
+      if (!inMap(X + a, Z + b)) continue;
+      const i = idx(X + a, Z + b);
+      // A river plant lives on open water.
+      if (S.road[i] || S.rail[i] || (S.at[i] && S.buildings.get(S.at[i])?.type !== 'hydro')) return true;
+    }
+  return false;
+}
+/** Which points of a course run in a pipe: `sink` is how far the water lies below the grass. */
+export function piped(sink: readonly number[], step: number): boolean[] {
+  const on = sink.map((d) => d > OPEN);
+  let from = -1;
+  for (let i = 0; i < on.length; i++) {
+    if (!on[i]) continue;
+    // Already a deep ditch since the last pipe: one and the same work.
+    if (from >= 0 && i - from > 1 && (i - from) * step < GLIMPSE) on.fill(true, from, i);
+    from = i;
+  }
+  return on;
+}
 const swing = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
@@ -104,6 +134,8 @@ interface Spot {
   left: number;
   /** How far the water lies below the grass. */
   sink: number;
+  /** In a pipe, under the ground. */
+  pipe?: boolean;
   top(x: number, z: number): number;
 }
 /** A point of the surface that makes beds and banks: distance to the water over the width of the bank, height, opacity. */
@@ -561,6 +593,28 @@ void main() {
         });
       });
       this.leap(l0, ys, seed);
+      const pipes = piped(
+        l0.map((q, i) => (worked(pts[i].x, pts[i].z) ? q.sink : 0)),
+        STEP,
+      );
+      // A pipe that would end a few steps from a street ends at the wall of that street: one bridge, not two walls.
+      for (let i = 1; i <= n; i++) {
+        if (pipes[i] === pipes[i - 1]) continue;
+        const way = pipes[i] ? 1 : -1,
+          from = pipes[i] ? i : i - 1;
+        for (let k = 0; k < NEXT; k++) {
+          const p = pts[from + k * way],
+            on = p && pipes[from + k * way] && ways?.over(p.x, p.z);
+          if (!p || !pipes[from + k * way]) break;
+          if (!on || on.out >= 0) continue;
+          for (let q = 0; q < k; q++) pipes[from + q * way] = false;
+          break;
+        }
+        if (way > 0) while (i < n && pipes[i + 1]) i++;
+      }
+      pipes.forEach((on, i) => {
+        if (on) Object.assign(l0[i], { left: 0, pipe: true });
+      });
       yield;
     }
     for (const line of spots.values()) {
@@ -591,12 +645,20 @@ void main() {
           { level, w, wide, fall, foam, left, sink, top } = here[i],
           sunk = sink > 0.045;
         const on = inMap(X, Y) && !S.at[c] ? (ways?.over(p.x, p.z) ?? null) : null;
-        if (on && before && i > 1 && on.out < 0 !== before.out < 0 && sunk) {
+        const last = here[i - 1];
+        if (i > 1 && inMap(X, Y) && !!last.pipe !== !!here[i].pipe) {
+          // The mouth of the pipe, in a wall of stone across the ditch.
+          const open = last.pipe ? here[i] : last,
+            [dx, dz] = [(b.x - a.x) / l, (b.z - a.z) / l];
+          // Against a street there is no room for it: the wall of that street is enough.
+          if (open.left > 0.3 && !(on && on.out < 0.5))
+            this.arch(stones, p, { dx: -dz, dz: dx, rough: true }, last.pipe ? -1 : 1, [dx, dz], open, ground);
+        } else if (on && before && i > 1 && on.out < 0 !== before.out < 0 && sunk && !here[i].pipe) {
           const lies = on.out < 0 ? before : on,
             t = before.out / (before.out - on.out || 1),
             at = new T.Vector3().lerpVectors(pts[i - 1], p, t);
           if (Math.abs(before.out - on.out) < 0.3)
-            this.arch(stones, at, lies.lane, lies.side, [(b.x - a.x) / l, (b.z - a.z) / l], w, level, ground);
+            this.arch(stones, at, lies.lane, lies.side, [(b.x - a.x) / l, (b.z - a.z) / l], here[i], ground);
         }
         before = on;
         if (!inMap(X, Y) || S.at[c] || left <= 0) {
@@ -860,11 +922,10 @@ void main() {
   private arch(
     into: Stones,
     at: T.Vector3,
-    lane: Lane,
+    lane: Pick<Lane, 'dx' | 'dz' | 'rough'>,
     side: number,
     way: [number, number],
-    w: number,
-    level: number,
+    { w, wide, level }: Spot,
     ground: (x: number, z: number) => number,
   ) {
     const along: [number, number] = [lane.dx, lane.dz],
@@ -879,9 +940,11 @@ void main() {
       foot = level - road - 0.05,
       roof = -0.012,
       water = level - road,
-      end = half + 0.1,
+      // Under a high street the ditch is wide at the top: the wall closes all of it, and holds the earth on both sides.
+      end = half + Math.max(0.1, -water > 0.16 ? wide : 0),
       deep = 0.045,
-      many = Math.max(1, Math.round((half * 2) / 0.24)),
+      // An arch keeps its proportions: the higher it is, the wider. What is above it is plain wall.
+      many = Math.max(1, Math.round((half * 2) / Math.min(0.5, Math.max(0.24, -water * 0.8)))),
       each = (half * 2) / many,
       high = lane.rough ? 0.02 : 0.05;
     this.work.bridges++;
@@ -893,7 +956,7 @@ void main() {
     for (let q = 0; q < many; q++) {
       const mid = -half + each * (q + 0.5),
         r = each / 2,
-        rise = Math.max(0.02, roof - 0.014 - water),
+        rise = Math.max(0.02, Math.min(roof - 0.014 - water, each * (many > 1 ? 1.5 : 0.95))),
         N = 8,
         curve = (t: number): [number, number] => [
           mid - Math.cos(t * Math.PI) * r,

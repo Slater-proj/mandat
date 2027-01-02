@@ -55,7 +55,7 @@ import { allowed, floorsAt, stuck, towers } from './heights.ts';
 import { alms } from './legends.ts';
 import { has, holding, lever } from './levers.ts';
 import { ceiling, charm, listingDaily, patrimony } from './listing.ts';
-import { openTrack, plotAt, vacant, wanted } from './lots.ts';
+import { openTrack, plotAt, steep, vacant, wanted } from './lots.ts';
 import { swayed } from './media.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
@@ -1220,7 +1220,10 @@ function growth(w: World, c: City) {
         at = plotAt(w, c, i, size, (j) => kept.has(j));
         if (at >= 0) break;
       }
-      if (size < 2) at = i;
+      if (size < 2) {
+        if (steep(w, cx(i), cy(i), 1)) continue;
+        at = i;
+      }
       const b = w.addBuilding(c.id, T[z], cx(at), cy(at), size);
       if (size > 1) {
         // One large plot answers the demand of several.

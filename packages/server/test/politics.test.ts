@@ -37,7 +37,7 @@ describe('vie politique', () => {
       c.promises = promises;
       c.electionDay = w.day + 90;
       c.taxes.income = 11;
-      for (let d = 0; d < 24; d++) {
+      for (let d = 0; d < 48; d++) {
         c.money = 20000;
         run(w, 1);
       }

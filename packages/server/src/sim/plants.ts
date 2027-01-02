@@ -10,6 +10,7 @@ import {
   type Headrace,
   headrace,
   type PlantDTO,
+  riverRun,
   spate,
   sunshine,
 } from '@mandat/shared';
@@ -37,6 +38,20 @@ export function raceOf(w: World, b: Building): Headrace | null {
   if (r === undefined) o.by.set(b.id, (r = headrace(w.places, w.height, b.x, b.y, b.n)));
   return r;
 }
+/** Rivers already measured, in the same way. */
+const rivers = new WeakMap<World, { key: string; by: Map<number, number> }>();
+/** Share of its rated power a plant still gives where no river runs: older regions have some beside the sea. */
+const STILL = 0.35;
+/** Kilowatts the river beside a run-of-river plant is worth, in an ordinary season. */
+export function streamOf(w: World, b: Building): number {
+  const key = `${w.landVersion}/${w.placesVersion}`;
+  let o = rivers.get(w);
+  if (o?.key !== key) rivers.set(w, (o = { key, by: new Map() }));
+  let kw = o.by.get(b.id);
+  if (kw === undefined)
+    o.by.set(b.id, (kw = riverRun(w.places, w.height, b.x, b.y, b.n)?.kw ?? Math.round(BUILDINGS.hydro.power * STILL)));
+  return kw;
+}
 /** Strength of the noon sun, season by season. */
 const NOON = [0.6, 0.95, 1.15, 0.85];
 /** The sun on the panels of a town: what they give now, or during an evening of winter once batteries have done their best. */
@@ -53,7 +68,7 @@ export function powerOf(w: World, b: Building, evening = false): number {
   // Gas turbines run at the pace of their gas, whatever the way the plant is run.
   if (d.gas < 0) return d.power * FUNDS[b.fund].effect * vigour(b) * (knows(done, 'grid') ? 1.25 : 1);
   const race = b.type === 'mill' ? raceOf(w, b) : null,
-    rated = b.type === 'mill' ? (race?.mw ?? 0) : d.power,
+    rated = b.type === 'mill' ? (race?.mw ?? 0) : b.type === 'hydro' ? streamOf(w, b) : d.power,
     season =
       b.type === 'wind'
         ? gust(w)
@@ -93,7 +108,17 @@ export function plantOf(w: World, b: Building): PlantDTO | null {
   return {
     net,
     now,
-    rated: race ? race.mw : b.type === 'mill' ? 0 : net === 'power' ? d.power : net === 'water' ? d.water : d.gas,
+    rated: race
+      ? race.mw
+      : b.type === 'mill'
+        ? 0
+        : b.type === 'hydro'
+          ? streamOf(w, b)
+          : net === 'power'
+            ? d.power
+            : net === 'water'
+              ? d.water
+              : d.gas,
     has: Math.round(flow?.has ?? 0),
     used: Math.round(flow?.used ?? 0),
     linked: !!w.grid.tap(b, net),

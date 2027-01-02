@@ -27,7 +27,8 @@ export interface Headrace {
   /** In an ordinary season. */
   mw: number;
 }
-const cellsOf = (l: readonly number[]) => {
+/** Cells a course goes through, from its spring down. */
+export const cellsOf = (l: readonly number[]) => {
   const out: number[] = [];
   for (let k = 0; k + 1 < l.length; k += 2) {
     const [x, y] = [Math.round(l[k]), Math.round(l[k + 1])];

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 vi.stubGlobal('matchMedia', () => ({ matches: false }));
 const { S } = await import('../src/state.ts');
-const { breadth, Streams, total } = await import('../src/view/streams.ts');
+const { breadth, piped, Streams, total } = await import('../src/view/streams.ts');
 const { Ways } = await import('../src/view/ways.ts');
 
 const run = (n: number) => Array.from({ length: n }, (_, i) => new T.Vector3(i * 0.12, 0, 0));
@@ -18,6 +18,10 @@ describe('ruisseaux', () => {
     expect(breadth(joined)).toBeGreaterThan(breadth(alone) * 1.3);
     // Never wider than the cell its bed was dug in.
     expect(breadth(99)).toBeLessThanOrEqual(0.5);
+  });
+  it('sous un terrain remblayé il passe dans une conduite, sans creuser de gorge ni ressortir pour un pas', () => {
+    const deep = [0.1, 0.2, 0.5, 0.9, 0.2, 0.2, 0.6, 0.1, 0.1, 0.1, 0.1, 0.5];
+    expect(piped(deep, 0.5).map(Number).join('')).toBe('001111100001');
   });
 });
 

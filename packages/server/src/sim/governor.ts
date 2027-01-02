@@ -32,6 +32,7 @@ import {
   NET_KEYS,
   NETS,
   outlookOf,
+  PICKY,
   POLICIES,
   purseDef,
   slopeMax,
@@ -53,7 +54,7 @@ import { dreamOfHeights, ofHamlet } from './hamlets.ts';
 import { taste } from './heritage.ts';
 import { lever, nestEgg, sealed, vital } from './levers.ts';
 import { conserve } from './listing.ts';
-import { largest, plotsFor } from './lots.ts';
+import { largest, plotsFor, steep } from './lots.ts';
 import { legacy } from './marvels.ts';
 import { cellsOf, type Deposit, veinUnder } from './minerals.ts';
 import { crave } from './needs.ts';
@@ -897,7 +898,7 @@ export function outskirts(
             (bad ? near * 0.8 + Math.abs(dist - 22) * 0.8 : dist * 1.1 - Math.min(near, 14) * 0.5) +
             w.rng.range(0, 4) -
             (FRAIL.has(t) ? Math.min(60, w.nuisance[idx(x, y)]) * 0.9 : 0);
-        if (!best || score > best.score) best = { x, y, end: i, score };
+        if ((!best || score > best.score) && (isHarbour(t) || !steep(w, x, y, n))) best = { x, y, end: i, score };
       }
     return seen >= (on ? 8 : SITES);
   };
@@ -1144,7 +1145,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
     if (outskirts(w, c, t, plan)) return true;
     // No desert within reach: closer, and too bad for those who sleep there.
     if (t === 'spaceport' && outskirts(w, c, t, { ...plan, near: true })) return true;
-    if (d.shore || d.minH || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;
+    if (d.shore || d.minH || PICKY.has(t) || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;
     return false;
   }
   const comp = w.roads.components(),
@@ -1180,7 +1181,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         )
       )
         continue;
-      if ((d.shore || d.minH || t === 'lumber' || t === 'ski') && siteIssue(w, c, t, x, y)) continue;
+      if ((d.shore || d.minH || PICKY.has(t) || t === 'lumber' || t === 'ski') && siteIssue(w, c, t, x, y)) continue;
       if (t === 'lookout' && !outlookOf(falls, x, y, d.size)) continue;
       const h = f.map((i) => w.height[i]);
       if (Math.max(...h) - Math.min(...h) > slopeMax(d.size)) continue;
@@ -1206,7 +1207,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
       s += w.rng.range(0, 6);
       // Looking for a way through the hills takes time: only for a plot that would be chosen.
       if (t === 'trail' && (s <= best || ++tried > 15 || siteIssue(w, c, t, x, y))) continue;
-      if (s > best) {
+      if (s > best && !steep(w, x, y, d.size)) {
         best = s;
         bx = x;
         by = y;
@@ -1215,7 +1216,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
   // No square is worth having in the middle of nowhere.
   if (bx < 0 && isGreen(t)) return false;
   if (bx < 0 && (d.shore || d.size > 1) && outskirts(w, c, t, plan)) return true;
-  if (bx < 0 && (d.shore || d.minH || t === 'lumber' || t === 'lookout' || t === 'trail')) {
+  if (bx < 0 && (d.shore || d.minH || PICKY.has(t) || t === 'lumber' || t === 'lookout' || t === 'trail')) {
     c.lessons[t] = 0.6;
     return false;
   }
