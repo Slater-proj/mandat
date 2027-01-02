@@ -23,6 +23,7 @@ export interface Lever {
 export interface Tap {
   id:
     | 'act'
+    | 'dig'
     | 'arm'
     | 'spin'
     | 'park'
@@ -67,6 +68,9 @@ const l = (
 const GO = l('go', 'avancer', 'freiner, reculer', ['KeyW', 'KeyS'], undefined, 'ly'),
   TURN = l('turn', 'droite', 'gauche', ['KeyD', 'KeyA'], 'lx', 'lx');
 
+/** One key for a whole pass of the bucket, for hands that do not know the levers yet. */
+const DIG: Tap = { id: 'dig', label: 'creuser, puis vider (maintenir)', key: 'KeyC', pad: 'A' };
+
 export function layout(s: Seat): Layout {
   const levers: Lever[] = [],
     taps: Tap[] = [],
@@ -95,9 +99,12 @@ export function layout(s: Seat): Layout {
       if (s.gear === 'hammer') taps.push({ id: 'act', label: 'frapper (maintenir)', key: 'KeyC', pad: 'A' });
       if (s.gear === 'grapple') taps.push({ id: 'act', label: 'serrer ou ouvrir', key: 'KeyC', pad: 'A' });
       if (s.gear === 'saw') taps.push({ id: 'act', label: 'scier et tenir, ou lâcher', key: 'KeyC', pad: 'A' });
+      if (!s.gear || ['bucket', 'ditch', 'trench'].includes(s.gear)) taps.push(DIG);
       taps.push({ id: 'tool', label: 'changer d’outil', key: 'KeyN', pad: 'Y' });
-    } else
+    } else {
+      taps.push(DIG);
       levers.push(l('legs', 'sortir les stabilisateurs', 'rentrer les stabilisateurs', ['KeyF', 'KeyR'], ['RB', 'LB']));
+    }
     taps.push({
       id: 'arm',
       label: s.kind === 'shovel' ? 'conduire' : 'godet avant et conduite',
@@ -139,6 +146,8 @@ export function layout(s: Seat): Layout {
         l('angle', 'orienter à droite', 'orienter à gauche', ['KeyE', 'KeyQ'], ['RB', 'LB']),
         l('shift', 'déporter à droite', 'déporter à gauche', ['KeyF', 'KeyR'], ['A', 'Y']),
       );
+    if (s.kind === 'wheeler' || s.kind === 'loader' || s.kind === 'dozer')
+      taps.push(s.kind === 'dozer' ? { ...DIG, label: 'pousser la terre (maintenir)', pad: 'X' } : DIG);
     if (s.kind === 'truck')
       levers.push(l('tip', 'lever la benne', 'baisser la benne', ['ArrowUp', 'ArrowDown'], 'ry', 'ry'));
     if (s.kind === 'tractor') {

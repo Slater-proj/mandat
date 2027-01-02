@@ -65,24 +65,28 @@ export interface Cab {
 /** What to do first in each seat, in the order a beginner discovers it. */
 const STEPS: Record<string, string[]> = {
   shovel: [
-    'Tendez le balancier et ouvrez le godet',
-    'Baissez la flèche jusqu’à planter les dents',
-    'Ramenez le balancier : le godet se remplit',
-    'Fermez le godet puis levez la flèche',
-    'Pivotez et ouvrez le godet pour vider',
+    'Maintenez C : l’engin creuse, ferme le godet et lève',
+    'Pivotez, puis maintenez C pour vider',
+    'Aux leviers : baissez la flèche jusqu’à planter les dents',
+    'Ramenez le balancier : le godet se remplit et se ferme',
+    'Levez la flèche, pivotez, ouvrez le godet',
   ],
-  dozer: ['Baissez un peu la lame', 'Avancez : la terre roule devant vous', 'Relevez la lame pour étaler le tas'],
+  dozer: [
+    'Maintenez C pour pousser, ou baissez un peu la lame',
+    'Avancez : la terre roule devant vous',
+    'Relevez la lame pour étaler le tas',
+  ],
   wheeler: [
-    'Baissez le godet à plat',
-    'Avancez dans le tas',
-    'Cabrez le godet, levez, puis reculez',
+    'Maintenez C pour charger, ou baissez le godet à plat',
+    'Avancez : le godet se remplit et se cabre tout seul',
+    'Levez, puis reculez',
     'Videz où vous voulez',
   ],
   loader: [
-    'Baissez le godet à plat',
-    'Avancez dans le tas',
-    'Cabrez le godet et levez',
-    'X : le bras arrière creuse les tranchées',
+    'Maintenez C pour charger, ou baissez le godet à plat',
+    'Avancez : le godet se remplit et se cabre tout seul',
+    'Levez le godet',
+    'X : le bras arrière. Puis maintenez C pour creuser',
   ],
   truck: ['Faites charger la benne par la pelleteuse', 'Roulez jusqu’au remblai', 'Levez la benne : la terre glisse'],
   tractor: ['Baissez l’outil', 'Avancez au pas', 'N : changez d’outil'],
@@ -315,6 +319,7 @@ export class Yard {
   }
   tap(id: Tap['id']) {
     const d = this.me.d;
+    if (id === 'dig') return;
     if (id === 'act') this.act = !this.act;
     else if (id === 'arm') {
       if (Math.abs(d.v) > 0.05) return toast('Arrêtez-vous d’abord', true);
@@ -416,7 +421,10 @@ export class Yard {
       notify();
     }
     if ((this.now.left || this.now.right) && d.park) d.park = false;
-    return { ...this.now, act: act ? 1 : 0 };
+    const digs =
+      layout(this.seat).taps.some((t) => t.id === 'dig') &&
+      (this.codes.has('KeyC') || !!this.pads.held('A') || (this.held.get('dig') ?? 0) > 0);
+    return { ...this.now, act: act ? 1 : 0, dig: digs ? 1 : 0 };
   }
   /** Buttons of the gamepad that are pressed once. */
   buttons() {
@@ -807,10 +815,10 @@ export class Yard {
       a = m.arm,
       f = m.front,
       pass: Record<string, () => boolean> = {
-        shovel0: () => did('stick', 'bucket'),
-        shovel1: () => !!a && a.under > 0.08,
-        shovel2: () => !!a && a.load > a.cap * 0.45,
-        shovel3: () => !!a && a.under < -0.8 && a.load > a.cap * 0.3,
+        shovel0: () => !!a && a.under < -0.6 && a.load > a.cap * 0.3,
+        shovel1: () => !!a && a.load < 0.05,
+        shovel2: () => !!a && a.under > 0.08,
+        shovel3: () => !!a && a.load > a.cap * 0.45,
         shovel4: () => !!a && a.load < 0.05,
         dozer0: () => !!f && f.under > 0.01,
         dozer1: () => !!f && f.push > 1.2,

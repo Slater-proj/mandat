@@ -9617,5 +9617,18 @@
   "A tout perdu avec son appartement": "Lost everything with their flat",
   "propriétaires de leur logement": "own their home",
   "propriétaire, encore {0} à rembourser": "owner, {0} still to pay back",
-  "dans les prochaines heures": "within the next few hours"
+  "dans les prochaines heures": "within the next few hours",
+  "creuser, puis vider (maintenir)": "dig, then empty (hold)",
+  "pousser la terre (maintenir)": "push earth (hold)",
+  "Maintenez C : l’engin creuse, ferme le godet et lève": "Hold C: the machine digs, closes its bucket and lifts",
+  "Pivotez, puis maintenez C pour vider": "Slew, then hold C to empty",
+  "Aux leviers : baissez la flèche jusqu’à planter les dents": "With the levers: lower the boom until the teeth go in",
+  "Ramenez le balancier : le godet se remplit et se ferme": "Pull the stick in: the bucket fills and closes",
+  "Levez la flèche, pivotez, ouvrez le godet": "Raise the boom, slew, open the bucket",
+  "Maintenez C pour pousser, ou baissez un peu la lame": "Hold C to push, or lower the blade a little",
+  "Maintenez C pour charger, ou baissez le godet à plat": "Hold C to load, or lay the bucket flat",
+  "Avancez : le godet se remplit et se cabre tout seul": "Drive forward: the bucket fills and rolls back by itself",
+  "Levez, puis reculez": "Lift, then back away",
+  "Levez le godet": "Lift the bucket",
+  "X : le bras arrière. Puis maintenez C pour creuser": "X: the arm at the back. Then hold C to dig"
 }

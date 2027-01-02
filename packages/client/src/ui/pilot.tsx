@@ -160,6 +160,7 @@ const WAYS: Record<string, [string, string]> = {
 };
 const TAPS: Partial<Record<Tap['id'], JSX.Element>> = {
   act: <I.Grab />,
+  dig: <I.Shovel />,
   arm: <I.Repeat />,
   spin: <I.Vibrate />,
   tool: <I.Wrench />,
@@ -450,9 +451,9 @@ export function Controls({ view }: { view: View }) {
                       class={`pad ${t.id === 'right' || (t.id === 'spin' && cab?.spin) ? 'hot' : ''}`}
                       key={t.id}
                       aria-label={t.label}
-                      onPointerDown={() => t.id === 'act' && yard.held.set('act', 1)}
-                      onPointerUp={() => t.id === 'act' && yard.held.delete('act')}
-                      onPointerCancel={() => yard.held.delete('act')}
+                      onPointerDown={() => (t.id === 'act' || t.id === 'dig') && yard.held.set(t.id, 1)}
+                      onPointerUp={() => yard.held.delete(t.id)}
+                      onPointerCancel={() => yard.held.delete(t.id)}
                       onContextMenu={(e) => e.preventDefault()}
                       onClick={() => yard.tap(t.id)}
                     >

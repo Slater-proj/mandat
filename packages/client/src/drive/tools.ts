@@ -147,20 +147,71 @@ export class Arm {
     this.inertia = s.house * 3.2 + l.reduce((n, [m, p]) => n + m * (p[0] ** 2 + (p[2] - s.ring) ** 2), 0) + 500;
     return l;
   }
+  /** Force at which the boom stops pressing: a share of the weight of the machine, as its relief valve is set. */
+  private press = 0;
+  /** Where the one-key pass has got to. */
+  pass: '' | 'reach' | 'bite' | 'pull' | 'lift' | 'done' | 'empty' = '';
   /**
-   * `tilt`: how far the machine is lifted off the ground it stands on, in radians. The boom presses with little oil, as
-   * on real excavators: past a few degrees the valve opens and the machine rests on its bucket instead of climbing on it.
+   * The boom presses with a share of the weight of the machine, as on real excavators: past it the valve opens, and the
+   * machine rests on its bucket instead of climbing on it. Stick and bucket keep all their strength: whatever they push
+   * down, the boom gives way.
    */
-  order(q: Orders, tilt = 0) {
+  order(q: Orders, weight = 2e5) {
+    // The further out it presses, the sooner the machine would tip: the valve of a real one knows that lever too.
+    const base = this.s.back ? 1.5 : 1.2;
+    this.press =
+      weight * (this.assist ? Math.min(0.135, (0.5 * base) / Math.max(1, this.joints().tip[0] - base)) : 0.42);
+    if (q.dig) q = { ...q, ...this.plan() };
+    else this.pass = '';
     this.q = q;
-    const most = this.assist ? 0.1 : 0.24,
-      ease = this.bear.load > 4000 ? clamp((most - tilt) / 0.05, 0, 1) : 1,
-      j = this.joints(),
-      // What pushes the teeth down: the boom always, the stick and the bucket when they go that way.
-      press = (want: number, lever: number) => (want * lever < 0 ? want * ease : want);
-    this.m.boom.want = press(q.boom ?? 0, 1);
-    this.m.stick.want = press(q.stick ?? 0, j.tip[0] - j.elbow[0]);
-    this.m.bucket.want = press(q.bucket ?? 0, j.tip[0] - j.wrist[0]);
+    const ease = clamp((this.press - this.bear.load) / (this.press * 0.4), 0, 1);
+    this.m.boom.want = (q.boom ?? 0) * (q.boom && q.boom < 0 ? ease : 1);
+    this.m.stick.want = q.stick ?? 0;
+    this.m.bucket.want = q.bucket || this.curls();
+  }
+  /** Angle of the teeth in the plane of the arm: straight down at -π/2, lying flat and looking at the machine at -π. */
+  get bite() {
+    return this.boom + this.stick + this.bucket;
+  }
+  /** What an operator does without thinking: while the stick comes in, the bucket closes on what it has gathered. */
+  private curls() {
+    if (!this.assist || !this.g.cap || !(this.m.stick.want < -0.1) || this.under < -0.5) return 0;
+    const full = (this.load * Soil.bulk(this.tone)) / this.cap,
+      // Teeth a little ahead of the vertical to go in, then flatter and flatter, mouth up at the end.
+      to = full > 0.8 ? -3.75 : -1.95 - full * 1.1;
+    return clamp((to - this.bite) * 2.2, -1, this.under > 0 ? 0 : 0.6);
+  }
+  /** One whole pass, held on a single key: reach out, teeth in, pull, close, lift. A full bucket is emptied instead. */
+  private plan(): Orders {
+    const s = this.s,
+      full = (this.load * Soil.bulk(this.tone)) / (this.cap || 1),
+      out = s.stick[1] - (s.back ? 0.75 : 0.5),
+      near = (v: number) => clamp(v * 3, -1, 1);
+    if (!this.pass) this.pass = full > 0.45 ? 'empty' : this.under > 0.03 ? 'pull' : 'reach';
+    if (this.pass === 'empty')
+      return this.load > 0
+        ? // Above its own heap, and the stick finishes what the bucket cannot open any further.
+          { bucket: 1, stick: this.bucket > 0.45 ? 1 : 0, boom: this.under > -0.7 ? 1 : 0 }
+        : {};
+    if (this.pass === 'reach') {
+      if (this.stick > out - 0.08 && Math.abs(this.bite + 1.75) < 0.2) this.pass = 'bite';
+      // High enough not to scrape the ground on the way out.
+      else return { stick: near(out - this.stick), bucket: near(-1.75 - this.bite), boom: this.under > -0.5 ? 0.7 : 0 };
+    }
+    if (this.pass === 'bite') {
+      if (this.under > (s.back ? 0.1 : 0.16) || (this.bear.load > this.press * 0.85 && this.under > 0))
+        this.pass = 'pull';
+      else return { boom: -1, bucket: near(-1.75 - this.bite) * 0.5 };
+    }
+    if (this.pass === 'pull') {
+      if (full > 0.9 || this.stick < s.stick[0] + 0.12) this.pass = 'lift';
+      else return { stick: -1, boom: 0, bucket: 0 };
+    }
+    if (this.pass === 'lift') {
+      if (this.under < -1.3 && this.keeps > 0.97) this.pass = 'done';
+      else return { bucket: this.bite > -3.9 ? -1 : 0, boom: 1, stick: 0 };
+    }
+    return {};
   }
   sub(dt: number, h: Host, live: number) {
     const s = this.s,
@@ -184,15 +235,15 @@ export class Arm {
     const y = h.body.y,
       back = -this.inertia * acc * dt;
     h.body.twist([y[0] * back, y[1] * back, y[2] * back]);
-    if (this.assist && m.stick.want < 0 && m.boom.want >= 0 && this.g.cap) {
-      const deep = this.under - (this.cap - this.load < this.cap * 0.3 ? 0.1 : 0.42) * (this.k + 0.1);
-      // The stick draws an arc: the boom follows, down too, so that the teeth keep their depth until the bucket is full.
-      const down = this.under > 0.02 && this.along < -0.04 ? 0.22 : 0;
-      this.boom = clamp(this.boom + clamp(deep * 0.6, -down, 0.3) * live * dt, ...s.boom);
+    if (this.assist && m.stick.want < 0 && !m.boom.want && this.g.cap && this.under > -0.4) {
+      // The stick draws an arc: the boom follows it, up and down, so that the teeth keep the depth that fills a bucket.
+      const full = (this.load * Soil.bulk(this.tone)) / this.cap,
+        deep = (s.back ? 0.24 : 0.34) * (full > 0.8 ? 0 : 1);
+      this.boom = clamp(this.boom + clamp((this.under - deep) * 1.5, -0.24, 0.34) * live * dt, ...s.boom);
     }
-    // Opened against the ground, a bucket would lift the machine and stay stuck there: the boom gives way instead.
-    if (this.assist && this.bear.load > 4000 && !this.q.boom && ((this.q.stick ?? 0) > 0 || (this.q.bucket ?? 0) > 0))
-      this.boom = clamp(this.boom + 0.3 * live * dt, ...s.boom);
+    // Pushed up harder than its valve allows, the boom gives way: the machine never climbs on its own arm.
+    const over = this.bear.load / (this.press || 1) - 1;
+    if (over > 0) this.boom = clamp(this.boom + Math.min(0.55, over * 0.5) * live * dt, ...s.boom);
     const was = m.boom.rate - this.pace;
     go('boom', s.boom);
     go('stick', s.stick);
@@ -291,8 +342,10 @@ export class Arm {
     const under = Math.max(0, this.under);
     this.bear.most =
       under > 0
-        ? (tough * wide * (0.4 + under * 0.8) * (dig ? 1 - flat : 1) + (dig ? 210000 * wide * flat : 0)) *
-          (this.k + 0.2)
+        ? // Points of steel go in with a fraction of what it takes to push a plate down.
+          dig
+          ? tough * wide * (0.07 + under * 0.34) * (1 - flat) + 210000 * wide * flat
+          : tough * wide * (0.4 + under * 0.8) * (this.k + 0.2)
         : 0;
     dent(this.bear, soil, tip);
     this.drag.most = under > 0.005 ? tough * wide * Math.min(1.1, under) * 0.85 + this.load * WEIGHT * 0.4 : 0;
@@ -506,7 +559,38 @@ export class Front {
   order(q: Orders) {
     this.q = q;
     this.m.lift.want = q.lift ?? 0;
-    this.m.curl.want = this.s.kind === 'bucket' ? (q.curl ?? 0) : 0;
+    this.m.curl.want = this.s.kind === 'bucket' ? q.curl || this.crowds(q) : 0;
+  }
+  /** What a loader driver does without thinking: driven into the earth, the bucket rolls back as it fills. */
+  private crowds(q: Orders) {
+    if (!this.level || !((q.go ?? 0) > 0.1) || this.under < 0.01 || this.fill < 0.7) return 0;
+    // Rolled back too early, the lip would leave the ground half empty.
+    return this.curl < (this.fill > 0.93 ? 0.62 : 0.08) ? 0.7 : 0;
+  }
+  private pass: '' | 'down' | 'push' | 'up' | 'empty' = '';
+  /** One whole pass held on a single key: edge down, forward until it is full, then up. A full bucket is emptied. */
+  plan(q: Orders, v: number): Orders {
+    const bucket = this.s.kind === 'bucket',
+      // The key was let go for a while: a new pass begins.
+      fresh = !this.q.dig;
+    if (fresh) this.pass = bucket && this.fill > 0.45 && this.under < 0 ? 'empty' : 'down';
+    if (this.pass === 'empty') return { dig: 1, curl: this.load > 0 ? -1 : 0, lift: this.under > -1.2 ? 1 : 0 };
+    if (this.pass === 'down') {
+      if (this.under > 0.02 || this.lift < this.s.lift[0] + 0.02) this.pass = 'push';
+      else return { dig: 1, lift: -1 };
+    }
+    if (this.pass === 'push') {
+      if (bucket && this.fill > 0.96) this.pass = 'up';
+      else {
+        const deep = bucket ? 0.14 : 0.17;
+        return { dig: 1, go: q.go || 0.8, lift: clamp((this.under - deep) * 9, -0.8, 0.5) };
+      }
+    }
+    return { dig: 1, curl: this.curl < 0.7 ? 1 : 0, lift: this.under > -0.6 ? 0.8 : 0, go: 0, brake: v > 0.1 ? 1 : 0 };
+  }
+  /** Share of the bucket that is full, as the earth lies in it: loose. */
+  get fill() {
+    return (this.load * Soil.bulk(this.tone)) / this.cap;
   }
   sub(dt: number, h: Host) {
     const s = this.s,
@@ -623,7 +707,8 @@ export class Front {
       under > 0.004
         ? (blade || Math.abs(this.curl) > 0.12
             ? (face * 1000 * s.wide * 0.3 + 9000) * (1 - moving * 0.72)
-            : 190000 * s.wide * (1 - moving * 0.8)) *
+            : // Pressed down while it moves, the edge bites; let go, it floats on the ground.
+              (this.m.lift.want < 0 ? 46000 : 190000) * s.wide * (1 - moving * 0.8)) *
           (1 + under)
         : 0;
     dent(this.bear, soil, lip);
@@ -680,7 +765,9 @@ export class Front {
       if (under > 0.004 && this.along < -0.05) soil.shove(x, z, -dx, -dz, cells(half), cells(0.3), y, -cant);
     }
     const tip = Math.asin(clamp(f[1], -1, 1)),
-      keep = (this.cap * clamp((this.curl + tip + 0.42) / 0.85, 0, 1) * 1.02) / bulk;
+      // Pushed through the earth, what stands before the mouth holds what is inside.
+      held = under > 0.004 && this.along > 0.02 && this.curl > -0.15,
+      keep = (this.cap * (held ? 1 : clamp((this.curl + tip + 0.62) / 0.85, 0, 1)) * 1.02) / bulk;
     if (this.load > keep) {
       const out = Math.min(this.load - keep, this.cap * 1.9 * dt);
       this.load = this.load - out < 1e-5 ? 0 : this.load - out;
