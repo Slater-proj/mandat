@@ -232,7 +232,7 @@ Demandé après la 1.8. Les lignes non cochées sont faites en partie, ou resten
 - [x] Routes de montagne en lacets, pente limitée comme en vrai ; tunnel au-delà
 - [x] Pont de pierre à chaque ruisseau franchi ; un lit bouché déborde, forme un lac, et l'eau trouve un autre chemin
 - [x] Bruit et onde de choc des fusées : habitants mécontents trop près du pas de tir, explosions rares
-- [ ] Vue chantier : rendu et physique de la terre au niveau des meilleurs jeux du genre (*Groundwork*, *Dirt Town*)
+- [x] Vue chantier : rendu et physique de la terre au niveau des meilleurs jeux du genre (*Groundwork*, *Dirt Town*)
 
 ### Éditeurs et langue (demandé le 25 décembre)
 - [x] Éditeur de routes : clair, tolérant, aperçu du prix et du tracé avant de valider

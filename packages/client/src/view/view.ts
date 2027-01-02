@@ -68,7 +68,7 @@ import { hang } from './glints.ts';
 import { type Grove, type Planted, Sight } from './grove.ts';
 import { HandTools, TOOLS_SEEN, type Work } from './handtools.ts';
 import { climate, fall, placeTip, splash } from './heavens.ts';
-import { advance, type Journey } from './journeys.ts';
+import { advance, crosses, type Journey } from './journeys.ts';
 import { stands } from './kerb.ts';
 import { Legends } from './legends.ts';
 import { Life } from './life.ts';
@@ -97,6 +97,7 @@ import { Mist } from './mist.ts';
 import { blades, bus } from './models.ts';
 import { lifted, type Shape } from './openings.ts';
 import { Outdoors } from './outdoors.ts';
+import { type Exit, fold, shaped } from './outland.ts';
 import { outline } from './outline.ts';
 import { Streets } from './parade.ts';
 import { Penstocks } from './penstock.ts';
@@ -680,12 +681,15 @@ export class View {
       i = b * M1 + a;
     return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + M1] * (1 - u) + c[i + M1 + 1] * u) * v;
   }
+  /** The ways that leave the map, and the ground they were given beyond it. */
+  exits: Exit[] = [];
+  yOut(x: number, z: number) {
+    const { k, y } = shaped(this.exits, x, z);
+    return this.yAt(fold(x), fold(z)) * (1 - k) + y * k;
+  }
   yRoad(x: number, z: number) {
     // Beyond the edge, the land is a mirror of the region.
-    if (x < 0 || z < 0 || x > MAP || z > MAP) {
-      const fold = (v: number) => Math.min(MAP - 0.01, v < 0 ? -v : v > MAP ? 2 * MAP - v : v);
-      return Math.max(this.yAt(fold(x), fold(z)), SEA) + 0.03;
-    }
+    if (x < 0 || z < 0 || x > MAP || z > MAP) return Math.max(this.yOut(x, z), SEA) + 0.03;
     const i = idx(Math.min(MAP - 1, Math.max(0, x | 0)), Math.min(MAP - 1, Math.max(0, z | 0)));
     // Whoever is in a yard stands on its floor, not on the earth under it.
     if (Number.isFinite(this.pads[i])) return this.yBase(cx(i), cy(i), 1) + 0.02;
@@ -903,6 +907,15 @@ export class View {
   }
   /** Speed of the lives on show: 0 on pause, 1 at the normal speed, more when time runs. */
   beat = 1;
+  /** Minutes of the town in a second: the pace of whatever goes from one place to another. */
+  haste = 1;
+  /** Is this trip on the picture? */
+  private onShow = (j: Journey) => {
+    const g = this.traffic.gaze;
+    if (!crosses(j, g.x, g.z, g.r)) return false;
+    const p = this.along(j, j.e / (j.L || 1));
+    return this.sight.has(p.x, this.lift, p.z, 0.15) && this.sight.ahead(p.x, p.z);
+  };
   /** Seconds lived by the people of the map: this clock stops with the game. */
   lived = 0;
   private felt = 0;
@@ -912,12 +925,16 @@ export class View {
     const dt = Math.min(0.1, Math.max(0, sec - this.felt));
     this.felt = sec;
     this.lap = dt * this.beat;
-    // At a second for a minute people walk as they do in life. When time runs faster they hurry, up to what still looks human.
-    this.beat = S.ms && S.status === 'live' ? Math.min(5, Math.max(1, (10_000 / S.ms) ** 0.6)) : 0;
+    // Whoever goes somewhere runs on the clock of the town, whatever its speed. Those who stay on the spot only hurry up to
+    // what still looks human; so does everybody around the player in the street.
+    const live = S.ms && S.status === 'live',
+      calm = this.pilot.on;
+    this.beat = live ? Math.min(calm ? 5 : 8, Math.max(1, (10_000 / S.ms) ** 0.6)) : 0;
+    this.haste = live ? (calm ? this.beat : Math.max(1, 10_000 / S.ms)) : 0;
     this.lived += dt * this.beat;
     uni.stride.value = (uni.stride.value + dt * this.beat * 9.2) % 6283.185;
-    advance(S.trips, dt * this.beat);
-    roll(S.runs, dt * this.beat);
+    advance(S.trips, dt * this.haste, { now: now(), haste: this.haste, calm, seen: this.onShow });
+    roll(S.runs, dt * this.haste);
   }
   /** What the automatic choice rests upon, told to the player: the card found, and the picture it gets. */
   found() {

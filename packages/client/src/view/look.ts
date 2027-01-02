@@ -763,7 +763,7 @@ export class Finish {
     },
   );
   private hot = this.mk(
-    'varying vec2 vU; uniform sampler2D tMap; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) c += min(texture2D(tMap, vU + (vec2(i & 1, i >> 1) - 0.5) * uPx * 2.0).rgb, vec3(4.0)); c *= 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.55, 1.3, l), 1.0); }',
+    'varying vec2 vU; uniform sampler2D tMap; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { vec3 q = texture2D(tMap, vU + (vec2(i & 1, i >> 1) - 0.5) * uPx * 2.0).rgb; if (!any(isnan(q))) c += clamp(q, 0.0, 4.0); } c *= 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.55, 1.3, l), 1.0); }',
     { tMap: { value: null }, uPx: { value: new T.Vector2() } },
   );
   private blur = this.mk(
@@ -773,7 +773,7 @@ export class Finish {
   private out = this.mk(
     `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear, uVivid, uFilm;${DEPTH}${NOISE}${DOME}
     void main() {
-      vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
+      vec3 c = texture2D(tMap, vU).rgb; if (any(isnan(c))) c = vec3(0.02); float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(Z(texture2D(tDepth, u).r) - Z(z))); a += texture2D(tAO, u).r * w; s += w; }
       bool sky = z > (uNear > 0.0 ? 0.999999 : 0.9999); a = sky ? 1.0 : a / s; c *= uSky > 0.5 ? mix(vec3(0.16, 0.16, 0.19), vec3(1.0), a) : mix(vec3(0.34, 0.35, 0.42), vec3(1.0), a);
       vec4 w = uInv * vec4(vU * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w /= w.w; if (!sky && uSky < 0.5) c *= 1.0 - uCloud * smoothstep(0.50, 0.72, fbm(w.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007)));

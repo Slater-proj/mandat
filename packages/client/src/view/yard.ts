@@ -179,6 +179,8 @@ export class Yard {
     if (this.bike) this.bike.on = false;
     this.me.d.park = true;
     this.me.d.orders = {};
+    // Whoever climbs from one machine into another finds its lamps as the last one's.
+    f.d.lights ||= this.me.d.lights;
     this.me = f;
     this.now = {};
     this.act = false;
@@ -462,6 +464,13 @@ export class Yard {
       return d.y + (b && Math.abs(along - b.z) < b.l ? b.y + 0.1 : h) / METRES;
     }
     return -9;
+  }
+  private dusk = false;
+  /** Lamps come on by themselves at nightfall and go out in the morning; in between, the switch is the driver's. */
+  dim(dark: boolean) {
+    if (dark === this.dusk) return;
+    this.dusk = dark;
+    this.me.d.lights = dark;
   }
   run(dt: number) {
     const m = this.me.d,

@@ -412,9 +412,9 @@ export class Ways {
       // A ring reads past its own start, so that the seam bends like the rest.
       way = ring ? [p[L - 2], p[L - 1], ...p, p[1], p[2]] : p,
       o = ring ? 2 : 0,
-      out = (n: number) => ways(n).length < 2 && n < CELLS && rim(n),
-      from = o - (!ring && out(p[0]) ? AFAR : 0),
-      to = o + L + (!ring && out(p[L]) ? AFAR : 0),
+      out = (n: number, next: number) => !ring && ways(n).length < 2 && n < CELLS && leaves(n, next),
+      from = o - (out(p[0], p[1]) ? AFAR : 0),
+      to = o + L + (out(p[L], p[L - 1]) ? AFAR : 0),
       l = this.cuts(way, from, to, half);
     // Verge in the open, pavement in town, kerb everywhere, tarmac on top.
     this.walks(l, way, lv, base);
@@ -441,7 +441,7 @@ export class Ways {
         TAR[lv(n)],
       );
     }
-    this.marks(way, o, L, paint, lv, ring);
+    this.marks(way, [from, to], o, L, paint, lv, ring);
     this.middle(l, way, solid);
     this.raise(l, solid);
     this.cross(l, solid, (c) => this.edge(c, way, lv), way);
@@ -549,13 +549,22 @@ export class Ways {
     }
   }
   /** Lines on the tarmac, stopped short of the junctions. */
-  private marks(p: number[], o: number, L: number, m: Mould, lv: (n: number) => number, ring: boolean) {
+  private marks(
+    p: number[],
+    [from, to]: number[],
+    o: number,
+    L: number,
+    m: Mould,
+    lv: (n: number) => number,
+    ring: boolean,
+  ) {
     const run = sense(p),
       clear = (n: number) => (ring || motor(n) || ways(n).length < 3 ? 0 : reach(n) + 0.17),
       // The edge of the shoulder opens where a slip road joins.
       gap = (n: number) => (motor(n) && ways(n).length > 2 ? 0.5 : 0),
-      a = o + clear(p[o]),
-      b = o + L - clear(p[o + L]);
+      // Beyond the edge of the map the paint goes on as far as the tarmac.
+      a = from < o ? from : o + clear(p[o]),
+      b = to > o + L ? to : o + L - clear(p[o + L]);
     if (b - a < 0.2 || p.every((n) => n < CELLS && plaza(n))) return;
     // One run per kind of road.
     for (let k = o; k < o + L; ) {
@@ -563,8 +572,8 @@ export class Ways {
         kind = of(k);
       let e = k + 1;
       while (e < o + L && of(e) === kind) e++;
-      const s = Math.max(a, k),
-        t = Math.min(b, e);
+      const s = k === o ? a : Math.max(a, k),
+        t = e === o + L ? b : Math.min(b, e);
       k = e;
       if (t - s < 0.2 || !kind) continue;
       const line = (off: number, w: number, c: T.Color, S0 = s, T0 = t) =>
@@ -756,7 +765,7 @@ export class Ways {
     if (l.length === 2) return;
     if (l.length < 2) {
       // A motorway that is not finished stops as it is.
-      if (rim(i) || motor(n)) return;
+      if ((l.length && leaves(i, l[0])) || motor(n)) return;
       if (rough(n)) {
         // Where the track stops, grass takes over.
         for (let k = 0; k < 12; k++) {
@@ -950,8 +959,9 @@ export class Ways {
           }
         }
         // Each kind of track on its own, so that one never slides into the other half way.
-        for (let k = Math.max(0, Math.floor(from + 1e-6)); k < to - 1e-6; k++) {
-          const pair = two(p[k]) && two(p[Math.min(p.length - 1, k + 1)]),
+        const at = (k: number) => p[Math.max(0, Math.min(p.length - 1, k))];
+        for (let k = Math.floor(from + 1e-6); k < to - 1e-6; k++) {
+          const pair = two(at(k)) && two(at(k + 1)),
             a = Math.max(from, k),
             b = Math.min(to, k + 1);
           for (const o of pair ? [-TRACK, TRACK] : [0]) this.sleepers(ties, p, a, b, o, road);
@@ -970,7 +980,12 @@ export class Ways {
         ring = p[0] === p[L] && !knot(p[0]),
         way = ring ? [p[L - 2], p[L - 1], ...p, p[1], p[2]] : p;
       if (ring) piece(way, 2, L + 2);
-      else piece(p, knot(p[0]) ? 1 : rim(p[0]) ? -AFAR : 0, L - (knot(p[L]) ? 1 : rim(p[L]) ? -AFAR : 0));
+      else
+        piece(
+          p,
+          knot(p[0]) ? 1 : leaves(p[0], p[1]) ? -AFAR : 0,
+          L - (knot(p[L]) ? 1 : leaves(p[L], p[L - 1]) ? -AFAR : 0),
+        );
     }
     for (const n of this.tracks) {
       const l = tracksFrom(n);
@@ -984,7 +999,7 @@ export class Ways {
               k = p.indexOf(n);
             piece(p, k - 1, k + 1);
           }
-      } else if (l.length === 1 && !rim(n)) {
+      } else if (l.length === 1 && !leaves(n, l[0])) {
         // The end of the line: a buffer stop, bolted on the last sleepers.
         const a = Math.atan2(cx(n) - cx(l[0]), cy(n) - cy(l[0])),
           c = [cx(n) + 0.5, cy(n) + 0.5];
@@ -1111,6 +1126,9 @@ export class Ways {
 }
 const clampCell = (v: number) => Math.max(0, Math.min(MAP - 1, Math.floor(v)));
 const rim = (i: number) => cx(i) === 0 || cy(i) === 0 || cx(i) === MAP - 1 || cy(i) === MAP - 1;
+/** Does the way that comes from `next` go over the edge here? One that runs along the edge stays on the map. */
+const leaves = (i: number, next: number) =>
+  rim(i) && !inMap(2 * cx(i) - cx(next % CELLS), 2 * cy(i) - cy(next % CELLS));
 /** A way that leaves the region runs on until the haze swallows it. */
 const AFAR = 46.5;
 /** Depth from which a tunnel is roofed over. */

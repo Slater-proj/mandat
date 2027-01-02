@@ -38,6 +38,7 @@ import {
   undergrowth,
 } from './flora.ts';
 import { cull, grove, type Planted, sift } from './grove.ts';
+import { clear, thins, WOODS_OUT } from './outland.ts';
 import { lost, seen } from './snug.ts';
 import { hash, SHAPES } from './surface.ts';
 import type { View } from './view.ts';
@@ -62,6 +63,7 @@ export function sectorPrint(view: View, X: number, Y: number) {
     phase(view.turn) * 7 +
     view.wasSnow * 3 +
     view.clearings * 1009 +
+    view.exits.reduce((n, e) => n * 31 + e.x * 163 + e.z, 0) * 13 +
     (view.fine ? 499 : 0) +
     S.cities.reduce((n, c) => n * 2 + +GARDENS[c.greens.level].beds, 0) * 7919;
   const add = (v: number) => {
@@ -125,7 +127,10 @@ export function* sow(view: View, q: { trees: T.InstancedMesh[]; herbs: T.Instanc
         const kind = view.oneTree(i, k, t, burnt, snow, frost);
         const o = { m: view.m4.clone(), c: view.c.clone() };
         if (hidden) felled.push({ kind, ...o, cell: i });
-        else put[kind].push(o);
+        else {
+          put[kind].push(o);
+          outside(view, o, put[kind], i * 7 + k);
+        }
       }
     }
   }
@@ -157,6 +162,19 @@ export function* sow(view: View, q: { trees: T.InstancedMesh[]; herbs: T.Instanc
     view.scene.add(m);
     q.herbs.push(m);
   });
+}
+/** The same tree seen in the mirror, when it stands close enough to the edge: no wood stops along a ruler. */
+function outside(view: View, o: Planted, to: Planted[], seed: number) {
+  const [x, y, z] = [o.m.elements[12], o.m.elements[13], o.m.elements[14]],
+    flips = (v: number) => [v, ...(v < WOODS_OUT ? [-v] : []), ...(v > MAP - WOODS_OUT ? [2 * MAP - v] : [])];
+  for (const X of flips(x))
+    for (const Z of flips(z)) {
+      if (X === x && Z === z) continue;
+      const far = Math.max(-X, X - MAP, -Z, Z - MAP);
+      if (hash(seed + far * 3) > thins(far) || !clear(view.exits, X, Z)) continue;
+      const m = o.m.clone().setPosition(X, y + view.yOut(X, Z) - view.yAt(x, z), Z);
+      to.push({ m, c: o.c });
+    }
 }
 /** Keeps only the plants in sight. Far away nearly everything is: nothing is sorted then. */
 export function frameGroves(view: View, hand: boolean) {

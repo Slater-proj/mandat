@@ -10,7 +10,7 @@ import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
 import { covered } from './bends.ts';
 import { BRAMBLE, CATTAIL, CRAG, FERN, GRASS, HAZEL, HEATHER, HERBS, ROCK, RUBBLE, SHRUB } from './flora.ts';
-import { headlights } from './glints.ts';
+import { flash, headlights } from './glints.ts';
 import { type Grove, grove } from './grove.ts';
 import { bare, uni } from './look.ts';
 import { ambience, boulder, sky, vault } from './real.ts';
@@ -181,7 +181,7 @@ class Crown {
     // The dark heart of the crown: no daylight goes straight through.
     // A bush is thin: its heart is mostly twigs.
     // Leaves in its shade, all around it.
-    const inner = size === 1 && heart >= 0.1 ? Math.round(count * 0.7) : 0;
+    const inner = size === 1 ? Math.round(count * (heart < 0.1 ? 0.55 : 0.7)) : 0;
     for (let i = 0; i < inner; i++) {
       const a = i * 2.39996 + 1,
         h = 1 - ((i + 0.5) / inner) * 2,
@@ -199,7 +199,7 @@ class Crown {
         needle,
       );
     }
-    const g = new T.IcosahedronGeometry(r * (heart < 0.1 ? 0.36 : 0.46), size > 1 ? 0 : 1),
+    const g = new T.IcosahedronGeometry(r * (heart < 0.1 ? (size > 1 ? 0.34 : 0.2) : 0.46), size > 1 ? 0 : 1),
       p = g.attributes.position;
     // Hollows and lumps, and no two facets of the same shade: between the leaves one sees more leaves, never a ball.
     for (let i = 0; i < p.count; i++) {
@@ -837,12 +837,28 @@ export class Scenery {
     };
     return m;
   }
+  private working = false;
   /** The headlights of whatever the player drives. Street lamps have a map of their own, see streetlight.ts. */
-  shine(car: { x: number; y: number; z: number; a: number } | null, night: number) {
-    headlights.intensity = car && this.level > 1 ? night * 0.9 : 0;
+  shine(car: { x: number; y: number; z: number; a: number; works?: boolean } | null, night: number) {
+    // A machine at work carries its lamps on the roof of its cab: wide, white, and one that lights the ground all around.
+    const works = !!car?.works;
+    headlights.intensity = car && this.level > 1 ? night * (works ? 2.6 : 0.9) : 0;
+    headlights.angle = works ? 0.85 : 0.55;
+    // From up there, the bonnet under the lamps must not burn white while the ground stays dark.
+    headlights.decay = works ? 0.5 : 1.4;
+    if (works || this.working) {
+      flash.intensity = works && this.level > 1 ? night * 0.95 : 0;
+      this.working = works;
+    }
     if (!car) return;
     const s = Math.sin(car.a),
       c = Math.cos(car.a);
+    if (works) {
+      headlights.position.set(car.x + s * 0.1, car.y + 0.26, car.z + c * 0.1);
+      headlights.target.position.set(car.x + s * 0.95, car.y - 0.05, car.z + c * 0.95);
+      flash.position.set(car.x - s * 0.1, car.y + 0.5, car.z - c * 0.1);
+      return;
+    }
     headlights.position.set(car.x + s * 0.14, car.y + 0.065, car.z + c * 0.14);
     headlights.target.position.set(car.x + s * 1.6, car.y - 0.03, car.z + c * 1.6);
   }

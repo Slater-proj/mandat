@@ -51,7 +51,7 @@ import { CARS } from './gaits.ts';
 import { QUARTER } from './harbours.ts';
 import { helm, type Quay } from './helm.ts';
 import { Channels, plate } from './ice.ts';
-import { crosses, inside, type Journey, journey, outward } from './journeys.ts';
+import { crosses, EXPRESS, inside, type Journey, journey, outward } from './journeys.ts';
 import { ACROSS, bars, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
@@ -238,6 +238,11 @@ interface Drive {
   looked?: number;
   minds?: number;
 }
+/** A vehicle nobody has seen yet. */
+const FRESH = {
+  ...{ e: 0, want: 0, v: 0, a: Number.NaN, seen: 0, wait: 0, back: 0, brake: 0, stood: false, pull: 0, over: 0 },
+  ...{ aside: 0, yaw: 0, tight: 0, lag: 0, turn: 0, up: 0, kerb: 0 },
+};
 interface Vehicle {
   key: string;
   id: number;
@@ -364,11 +369,11 @@ export class Traffic {
       ['garage', 60],
       ['metro', 80],
       ['light', 400],
-      ['truck', 40],
-      ['ambulance', 40],
-      ['patrol', 40],
-      ['plow', 24],
-      ['van', 24],
+      ['truck', 120],
+      ['ambulance', 120],
+      ['patrol', 120],
+      ['plow', 60],
+      ['van', 60],
       ['signStop', 400],
       ['signYield', 400],
     ] as const) {
@@ -564,7 +569,8 @@ export class Traffic {
       this.pedestrians(this.walked);
       this.walked = 0;
     }
-    this.road(sec, dt, buses, zoom, draw, n, beat, seen);
+    if (beat > EXPRESS) this.express(sec, dt, buses, zoom, draw, n, seen);
+    else this.road(sec, dt, buses, zoom, draw, n, beat, seen);
     this.garages(sec, dt, n);
     if (zoom < 30) this.semaphores(n, seen);
     this.glow.count = this.lit;
@@ -639,17 +645,18 @@ export class Traffic {
     rx = 0,
     rz = 0,
     sc = 1,
-  ) {
+  ): boolean {
     const m = this.m[k];
-    if (n[k] >= m.instanceMatrix.count) return;
+    if (n[k] >= m.instanceMatrix.count) return false;
     this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, a, rz, 'YXZ')), this.s.setScalar(sc));
     m.setMatrixAt(n[k]++, this.m4);
     const mark = this.brand && this.m[`${k}Mark`],
       i = n[`${k}Mark`];
-    if (!mark || i >= mark.instanceMatrix.count) return;
+    if (!mark || i >= mark.instanceMatrix.count) return true;
     mark.setMatrixAt(i, this.m4);
     mark.setColorAt(i, this.c.set(this.brand));
     n[`${k}Mark`]++;
+    return true;
   }
   /** Colour of the transport company whose vehicles are being placed, or nothing. */
   private brand = '';
@@ -2403,7 +2410,8 @@ export class Traffic {
       const dive = pitch + (s.sway?.pitch ?? 0),
         roll = s.sway?.roll ?? 0;
       if (v.run) {
-        this.put(
+        // No lamp without the vehicle that carries it.
+        const there = this.put(
           v.run.kind,
           n,
           x,
@@ -2414,6 +2422,7 @@ export class Traffic {
           roll,
           CARS * Math.max(1, Math.min(1.45, zoom / 22)),
         );
+        if (!there) continue;
         if (zoom < 60 && !v.run.home && seen(x, z)) this.beacon(v, x, z, up, head, sec);
         if (zoom < 24 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
         continue;
@@ -2434,6 +2443,135 @@ export class Traffic {
           this.drives.delete(k);
           this.worn.delete(k);
         }
+  }
+  /**
+   * The streets when time runs fast: everybody where the timetable puts them, in their lane and behind whoever drives in
+   * front. No crossroads is played out, since each lasts less than a picture; nobody is ever late.
+   */
+  private express(
+    sec: number,
+    dt: number,
+    buses: Coach[],
+    zoom: number,
+    draw: Draw,
+    n: Record<string, number>,
+    seen: (x: number, z: number) => boolean,
+  ) {
+    const all: Vehicle[] = [],
+      real = new Set(buses.map((b) => b.l.a)),
+      add = (
+        key: string,
+        id: number,
+        k: number,
+        p: number[],
+        d: number,
+        back: boolean,
+        j: Journey | null,
+        run: Run | null,
+      ) => {
+        let s = this.drives.get(key);
+        if (!s || s.start !== j?.p[0]) {
+          s = { ...FRESH, by: [], past: null, hull: null, start: j?.p[0], turn: this.turns++ };
+          this.drives.set(key, s);
+        }
+        const was = s.seen ? s.e : d;
+        Object.assign(s, {
+          e: d,
+          want: d,
+          v: Math.max(0, d - was) / dt,
+          seen: sec,
+          wait: 0,
+          over: 0,
+          aside: 0,
+          yaw: 0,
+        });
+        s.thru = s.ghost = s.hid = undefined;
+        s.pull += (0 - s.pull) * Math.min(1, dt * 6);
+        const v: Vehicle = {
+          ...{ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false },
+          ...{ j, run, hot: !!run && rushing(run), dt, off: false },
+        };
+        this.locate(v);
+        all.push(v);
+      };
+    this.opening.clear();
+    this.fresh = [];
+    this.doors.length = 0;
+    this.busy.clear();
+    for (const tr of S.trips.values()) {
+      if (tr.rest || inside(tr) || !tr.m || tr.p.length < 2) continue;
+      const followed = S.agent?.id === tr.i || S.follow === tr.i;
+      if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
+      if (zoom > 75 && tr.m === 3) continue;
+      if (!followed && !crosses(tr, this.gaze.x, this.gaze.z, this.gaze.r)) continue;
+      tr.stuck = false;
+      add(`t${tr.i}`, tr.i, tr.m === 5 ? HGV : tr.m, tr.p, tr.e, false, tr, null);
+    }
+    for (const r of S.runs.values())
+      add(`r${r.crew}${r.home ? 'b' : ''}`, r.i, HELP[r.kind] ?? 6, r.p, r.e, false, r, r);
+    for (const b of buses)
+      if (b.yard)
+        add(`${b.l.id}/${b.n}/y${+b.back}`, 0, 2, b.yard.p, b.back ? b.yard.len - b.d : b.d, b.back, null, null);
+      else if (!b.gone)
+        add(
+          `${b.l.id}/${b.n}/${+b.back}`,
+          0,
+          b.l.k === 'tram' ? TRAM : 2,
+          b.l.p,
+          b.back ? b.l.len - b.d : b.d,
+          b.back,
+          null,
+          null,
+        );
+    const lanes = new Map<number, Vehicle[]>();
+    for (const v of all) {
+      if (v.k === TRAM) {
+        this.tram(v, n);
+        continue;
+      }
+      const way = wayOf(v),
+        key = (way + (v.high ? 4 : 0)) * MAP + Math.round(way < 2 ? v.z - 0.5 : v.x - 0.5),
+        l = lanes.get(key);
+      if (l) l.push(v);
+      else lanes.set(key, [v]);
+    }
+    for (const l of lanes.values()) {
+      const way = wayOf(l[0]),
+        sgn = way % 2 ? -1 : 1,
+        along = (v: Vehicle) => (way < 2 ? v.x : v.z) * sgn;
+      l.sort((a, b) => along(b) - along(a));
+      // Nobody is drawn inside the one in front: whoever is too close stays a little behind.
+      let tail = 1e9;
+      for (const v of l) {
+        const s = v.s,
+          want = v.k === 3 ? 0 : Math.max(0, Math.min(1.5, along(v) + v.len / 2 + 0.06 - tail));
+        s.lag += (want - s.lag) * Math.min(1, dt * 12);
+        if (v.k !== 3) tail = along(v) - Math.max(want, s.lag) - v.len / 2;
+        if (!seen(v.x, v.z)) continue;
+        const { x, z, a, kerb, up, den } = this.stance(v, Math.max(0, s.e - s.lag));
+        s.hull = body(v, x, z, a);
+        s.kerb = kerb;
+        s.up = up;
+        s.a = s.head = a;
+        if (den && kerb > 0.1) this.doors.push([x, z]);
+        if (v.j && !v.run && (!kerb || s.e > v.j.L / 2)) stands.gone(keyOf(v.j.i, v.j.m));
+        if ((den && kerb > 0.96) || (this.shut && !v.high && this.shut(x, z))) continue;
+        const sx = Math.sin(a) * 0.15,
+          sz = Math.cos(a) * 0.15,
+          pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
+        if (v.run) {
+          const big = CARS * Math.max(1, Math.min(1.45, zoom / 22));
+          if (this.put(v.run.kind, n, x, this.yDeck(x, z) + up, z, a, pitch, 0, big) && zoom < 60 && !v.run.home)
+            this.beacon(v, x, z, up, a, sec);
+        } else draw(v.k, v.id, x, z, a, pitch, 0, up, true);
+      }
+    }
+    this.round.clear();
+    this.comers.clear();
+    this.folk.clear();
+    this.worn.clear();
+    this.drawn = sec;
+    if (this.drives.size > 4000) for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
   }
   /** Two lights that answer each other on the roof: blue for those who hurry, amber for a plough. */
   private beacon(v: Vehicle, x: number, z: number, up: number, a: number, sec: number) {

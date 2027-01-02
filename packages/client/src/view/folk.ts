@@ -172,7 +172,7 @@ export function moveActors(view: View, t: number, sec: number) {
     sec,
     view.zoom,
     (k, id, x, z, a, pitch, lean, up) => actor(view, n, k === HGV ? 1 : k, id, x, z, a, pitch, lean, up),
-    view.beat,
+    view.haste,
     (x, z) => view.sight.has(x, view.lift, z) && view.sight.ahead(x, z),
   );
   standing(view, n);

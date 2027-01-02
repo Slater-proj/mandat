@@ -504,9 +504,18 @@ export class Pilot {
     });
   }
   /** Where the headlights of the player shine from, and which way. */
-  beam(): { x: number; y: number; z: number; a: number } | null {
+  beam(): { x: number; y: number; z: number; a: number; works?: boolean } | null {
     const m = this.yard?.me.d;
-    if (m) return m.lights ? { x: this.yard!.x0 + m.x, y: m.y + 0.16, z: this.yard!.z0 + m.z, a: m.a + m.bow } : null;
+    if (m)
+      return m.lights
+        ? {
+            x: this.yard!.x0 + m.x,
+            y: m.y,
+            z: this.yard!.z0 + m.z,
+            a: m.a + m.bow + (m.kind === 'shovel' ? (m.arm?.yaw ?? 0) : 0),
+            works: true,
+          }
+        : null;
     return this.car && this.dash?.kind !== 'foot' ? this.car : null;
   }
   /** Scanned bodies are there, or on their way: the simple hands are not needed. */
@@ -611,17 +620,22 @@ export class Pilot {
       z = Math.round(this.v.target.z),
       me = (S.me?.city ?? -1) + 1,
       free = (X: number, Z: number) => {
-        let n = 0;
+        let n = 0,
+          [low, high] = [1e9, -1e9];
         for (let b = 1 - SITE / 2; b < SITE / 2 - 1; b++)
           for (let a = 1 - SITE / 2; a < SITE / 2 - 1; a++) {
             const i = inMap(X + a, Z + b) ? idx(X + a, Z + b) : -1;
             if (i < 0 || S.at[i] || S.road[i] || S.rail[i] || S.wall[i] || !(isGod() || S.owner[i] === me)) continue;
-            if (this.v.yAt(X + a + 0.5, Z + b + 0.5) > SEA) n++;
+            const y = this.v.yAt(X + a + 0.5, Z + b + 0.5);
+            if (y <= SEA) continue;
+            // Nobody opens a site in the middle of a wood when there is a field next to it.
+            n += S.tree[i] ? 0.2 : 1;
+            if (Math.abs(a) < 3 && Math.abs(b) < 3) [low, high] = [Math.min(low, y), Math.max(high, y)];
           }
-        return n;
+        return high - low > HS * 2.5 ? n * 0.6 : n;
       };
     // An empty field a little further beats a garden between two houses.
-    for (const enough of [0.62, 0.4])
+    for (const enough of [0.6, 0.45, 0.3, 0.12])
       for (let r = 0; r <= 40; r += 3)
         for (let k = 0; k < Math.max(1, r * 2); k++) {
           const a = (k / Math.max(1, r * 2)) * Math.PI * 2,
@@ -1106,6 +1120,7 @@ export class Pilot {
         return this.close();
       }
       if (this.yard) {
+        this.yard.dim(uni.night.value > 0.3);
         this.yard.run(1 / 60);
         this.knocks();
         if (this.yard.bike?.on) {

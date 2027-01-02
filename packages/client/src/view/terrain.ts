@@ -66,6 +66,7 @@ import { grading } from './grade.ts';
 import { stands } from './kerb.ts';
 import { crags, ROUGH } from './lift.ts';
 import { setDug, uni } from './look.ts';
+import { exits, fold, shaped } from './outland.ts';
 import { anchor, bother, gives, lane, plot, verdict, within } from './placing.ts';
 import { knollAt } from './planting.ts';
 import { block, carve, rounding, STEPS } from './round.ts';
@@ -261,16 +262,29 @@ export function* raiseGround(view: View): Job {
   view.dirty.tree = view.dirty.b = true;
   yield;
   // The land beyond the edge mirrors the region.
+  view.exits = exits(
+    (x, z) => view.yAt(x, z, view.deck),
+    (x, z) => view.yAt(x, z),
+    SEA,
+  );
   const out = view.beyond.geometry,
     op = out.attributes.position as T.BufferAttribute,
-    on = out.attributes.normal as T.BufferAttribute,
-    fold = (v: number) => (v < 0 ? -v : v > MAP ? 2 * MAP - v : v);
+    on = out.attributes.normal as T.BufferAttribute;
   for (let i = 0; i < op.count; i++) {
     if (i % 12000 === 11999) yield;
     const x = op.getX(i),
       z = op.getZ(i),
       k = fold(z) * M1 + fold(x);
     op.setY(i, c[k]);
+    if ((x < 0 || z < 0 || x > MAP || z > MAP) && shaped(view.exits, x, z).k > 0) {
+      // Levelled for a way that leaves the map.
+      const a = view.yOut(x - 1, z) - view.yOut(x + 1, z),
+        b = view.yOut(x, z - 1) - view.yOut(x, z + 1),
+        l = Math.hypot(a, 2, b);
+      op.setY(i, view.yOut(x, z));
+      on.setXYZ(i, a / l, 2 / l, b / l);
+      continue;
+    }
     on.setXYZ(i, nn.getX(k) * (x < 0 || x > MAP ? -1 : 1), nn.getY(k), nn.getZ(k) * (z < 0 || z > MAP ? -1 : 1));
   }
   op.needsUpdate = on.needsUpdate = true;

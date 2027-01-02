@@ -1,7 +1,7 @@
 /**
- * Trips as the eye follows them. Hours of the town are minutes for the player: at that rate a walk would be a sprint. The
- * map plays each trip at a natural pace instead, and lets it finish: people are seen leaving a door, walking all the way,
- * and going in. A new trip waits for the end of the one on show.
+ * Trips as the eye follows them. They run on the clock of the town: a way to work lasts as long in hours of the town at ×16
+ * as at ×1. People are seen leaving a door, walking all the way, and going in; whoever falls behind hurries up where
+ * somebody looks, and is where the town says everywhere else.
  */
 
 import { cx, cy, MAP, type TripDTO } from '@mandat/shared';
@@ -21,12 +21,42 @@ export const BOARD = 2.6;
 const STEP_IN = 1.1,
   LONG_WALK = 14;
 
+/** Seconds of a tick when a second is worth a minute. */
+const TICK = 10,
+  /** On foot, as many times the natural pace and no more: a brisk step, seen from above. */
+  BRISK = 2.6;
+/** What the clock of the town says to those on the way. */
+export interface Clock {
+  /** Ticks, with a fraction. */
+  now: number;
+  /** How many minutes of the town a second is worth. */
+  haste: number;
+  /** Close to the player in the street, everybody moves as in life. */
+  calm?: boolean;
+  /** Is this one on the picture? */
+  seen: (j: Journey) => boolean;
+}
+/**
+ * Speed of a trip for a minute of the town per second. On foot, fast enough to be there on time. At the wheel the natural
+ * pace is ahead of the clock: the faster time runs, the closer to the clock one drives.
+ */
+export function rate(j: Journey, c: Clock): number {
+  if (c.calm || !j.due) return j.easy;
+  if (!j.m) return Math.min(j.easy * BRISK, Math.max(j.easy, j.due * 1.04));
+  if (c.haste > EXPRESS) return j.due * 1.04;
+  return Math.max(j.due * 1.25, Math.min(j.easy, j.easy / Math.sqrt(Math.max(1, c.haste))));
+}
+/** From this pace on, nobody can tell a crossroads from another: traffic runs on its timetable. See `Express`. */
+export const EXPRESS = 6;
+
 export interface Journey extends TripDTO {
   /** Distance done and total, in cells. */
   e: number;
   L: number;
-  /** Natural speed. */
+  /** Speed on show, its natural speed, and the one that gets there on time, for a minute of the town per second. */
   v: number;
+  easy: number;
+  due: number;
   /** Seconds spent at the kerb once arrived. */
   rest: number;
   /** Seconds since departure, for doors and fades. */
@@ -68,12 +98,15 @@ interface Place {
   a: number;
 }
 export function journey(t: TripDTO, done = 0): Journey {
-  const L = length(t.p);
+  const L = length(t.p),
+    easy = Math.max(PACE[t.m] * (t.m ? 1 : (STEP[t.g ?? 0] ?? 1)), L / LONGEST[+(t.m > 0)]);
   return {
     ...t,
     e: L * Math.min(1, Math.max(0, done)),
     L,
-    v: Math.max(PACE[t.m] * (t.m ? 1 : (STEP[t.g ?? 0] ?? 1)), L / LONGEST[+(t.m > 0)]),
+    v: easy,
+    easy,
+    due: t.d > 0 ? L / (t.d * TICK) : 0,
     rest: 0,
     age: 0,
     driven: false,
@@ -127,7 +160,7 @@ export function depart(all: Map<number, Journey>, t: TripDTO, over = 0) {
   }
 }
 /** `dt`: seconds, already multiplied by the speed of the game. */
-export function advance(all: Map<number, Journey>, dt: number) {
+export function advance(all: Map<number, Journey>, dt: number, clock?: Clock) {
   if (!dt) return;
   for (const [c, d] of doors) d > dt ? doors.set(c, d - dt) : doors.delete(c);
   for (const [id, j] of all) {
@@ -142,6 +175,15 @@ export function advance(all: Map<number, Journey>, dt: number) {
       continue;
     }
     j.age += dt;
+    if (clock && j.d > 0) {
+      j.v = rate(j, clock);
+      const on = (clock.now - j.s) / j.d;
+      // Behind the clock where nobody looks: where the town says, at once. Nothing piles up for days.
+      if (on > 0 && j.e < j.L * Math.min(1, on) - 0.05 && !clock.seen(j)) {
+        j.age = Math.max(j.age, 0);
+        j.e = j.L * Math.min(1, on);
+      }
+    }
     if (j.age < 0) continue;
     // Somebody expected elsewhere hurries up.
     // One leaves at a moment of this picture, not at its beginning.
@@ -151,7 +193,8 @@ export function advance(all: Map<number, Journey>, dt: number) {
     j.e = j.L;
     j.rest += dt;
     // Between two errands they stay inside for a moment; the car waits at the kerb if it leaves from there.
-    if (j.next && j.rest > (outward(j) ? 0 : pause(id))) all.set(id, queue(journey(j.next)));
+    if (j.next && j.rest > (outward(j) ? 0 : pause(id) * (clock && clock.now > j.next.s + 1 ? 0.15 : 1)))
+      all.set(id, queue(journey(j.next)));
     else if (!j.next && j.rest > (wheels(j) && !outward(j) ? boards(j, 1) : 0)) all.delete(id);
   }
 }

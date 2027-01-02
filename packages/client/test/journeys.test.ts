@@ -154,3 +154,30 @@ describe('strolls and furrows', () => {
     }
   });
 });
+
+describe('the clock of the town', () => {
+  const run = (haste: number, seen: boolean) => {
+    const all = new Map<number, Journey>(),
+      way = { ...trip(1, 0, line(40, 60)), s: 100, d: 9 };
+    J.depart(all, way);
+    let now = 100;
+    while (all.size && !all.get(1)?.rest && now < 400) {
+      const dt = 0.016 * haste;
+      now += dt / 10;
+      J.advance(all, dt, { now, haste, seen: () => seen });
+    }
+    return now - 100;
+  };
+  it('a walk lasts as many minutes of the town at ×1, ×4 and ×64', () => {
+    const l = [1, 4, 16, 64].map((h) => run(h, true));
+    for (const n of l) expect(Math.abs(n - l[0])).toBeLessThan(0.3);
+    // On time, give or take the moment it takes to leave the house.
+    expect(l[0]).toBeLessThan(9 * 1.3);
+  });
+  it('whoever is late where nobody looks is where the town says', () => {
+    const all = new Map<number, Journey>();
+    J.depart(all, { ...trip(1, 0, line(40, 60)), s: 100, d: 9 });
+    J.advance(all, 0.1, { now: 104.5, haste: 4, seen: () => false });
+    expect(all.get(1)!.e / all.get(1)!.L).toBeCloseTo(0.5, 1);
+  });
+});

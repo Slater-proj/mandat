@@ -41,7 +41,10 @@ describe('photographies et personnages', () => {
         const q = statSync(`${d}/${f}`);
         return s + (q.isDirectory() ? weigh(`${d}/${f}`) : q.size);
       }, 0);
-    expect(weigh(at) / 1e6).toBeLessThan(30);
+    // Each machine is only fetched by whoever climbs into it.
+    const rigs = weigh(`${at}machines`);
+    expect(rigs / 1e6).toBeLessThan(12);
+    expect((weigh(at) - rigs) / 1e6).toBeLessThan(30);
     expect(readFileSync(`${at}CREDITS.md`, 'utf8')).toMatch(/MIT License[\s\S]*Microsoft/);
   });
 });
