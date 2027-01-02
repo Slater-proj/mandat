@@ -297,6 +297,16 @@ const HARD: Record<string, true | 'open'> = {
   ...{ tram: true, tramEnd: true, light: true, truck: true, ambulance: true, patrol: true, plow: true, van: true },
   ...{ signStop: true, signYield: true, stop: 'open', mouth: 'open' },
 };
+/** A small lamp as it is drawn. */
+interface Bulb {
+  x: number;
+  y: number;
+  z: number;
+  a: number;
+  color: string;
+  k: number;
+  tall: number;
+}
 export class Traffic {
   private drives = new Map<string, Drive>();
   private m: Record<string, T.InstancedMesh> = {};
@@ -455,7 +465,11 @@ export class Traffic {
         },
       }));
   }
+  /** Lamps lit on each vehicle the last time it was looked at, and those of the one being looked at. */
+  private worn = new Map<Vehicle['key'], Bulb[]>();
+  private noted: Bulb[] | null = null;
   private bulb(x: number, y: number, z: number, a: number, color: string, k = 1, tall = k) {
+    this.noted?.push({ x, y, z, a, color, k, tall });
     if (this.lit >= this.glow.instanceMatrix.count) return;
     this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, a, 0, 'YXZ')), this.s.set(k, tall, k));
     this.glow.setMatrixAt(this.lit, this.m4);
@@ -2323,6 +2337,9 @@ export class Traffic {
           const a = s.head ?? s.a,
             on = this.gaze.foot && s.v > 0.06 && !s.kerb ? s.v * Math.min(0.15, s.lag) : 0;
           draw(v.k, v.id, q.x + Math.sin(a) * on, q.z + Math.cos(a) * on, a, 0, 0, s.up, s.v > 0.06);
+          // Its lamps stay lit in between, or they would flash in time with the pictures.
+          for (const b of this.worn.get(v.key) ?? [])
+            this.bulb(b.x + Math.sin(a) * on, b.y, b.z + Math.cos(a) * on, b.a, b.color, b.k, b.tall);
         }
         continue;
       }
@@ -2402,11 +2419,21 @@ export class Traffic {
         continue;
       }
       draw(v.k, v.id, x, z, head, dive, slim(v) ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : roll, up, v.s.v > 0.06);
-      if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
+      this.worn.delete(v.key);
+      if (zoom < 24 && v.k !== 3 && seen(x, z)) {
+        this.noted = [];
+        this.lamps(v, x, z, head, up, sec, kerb, L);
+        if (this.noted.length) this.worn.set(v.key, this.noted);
+        this.noted = null;
+      }
     }
     this.drawn = sec;
     if (this.drives.size > 4000 || Math.random() < 0.01)
-      for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
+      for (const [k, s] of this.drives)
+        if (sec - s.seen > 4) {
+          this.drives.delete(k);
+          this.worn.delete(k);
+        }
   }
   /** Two lights that answer each other on the roof: blue for those who hurry, amber for a plough. */
   private beacon(v: Vehicle, x: number, z: number, up: number, a: number, sec: number) {
