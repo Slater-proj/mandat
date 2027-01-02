@@ -16,11 +16,11 @@ export function squeeze(raw) {
       step = STRIDE[k];
     if (wide === 4) throw new Error('a machine of more than 65 536 corners in one matter');
     const read = (i) =>
-      // Normals keep twelve bits: no eye sees the others.
+      // Normals keep twelve bits: no eye sees the others. Straight up must not round over the top, and point down.
       wide === 1
         ? raw[from + i]
         : k === 'nor'
-          ? (raw.readInt16LE(from + i * 2) + 8) & 0xfff0
+          ? Math.min(0x7ff0, raw.readInt16LE(from + i * 2) + 8) & 0xfff0
           : raw.readUInt16LE(from + i * 2);
     for (let i = 0; i < long; i++) {
       const d = read(i) - (i < step ? 0 : read(i - step));

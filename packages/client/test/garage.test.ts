@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { METRES } from '../src/drive/scale.ts';
 import { type Machine, SPECS } from '../src/drive/specs.ts';
@@ -28,5 +29,24 @@ describe('modèles des engins', () => {
             expect(Math.hypot(q[i], q[i + 1], q[i + 2]), name).toBeCloseTo(1, 1);
         }
       expect(corners).toBeGreaterThan(30000);
+      // Light falls on the side a sheet shows: a normal that rounds over the top would point inside the machine.
+      let wrong = 0,
+        all = 0;
+      const [a, b, c, n] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+      for (const [, piece] of l)
+        for (const [, g] of piece) {
+          const { position: p, normal: q } = g.attributes,
+            ix = g.index!;
+          for (let i = 0; i < ix.count; i += 3) {
+            a.fromBufferAttribute(p, ix.getX(i));
+            b.fromBufferAttribute(p, ix.getX(i + 1)).sub(a);
+            c.fromBufferAttribute(p, ix.getX(i + 2)).sub(a);
+            b.cross(c);
+            const area = b.length();
+            all += area;
+            if (area && n.fromBufferAttribute(q, ix.getX(i)).dot(b) < area * 0.1) wrong += area;
+          }
+        }
+      expect(wrong / all).toBeLessThan(0.002);
     });
 });

@@ -21,7 +21,7 @@
 | Santé du monde | `npm run sim -- --years 5 --every 5 --seed 7 --check` | échoue si une ville s'effondre ou s'emballe |
 | Gestes | `npm run gestes` | souris et tactile au bon endroit |
 
-À chaque envoi, la CI lance en parallèle : style et types, tests en trois parts, cinq ans de simulation sur trois graines, neuf parcours dans un vrai navigateur (ordinateur, monde solide, mode dieu, téléphone, vie publique, histoire, économie, prise en main, gestes), l'image Docker (limitée à 1 Go et un cœur) et le lancement sous Windows. Le contrôle `Ready` résume tout : c'est lui qu'il faut exiger avant une fusion. Les captures d'écran sont conservées sept jours. En local, les parcours demandent Playwright. Ils se jouent en français ; les tests du client partent d'un stockage vide.
+À chaque envoi, la CI lance en parallèle : style et types, tests en quatre parts, cinq ans de simulation sur trois graines, neuf parcours dans un vrai navigateur (ordinateur, monde solide, mode dieu, téléphone, vie publique, histoire, économie, prise en main, gestes), l'image Docker (limitée à 1 Go et un cœur) et le lancement sous Windows. Le contrôle `Ready` résume tout : c'est lui qu'il faut exiger avant une fusion. Les captures d'écran sont conservées sept jours. En local, les parcours demandent Playwright. Ils se jouent en français ; les tests du client partent d'un stockage vide.
 
 ## Cibles d'équilibrage (8 ans, villes PNJ)
 | Indicateur | Sain | Alerte |

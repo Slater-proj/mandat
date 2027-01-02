@@ -20,7 +20,7 @@ interface Head {
   arrays: Record<'pos' | 'idx' | 'nor' | 'wear' | 'hue', [keyof typeof TYPES, number, number]>;
 }
 /** Goes up when a model changes: browsers keep these files for a month. */
-const EDITION = 3,
+const EDITION = 4,
   BASE = `${import.meta.env?.BASE_URL ?? '/'}real/machines/`;
 
 /** Undoes `squeeze` (tools/rigs): gzip, then steps and planes of bytes back into numbers. */

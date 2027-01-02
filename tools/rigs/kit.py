@@ -367,10 +367,14 @@ def solid(part, fine=0.42):
             pass
     # A large sheet gets points in its middle: light is only known at the points.
     if fine:
+        # New faces have no normal yet: without this their margin is as wide as zero.
+        bm.normal_update()
         # A narrow margin first, so that the shade of an edge stays near that edge.
         for f in [f for f in bm.faces if f.calc_area() > 0.03 and part.f[f[face]][1] != "glass"]:
-            wide = 2 * f.calc_area() / f.calc_perimeter()
-            bmesh.ops.inset_individual(bm, faces=[f], thickness=min(0.04, wide * 0.25), use_even_offset=False)
+            wide = min(0.04, 0.5 * f.calc_area() / f.calc_perimeter())
+            bmesh.ops.inset_individual(bm, faces=[f], thickness=wide, use_even_offset=False)
+            # In a corner rounder than the margin is wide, its points cross one another: they become one.
+            bmesh.ops.remove_doubles(bm, verts=f.verts[:], dist=wide * 0.5)
         bmesh.ops.triangulate(bm, faces=bm.faces[:], ngon_method="BEAUTY")
         for _ in range(4):
             e = [e for e in bm.edges if e.calc_length() > fine and all(part.f[f[face]][1] != "glass" for f in e.link_faces)]
@@ -423,7 +427,7 @@ def solid(part, fine=0.42):
     return me, co, tri, of, N, out
 
 
-def shade(obj, me, rays=32, far=0.7):
+def shade(obj, me, rays=160, far=0.7):
     """Light that reaches each corner, by Cycles: hollows are darker. One value per point of the mesh."""
     sc = bpy.context.scene
     a = me.color_attributes.new("ao", "FLOAT_COLOR", "POINT")
