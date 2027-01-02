@@ -29,7 +29,7 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/v1`;
   w = withPlayer(42).w;
   run(w, 30);
-}, 60000);
+});
 afterAll(() => srv.close());
 beforeEach(() => {
   seen = [];

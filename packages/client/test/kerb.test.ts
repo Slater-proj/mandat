@@ -109,8 +109,10 @@ describe('places de stationnement', () => {
   it('devant une façade à cheval sur une impasse, on passe loin de la clôture du voisin', () => {
     // The street only starts in front of the third cell.
     for (let x = 20; x < 32; x++) S.road[idx(x, 41)] = 0;
-    const l = K.rackPlaces(house(1, 30, 3)).filter((p) => p.x > 32);
+    const l = K.rackPlaces(house(1, 30, 3));
     expect(l.length).toBeGreaterThan(3);
+    // None along the two cells where there is no street, but somebody's yard.
+    for (const p of l) expect(p.x).toBeGreaterThan(32);
     for (const p of l) for (const [x] of p.via!) expect(x).toBeGreaterThan(32.05);
   });
   it('aucun lampadaire devant une allée, même au fond d’une impasse', async () => {

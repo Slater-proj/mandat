@@ -314,23 +314,27 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
     f = facing(b, b.n),
     [s, c] = [Math.sin(f), Math.cos(f)],
     m = Math.floor((b.n - 0.1) / RACK),
-    open = gaps(b);
+    open = gaps(b),
+    /** Does a street run past this spot of the front? */
+    runs = (u: number) =>
+      flat(
+        Math.floor(b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5)),
+        Math.floor(b.y + b.n / 2 - s * u + c * (b.n / 2 + 0.5)),
+      ),
+    some = Array.from({ length: b.n }, (_, k) => k + 0.5 - b.n / 2).some(runs);
   for (let j = 0; j < m; j++) {
     const along = (j + 0.5 - m / 2) * RACK,
       off = b.n / 2 + WALL;
     // Not in front of the door, nor where vehicles come out.
     if (Math.abs(along) < 0.13 || open.some(([u, w]) => Math.abs(along - u) < w / 2 + 0.1)) continue;
+    // Nor in the yard of a neighbour, where the street only passes a part of the front.
+    if (some && !runs(along)) continue;
     const x = b.x + b.n / 2 + c * along + s * off,
       z = b.y + b.n / 2 - s * along + c * off;
     if (onStairs(b, x, z, 0.95) || onSteps(b, along)) continue;
     // Over the kerb where no car can be parked, then along the pavement, past those who already lean there.
     // At the bottom of a dead end nobody parks, and the neighbour's fence is right there: straight across.
     const edge = Math.round(along / LONG) * LONG,
-      runs = (u: number) =>
-        flat(
-          Math.floor(b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5)),
-          Math.floor(b.y + b.n / 2 - s * u + c * (b.n / 2 + 0.5)),
-        ),
       gap = edge + (+runs(edge + 0.25) - +runs(edge - 0.25)) * 0.2,
       way = along < gap ? -1 : 1,
       at = (u: number, v: number): [number, number] => [

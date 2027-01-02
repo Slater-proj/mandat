@@ -8,7 +8,7 @@ beforeAll(() => {
   const { w } = withPlayer(42);
   run(w, 24);
   base = serialize(w);
-}, 90000);
+});
 /** A resident led by the player, and somebody else in the same place. */
 const pair = () => {
   const w = deserialize(base),
