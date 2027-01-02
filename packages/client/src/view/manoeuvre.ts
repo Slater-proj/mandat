@@ -35,6 +35,10 @@ const STEP = 0.02,
   SWING = 0.26,
   /** And what is left of it at the end of a dead end: less would not turn the car. */
   TIGHT = 0.1,
+  /** With less than that one backs straight over to the far side of the street, and turns on the way forwards. */
+  OVER = 0.16,
+  /** From the lane on that far side already, there is only the gutter left. */
+  GUTTER = 0.09,
   /** Forward reach and width of the tightest turn a car can make. */
   BULGE = 0.27,
   WIDE = 0.4;
@@ -152,8 +156,31 @@ export function out(s: Spot, lane: (d: number) => Pose, reach: number, two = fal
     }
     k = Math.min(k, l.length - 1);
     // Along the street only: a corner before it is one of the drive, and has nothing to do with the end of the street.
-    const behind = k === l.length - 1 ? -split([o.x, o.z], o.a, l[k])[0] : -9,
-      tail = go(l[k], a, -Math.max(TIGHT, Math.min(SWING, room - behind, s.tail ?? SWING)));
+    const behind = k === l.length - 1 ? -split([o.x, o.z], o.a, l[k])[0] : -9;
+    if (room - behind < TIGHT) {
+      const straight = way(l[k - 1], l[k]),
+        home = straight + Math.PI,
+        // One drives on the right: the lane is across the street when the way out comes from its left.
+        over = Math.sin(o.a - straight) > 0 ? GUTTER : OVER,
+        end = go(l[k], straight, over),
+        arc = Array.from({ length: 13 }, (_, i): P2 => {
+          const t = (i / 24) * Math.PI;
+          return go(go(end, home, OVER * Math.sin(t)), o.a, OVER * (1 - Math.cos(t)));
+        }),
+        // A turn that ends short of the lane, over the middle of an empty street end, slants into it.
+        slide = onwards(arc[12], o.a, lane, reach).map((p) => {
+          const f = Math.min(1, Math.max(0, split(arc[12], o.a, p)[0] / SLANT));
+          return go(p, home, (OVER - over) * (1 - f * f * (3 - 2 * f)));
+        });
+      return drawn(
+        [
+          { p: [...l, end], back: true, round: 0.13, nose: [s.a, home] },
+          { p: [...arc, ...slide], back: false, nose: [home, null] },
+        ],
+        reach,
+      );
+    }
+    const tail = go(l[k], a, -Math.max(TIGHT, Math.min(SWING, room - behind, s.tail ?? SWING)));
     return drawn(
       [
         { p: [...l.slice(0, k + 1), tail], back: true, round: 0.13, nose: [s.a, a] },

@@ -82,6 +82,28 @@ describe('manœuvres', () => {
     driven(m, s, lane(0.9), 0.17);
     for (let d = 0; d <= m.long; d += 0.01) expect(follow(m, d).x).toBeGreaterThan(-0.051);
   });
+  it('tout contre la clôture du voisin, recule droit jusqu’en face et tourne en avançant', () => {
+    const s = { x: 0.1, z: 0.8, a: 0, via: [[0.1, 0.51]] as P2[] },
+      m = out(s, lane, 0.9, false, -0.09);
+    expect(m.legs.map((l) => l.back)).toEqual([true, false]);
+    driven(m, s, lane(0.9), 0.17);
+    for (let d = 0; d <= m.long; d += 0.01) {
+      const q = follow(m, d);
+      // Neither its middle nor its tail comes any closer to the fence, and it stays on the tarmac.
+      expect(q.x).toBeGreaterThan(0.099);
+      expect(q.x - Math.sin(q.a) * 0.14).toBeGreaterThan(-0.05);
+      expect(q.z).toBeGreaterThan(-0.06);
+    }
+    // From the other side of the street: its lane is the far one, and there is a fence over there too.
+    const f = { x: 0.1, z: -0.6, a: Math.PI, via: [[0.1, -0.3]] as P2[] },
+      far = out(f, lane, 0.9, false, -0.09);
+    driven(far, f, lane(0.9), 0.2);
+    for (let d = 0; d <= far.long; d += 0.01) {
+      const q = follow(far, d);
+      expect(q.z + Math.abs(Math.cos(q.a)) * 0.14).toBeLessThan(0.36);
+      expect(q.x - Math.sin(q.a) * 0.14).toBeGreaterThan(-0.05);
+    }
+  });
   it('suit la rue qui tourne juste après la place', () => {
     const bent = (d: number): Pose => {
       const k = Math.max(0, Math.min(1, (d - 0.3) / 0.6)) * E;

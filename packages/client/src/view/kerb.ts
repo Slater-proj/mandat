@@ -326,14 +326,12 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
     // Over the kerb where no car can be parked, then along the pavement, past those who already lean there.
     // At the bottom of a dead end nobody parks, and the neighbour's fence is right there: straight across.
     const edge = Math.round(along / LONG) * LONG,
-      on = Math.sign(edge) * (b.n / 2 + 0.3),
-      shut =
-        Math.abs(edge) > b.n / 2 - 0.01 &&
-        !flat(
-          Math.floor(b.x + b.n / 2 + c * on + s * (b.n / 2 + 0.5)),
-          Math.floor(b.y + b.n / 2 - s * on + c * (b.n / 2 + 0.5)),
+      runs = (u: number) =>
+        flat(
+          Math.floor(b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5)),
+          Math.floor(b.y + b.n / 2 - s * u + c * (b.n / 2 + 0.5)),
         ),
-      gap = shut ? edge - Math.sign(edge) * 0.2 : edge,
+      gap = edge + (+runs(edge + 0.25) - +runs(edge - 0.25)) * 0.2,
       way = along < gap ? -1 : 1,
       at = (u: number, v: number): [number, number] => [
         b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5 - v),

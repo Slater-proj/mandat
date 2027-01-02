@@ -80,6 +80,30 @@ export function frontage(): number {
   }
   return s;
 }
+/** Where the lamp post of a cell of street stands, from its corner: none when every spot is in somebody's way. */
+export function lampAt(x: number, y: number): [number, number] | null {
+  const to = (a: number, b: number) => inMap(x + a, y + b) && S.road[idx(x + a, y + b)] > 0,
+    // On the outside of a bend, never on the tarmac.
+    u = +to(-1, 0) - +to(1, 0),
+    w = +to(0, -1) - +to(0, 1),
+    // How far from the middle, on the outer side of a corner: its pavement turns with it.
+    far = u && w ? 0.15 : 0.4;
+  if (u && w && opened(x, y)) return null;
+  // Along a straight street, or across the bottom of a dead end, it slides a little to leave the garages free.
+  const slideX = !u && (!!w || (to(-1, 0) && !to(0, -1))),
+    slideZ = !w && !(!u && to(-1, 0)),
+    spot = (s: number, side: number): [number, number] => [
+      0.5 + (u || (slideX ? s : side)) * far,
+      0.5 + (w || (slideZ ? s : side)) * far,
+    ];
+  // On the other pavement when this one has a gate all along.
+  for (const side of [-1, 1])
+    for (const s of [-1, 1, -0.4, 0.4]) {
+      const [a, b] = spot(s, side);
+      if (!bars(x + a, y + b)) return [a, b];
+    }
+  return null;
+}
 /** Lamp posts, on the pavement, clear of the gates and garages known so far. */
 export function putLamps(view: View) {
   view.gated = stands.gates;
@@ -91,18 +115,9 @@ export function putLamps(view: View) {
     if (!lv || S.h[i] < WATER || !(paved[i] || lv === 3) || isTrack(S.surf[i]) || (cx(i) + cy(i) * 2) % 3) continue;
     const x = cx(i),
       y = cy(i),
-      to = (a: number, b: number) => inMap(x + a, y + b) && S.road[idx(x + a, y + b)] > 0,
-      // On the outside of a bend, never on the tarmac.
-      u = +to(-1, 0) - +to(1, 0),
-      w = +to(0, -1) - +to(0, 1),
-      // How far from the middle, on the outer side of a corner: its pavement turns with it.
-      far = u && w ? 0.15 : 0.4;
-    if (u && w && opened(x, y)) continue;
-    // Along a straight street it slides a little to leave the garages free.
-    const slideX = !u && to(-1, 0) && !(!w && to(0, -1)),
-      slideZ = !w && !(!u && to(-1, 0)),
-      slide = (s: number) => [0.5 + (u || (slideX ? s : -1)) * far, 0.5 + (w || (slideZ ? s : -1)) * far],
-      [a, b] = [-1, 1, -0.4, 0.4].map(slide).find(([a, b]) => !bars(x + a, y + b)) ?? slide(-1),
+      spot = lampAt(x, y);
+    if (!spot) continue;
+    const [a, b] = spot,
       h = view.yRoad(x + a, y + b) - 0.012;
 
     // The head of the lamp leans over the road: its pool is there, not in the middle of the cell.

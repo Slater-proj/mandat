@@ -106,6 +106,30 @@ describe('places de stationnement', () => {
       expect(p.z).toBeLessThan(way.at(-1)![1]);
     }
   });
+  it('devant une façade à cheval sur une impasse, on passe loin de la clôture du voisin', () => {
+    // The street only starts in front of the third cell.
+    for (let x = 20; x < 32; x++) S.road[idx(x, 41)] = 0;
+    const l = K.rackPlaces(house(1, 30, 3)).filter((p) => p.x > 32);
+    expect(l.length).toBeGreaterThan(3);
+    for (const p of l) for (const [x] of p.via!) expect(x).toBeGreaterThan(32.05);
+  });
+  it('aucun lampadaire devant une allée, même au fond d’une impasse', async () => {
+    const { lampAt } = await import('../src/view/raising.ts');
+    S.road.fill(0);
+    // A dead end that stops at z = 41, and a house on its left whose drive opens down there.
+    for (let z = 36; z < 42; z++) S.road[idx(40, z)] = 1;
+    const b = { id: 1, x: 39, y: 41, n: 1, type: 'res', city: 0 } as BuildingDTO;
+    S.buildings.set(1, b);
+    S.at[idx(39, 41)] = 1;
+    const was = lampAt(40, 41)!;
+    K.yards.set(1, { bays: [], mouth: [-0.34, 0.2, 0.3] } as never);
+    const [x, z] = lampAt(40, 41)!,
+      [X, Z] = K.placed(b, -0.34, 0.6);
+    expect(K.bars(40 + was[0], 41 + was[1])).toBe(true);
+    expect(K.bars(40 + x, 41 + z)).toBe(false);
+    expect(Math.hypot(40 + x - X, 41 + z - Z)).toBeGreaterThan(0.2);
+    K.yards.clear();
+  });
   it('un trajet part de la place où la voiture attendait, et finit à celle où elle restera', () => {
     house(1, 30);
     house(2, 50);
