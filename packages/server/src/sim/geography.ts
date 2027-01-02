@@ -506,7 +506,9 @@ export function course(
             Math.max(0, f[j] - f[i]) * 14 +
             (a && b ? 1.42 : 1) * (1 + Math.max(0, f[j] - WATER) * 0.35 + bumps[j] + edge + keep(j)) +
             (a && b ? slip(i, j) : 0);
-        if (c >= cost[j]) continue;
+        // Rounded like what is stored. Otherwise the same way looks better than itself half of the time, is taken again,
+        // and the work doubles at every step: thirty seconds for one blocked stream.
+        if (Math.fround(c) >= cost[j]) continue;
         cost[j] = c;
         back[j] = i;
         (buckets[Math.floor(c)] ??= []).push(j);
@@ -828,7 +830,7 @@ function outfall(line: number[], beds: number[][], wet: (i: number) => boolean):
   return out;
 }
 /** Where towns may start: columns and rows, by side of the map. A small map only uses two opposite corners. */
-const PLAN: Record<number, [number, number]> = { 120: [2, 2], 160: [2, 2], 208: [3, 2], 256: [3, 3] };
+const PLAN: Record<number, [number, number]> = { 120: [2, 2], 160: [2, 2], 208: [3, 2], 256: [3, 3], 384: [4, 3] };
 /** One town per district of the map: on level ground, neither in the waves nor on a slope. */
 function settle(rng: Rng, f: Float32Array) {
   const [cols, rows] = PLAN[MAP],

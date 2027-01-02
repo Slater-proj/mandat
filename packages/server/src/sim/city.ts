@@ -2,6 +2,7 @@
 
 import {
   ADULT,
+  type BType,
   BUILDINGS,
   CELLS,
   CYCLES,
@@ -9,14 +10,15 @@ import {
   cy,
   DAYS_PER_YEAR,
   depth,
+  draws,
   evaded,
-  FUNDS,
   faultOf,
   idx,
   isGreen,
   joinEstate,
   levelOver,
   MAP,
+  matterOf,
   NET_KEYS,
   NETS,
   type Net,
@@ -25,7 +27,6 @@ import {
   POLICIES,
   RAIL_UPKEEP,
   RETIRE,
-  ROAD_CAPACITY,
   ROAD_UPKEEP,
   regimeAt,
   rosterOf,
@@ -33,16 +34,16 @@ import {
   type ServiceKey,
   STYLES,
   SUPPLY,
+  stacked,
   tradeOf,
 } from '@mandat/shared';
 import { airDaily, chill, paint, smogDaily } from './air.ts';
-import { light } from './atom.ts';
 import { fits, suits } from './careers.ts';
 import { affinity, lawCost, solace } from './charter.ts';
-import { canRise, talent } from './crafts.ts';
+import { talent } from './crafts.ts';
 import { districtsDaily } from './districts.ts';
 import { customs } from './economy.ts';
-import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
+import { appeal, budgetOf, estateDaily, gradeFor, landPrice, payHome, selfBuilder, settled } from './estate.ts';
 import { vigour } from './evolve.ts';
 import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
@@ -50,10 +51,11 @@ import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
 import { ofHamlet } from './hamlets.ts';
 import { ownResult } from './haulers.ts';
+import { allowed, floorsAt, stuck, towers } from './heights.ts';
 import { alms } from './legends.ts';
 import { has, holding, lever } from './levers.ts';
 import { ceiling, charm, listingDaily, patrimony } from './listing.ts';
-import { openTrack, plotAt, vacant, wanted } from './lots.ts';
+import { openTrack, plotAt, steep, vacant, wanted } from './lots.ts';
 import { swayed } from './media.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
@@ -62,6 +64,7 @@ import { nuisanceDaily } from './nuisance.ts';
 import { served } from './orbit.ts';
 import { parkingDaily } from './parking.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
+import { CALM, gasOf, gust, powerOf, raceOf, waterOf } from './plants.ts';
 import { knows } from './progress.ts';
 import { abyss, guarded, rescue } from './purse.ts';
 import { local, localCost, localFeel } from './quarters.ts';
@@ -70,6 +73,21 @@ import { routesCost, stopsCover } from './routes.ts';
 import { doubt, worry } from './rumours.ts';
 import { furnish } from './settings.ts';
 import { hands } from './strikes.ts';
+import { skyIncome } from './takings.ts';
+import {
+  BENEFIT,
+  closeTill,
+  comfortOf,
+  grant,
+  isPrivate,
+  LIVING,
+  openTill,
+  PENSION,
+  payday,
+  profit,
+  ROUGH,
+  spend,
+} from './till.ts';
 import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
 import { reflect } from './views.ts';
@@ -102,9 +120,11 @@ import { strain } from './wrath.ts';
 interface Flow {
   has: number;
   used: number;
+  /** Panels on it have gone dark for the night. */
+  dusk?: boolean;
 }
-/** What a windmill yields right now, as a share of its rated power. */
-export const gust = (w: World) => 0.55 + w.weather.wind * 0.8;
+const shortage = (n: Flow) =>
+  n.dusk ? 'Électricité insuffisante la nuit' : n.has ? 'Électricité insuffisante' : NETS.power.gone;
 /** What a broken pipe or cable nearby deprives a building of. Hospitals, fire stations and barracks have their own generator. */
 function cutOff(b: Building, l: Call[]): string {
   const d = BUILDINGS[b.type];
@@ -116,6 +136,10 @@ function cutOff(b: Building, l: Call[]): string {
   }
   return '';
 }
+/** Plants that may stand far from any street, and then need a line. */
+const LONE = new Set<BType>(['wind', 'solar', 'hydro', 'mill']);
+/** What is left of the current once cables and transformers have taken their share, as on a real grid. */
+const CARRIED = 0.94;
 /** Categories that keep their lights on when there is not enough for all. */
 const VITAL = new Set<string>(['services', 'order', 'defense']);
 /**
@@ -144,33 +168,22 @@ export function utilities(w: World) {
     c.water = [0, 0];
     c.gas = [0, 0];
   }
-  const season = w.sky.season,
-    heat = w.weather.kind === 'heatwave';
+  const heat = w.weather.kind === 'heatwave';
   for (const b of w.buildings.values()) {
     b.road = w.access(b);
     if (off(b)) continue;
-    const d = BUILDINGS[b.type],
-      yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1) * vigour(b);
-    if (d.gas > 0) {
-      add(b, 'gas', d.gas * yields);
-      w.cities[b.city].gas[0] += d.gas * yields;
+    const g = gasOf(b),
+      d = BUILDINGS[b.type],
+      p = d.gas < 0 ? 0 : powerOf(w, b);
+    if (g > 0) {
+      add(b, 'gas', g);
+      w.cities[b.city].gas[0] += g;
     }
-    if (d.power > 0 && !d.gas) {
-      const p =
-        d.power *
-        yields *
-        (b.type === 'wind'
-          ? gust(w)
-          : b.type === 'solar'
-            ? [0.6, 0.95, 1.15, 0.85][season] * light(w)
-            : b.type === 'hydro'
-              ? 0.7 + w.wet / 125
-              : 1) *
-        ((b.type === 'wind' || b.type === 'solar') && knows(w.cities[b.city], 'storage') ? 1.3 : 1) *
-        (knows(w.cities[b.city], 'grid') ? 1.25 : 1) *
-        (1 + 0.06 * depth(w.cities[b.city].tech.done, 'energy'));
-      add(b, 'power', p);
-      w.cities[b.city].power[0] += p;
+    if (d.power > 0 && d.gas >= 0) {
+      add(b, 'power', p * CARRIED);
+      // Counted on: what is left once the sun is down.
+      w.cities[b.city].power[0] += (b.type === 'solar' ? powerOf(w, b, true) : p) * CARRIED;
+      if (b.type === 'solar' && !p) at(b, 'power').dusk = true;
     }
   }
   // Energy and water sold or bought under treaties leave or enter at the town hall.
@@ -201,7 +214,7 @@ export function utilities(w: World) {
     }
     n.used -= d.gas;
     if (d.power > 0) {
-      const p = d.power * FUNDS[b.fund].effect * vigour(b) * (knows(c, 'grid') ? 1.25 : 1);
+      const p = powerOf(w, b) * CARRIED;
       add(b, 'power', p);
       c.power[0] += p;
     }
@@ -214,16 +227,11 @@ export function utilities(w: World) {
       need = Math.max(0, -d.power);
     w.cities[b.city].power[1] += need;
     if (n.used + need > n.has) {
-      starved.set(b.id, n.has ? 'Électricité insuffisante' : NETS.power.gone);
+      starved.set(b.id, shortage(n));
       continue;
     }
     n.used += need;
-    const q =
-      d.water *
-      (modeOf(b).effect ?? 1) *
-      FUNDS[b.fund].effect *
-      vigour(b) *
-      (knows(w.cities[b.city], 'pipes') ? 1.2 : 1);
+    const q = waterOf(w, b);
     add(b, 'water', q);
     w.cities[b.city].water[0] += q;
   }
@@ -244,14 +252,19 @@ export function utilities(w: World) {
     else if (b.type === 'rig' && b.road < 0) why = 'Aucun port en service';
     else if (b.road < 0 && !remote(b)) why = 'Aucune route';
     else if (starved.has(b.id)) why = starved.get(b.id)!;
-    else if ((b.type === 'wind' || b.type === 'solar' || b.type === 'hydro') && !w.grid.tap(b, 'power'))
-      why = 'Aucune ligne électrique';
+    else if (b.type === 'mill' && !raceOf(w, b)) why = 'Le ruisseau ne passe plus ici';
+    else if (LONE.has(b.type) && !w.grid.tap(b, 'power')) why = 'Aucune ligne électrique';
     else if (d.water > 0) why = w.grid.tap(b, 'water') ? '' : 'Aucune canalisation';
     else {
       const power = at(b, 'power'),
         water = at(b, 'water'),
         gas = at(b, 'gas'),
-        k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv * spread(b) : 1;
+        k =
+          b.type === 'res'
+            ? Math.max(1, b.res.length)
+            : b.type === 'com' || b.type === 'ind' || b.type === 'off'
+              ? b.lv * spread(b) * stacked(b)
+              : 1;
       const city = w.cities[b.city],
         // Thick walls: less to heat in winter, less to cool in summer.
         leak = b.type === 'res' && knows(city, 'insulation') ? 0.65 : 1;
@@ -269,15 +282,18 @@ export function utilities(w: World) {
       }
       // Air conditioning in summer, solar tiles all year long.
       const comfort =
-        b.type === 'res' ? (heat ? 1 + city.ac * leak : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
+        b.type === 'res'
+          ? (heat ? 1 + city.ac * leak : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) * matterOf(b.mat).draw
+          : 1;
       const p = d.power < 0 ? -d.power * k * comfort * (b.type === 'res' ? extra[b.city].power : 1) : 0,
         q = d.water < 0 ? -d.water * k * extra[b.city].water : 0,
         c = w.cities[b.city];
       c.power[1] += p;
       c.water[1] += q;
       if (d.power < 0 && !isGreen(b.type)) {
-        if (power.used + p > power.has) why = power.has ? 'Électricité insuffisante' : NETS.power.gone;
-        else power.used += p;
+        const now = p * draws(b.type, w.cal.hour);
+        if (power.used + now > power.has) why = shortage(power);
+        else power.used += now;
       }
       if (!why && d.water < 0 && !isGreen(b.type)) {
         if (water.used + q > water.has) why = water.has ? 'Eau insuffisante' : NETS.water.gone;
@@ -335,6 +351,19 @@ export function supplyLayer(w: World, k: Net): Uint8Array {
     if (state) for (const i of w.footprint(b.x, b.y, b.n)) l[i] = state;
   }
   return l;
+}
+/**
+ * Savings needed before buying a car. One is enough for most households: the second is for couples who both work and can
+ * afford it, and grown-up children wait until they have a home of their own.
+ */
+function carPrice(w: World, a: Agent): number {
+  const had = (id: number) => {
+      const q = w.agents.get(id);
+      return !!q?.car && q.home === a.home;
+    },
+    mate = w.agents.get(a.partner);
+  if (mate && had(a.partner)) return a.job && mate.job ? 14000 : Infinity;
+  return a.parents.some(had) ? 9000 : 3800;
 }
 /** Reasons a building gives when it goes without. */
 const LACKS: Record<Net, RegExp> = { power: /lectri|courant/i, water: /eau/i, gas: /gaz/i };
@@ -405,6 +434,7 @@ export function population(w: World, c: City) {
     heat = w.weather.kind === 'heatwave',
     remote = knows(c, 'telehealth') ? 0.25 : 0,
     frail = knows(c, 'longevity') ? 0.022 : 0.035;
+  openTill(w, c);
   for (const a of list) {
     if (!w.agents.has(a.id)) continue;
     const age = w.age(a),
@@ -477,30 +507,30 @@ export function population(w: World, c: City) {
     // Material life
     if (age >= ADULT && !a.jail && !a.way) {
       if (a.job && a.workDay >= w.day - 1)
-        a.money += Math.max(a.wage, c.policies.includes('minWage') ? 95 : 0) * (1 - c.taxes.income / 100);
-      a.money -= h ? 16 + housingCost(w, c, a, h) : 8;
+        a.money += payday(w, c, a, c.policies.includes('minWage') ? 95 : 0) * (1 - c.taxes.income / 100);
+      if (age >= RETIRE) grant(c, a, PENSION);
+      else if (!a.job) grant(c, a, BENEFIT);
+      // Bread first, then the rent: whoever has nothing left owes it, and the owner waits.
+      const ate = spend(w, a, h ? LIVING : ROUGH),
+        roof = h ? payHome(w, c, a, h) : 1;
+      if ((ate < ROUGH || roof < 0.99) && r.chance(0.03)) remember(w, a, 'Fins de mois impossibles', -12);
+      spend(w, a, comfortOf(a));
       if (c.policies.includes('wealthTax') && a.money > 18000) {
         const due = (a.money - 18000) * 0.006;
         a.money -= due;
         c.trade.exports += due;
       }
-      if (age >= RETIRE) a.money += 52;
-      else if (!a.job) a.money += 22;
-      if (a.money < -400) {
-        a.money = -400;
-        if (r.chance(0.03)) remember(w, a, 'Fins de mois impossibles', -12);
-      }
-      if (!a.car && a.money > 3800 && r.chance(0.06 + (a.op[0] < 0 ? 0.05 : 0))) {
-        a.money -= 3200;
+      if (!a.car && a.money > carPrice(w, a) && r.chance(0.06 + (a.op[0] < 0 ? 0.05 : 0))) {
+        spend(w, a, 3200);
         a.car = true;
         remember(w, a, 'A acheté sa première voiture', 12);
       }
       if (a.car && a.money < -300 && r.chance(0.05)) {
         a.car = false;
         a.money += 900;
+        c.till.firms -= 900;
         remember(w, a, 'A dû vendre sa voiture', -10);
       }
-      if (a.money > 60000) a.money -= a.money * 0.01;
     }
     // Life stages, once a year
     if ((w.day - a.born) % DAYS_PER_YEAR === 0) birthday(w, c, a, age);
@@ -558,6 +588,7 @@ export function population(w: World, c: City) {
       die(w, c, a, n.health <= 1 ? 'maladie' : 'vieillesse');
     else trust(w, c, a, i, taxAvg);
   }
+  closeTill(w, c);
 }
 /** Three quarters of a year, in days. */
 const PREGNANCY = Math.round(DAYS_PER_YEAR * 0.75);
@@ -740,7 +771,7 @@ function housing(w: World, c: City) {
     const apart = p && p.city === c.id && p.home !== a.home;
     const crowded = h && h.res.length > w.cap(h) && w.rng.chance(0.3);
     // Rent too heavy, or means that call for something better: people move.
-    const tight = h && h.ask > budgetOf(w, a) * 1.15 && !a.owns.includes(h.id) && w.rng.chance(0.06);
+    const tight = h && h.ask > budgetOf(w, a) * 1.15 && !settled(w, a) && w.rng.chance(0.06);
     if (h && !apart && !crowded && !tight && !w.rng.chance(a.mood < 34 ? 0.02 : 0.004)) continue;
     const fam = household(w, a),
       // Requisitioned homes go to whoever sleeps outside, whatever the rent.
@@ -823,7 +854,7 @@ function jobs(w: World, c: City) {
       const a = w.agents.get(w.rng.pick(b.work));
       if (a && a.tr.amb > 55 && a.money > 1500) {
         b.owner = a.id;
-        a.money -= 1200;
+        spend(w, a, 1200);
         a.title = `à la tête de : ${tradeOf(b.type, b.lv, b.g, b.look)!.name.toLowerCase()}`;
         mark(w, a, 'A ouvert son propre commerce');
         a.wage += 20;
@@ -835,7 +866,7 @@ function jobs(w: World, c: City) {
 function business(w: World, c: City): number {
   const net = served(w, c, 'relay');
   let sales = 0;
-  for (const t of ['com', 'ind'] as const)
+  for (const t of ['com', 'ind', 'off'] as const)
     for (const b of w.of(c.id, t)) {
       const turn =
         hands(w, b) *
@@ -856,11 +887,13 @@ function business(w: World, c: City): number {
         c.mafia.power * (t === 'com' ? 0.12 : 0.03);
       const o = w.agents.get(b.owner);
       // What is a fortune for a corner shop is one good day for a factory.
-      const scale = spread(b);
+      const scale = spread(b) * stacked(b);
       if (b.cash > 600 * scale && o) {
         const d = (b.cash - 600 * scale) * 0.3;
         b.cash -= d;
-        o.money += d;
+        // The owner and the staff are paid out of what the town spent, like everybody else.
+        profit(w, o, b.work, d);
+        c.till.firms -= d;
       } else if (b.cash > 1500 * scale) b.cash = 1500 * scale;
       if (b.cash < -900 * scale && w.day - b.born > 12) {
         if (o) {
@@ -892,6 +925,7 @@ export function stats(w: World, c: City) {
     adults = 0,
     emp = 0,
     act = 0,
+    grads = 0,
     kids = 0,
     sen = 0,
     mood = 0,
@@ -941,7 +975,10 @@ export function stats(w: World, c: City) {
       adults++;
       edu += a.edu;
       if (g >= RETIRE) sen++;
-      else if (!a.jail && !a.way) act++;
+      else if (!a.jail && !a.way) {
+        act++;
+        if (a.edu > 1) grads++;
+      }
       // Stars and their guards have a living, if not an office.
       if (a.job || (w.stars.length && w.stars.some((s) => s.id === a.id || s.guards.includes(a.id)))) emp++;
     }
@@ -988,7 +1025,8 @@ export function stats(w: World, c: City) {
   c.land = land;
   // Air conditioners appear on façades when it gets hot, faster where people have means.
   if (w.weather.kind === 'heatwave') c.ac = clamp(c.ac + 0.02 + (c.employed / Math.max(1, adults)) * 0.025, 0, 0.9);
-  c.prisonCap = w.of(c.id, 'prison').filter((b) => b.on).length * 40;
+  // A new wing holds that many more, like the ward of a hospital.
+  c.prisonCap = w.of(c.id, 'prison').reduce((n, b) => n + (b.on ? Math.round(CELLS_OF_A_PRISON * vigour(b)) : 0), 0);
   c.mood = pop ? mood / P : 50;
   c.trust = trn ? tr / trn : 50;
   c.health = pop ? health / P : 80;
@@ -1012,7 +1050,7 @@ export function stats(w: World, c: City) {
     tn = 0;
   for (const b of w.of(c.id, 'res'))
     if (b.road >= 0) {
-      t += w.traffic[b.road] / ROAD_CAPACITY[w.road[b.road]];
+      t += w.traffic[b.road] / w.carries(b.road);
       tn++;
     }
   c.traffic = clamp(tn ? (t / tn) * 40 : 0);
@@ -1024,6 +1062,7 @@ export function stats(w: World, c: City) {
     idle = act - emp;
   const ind = w.of(c.id, 'ind').length,
     com = w.of(c.id, 'com').length,
+    off = w.of(c.id, 'off').reduce((n, b) => n + w.jobsOf(b), 0),
     res = w.of(c.id, 'res').length;
   const [shops, plants] = thirst(c);
   c.demand = [
@@ -1051,6 +1090,18 @@ export function stats(w: World, c: City) {
       -100,
       100,
     ),
+    // Companies come for people with diplomas, once a town is large enough to hear of.
+    P < OFFICE_POP
+      ? -100
+      : clamp(
+          (grads * 0.45 - off) * (90 / (20 + grads * 0.45)) +
+            (idle * 60) / (act + 20) -
+            empty * 260 -
+            (c.taxes.business - 9) * 4 +
+            (served(w, c, 'relay') ? 8 : 0),
+          -100,
+          100,
+        ),
   ];
 }
 /** The world fills up: immigration slows down near the population cap. */
@@ -1072,16 +1123,27 @@ export function attractiveness(c: City) {
   );
 }
 
+/** Share of the current and water asked for that the town can provide on an average day, whichever is scarcer. */
+export function supplied(w: World, c: City): number {
+  let wind = 0;
+  for (const b of w.of(c.id, 'wind')) if (b.on) wind += BUILDINGS.wind.power * (CALM - gust(w));
+  return Math.min((c.power[0] + wind) / Math.max(1, c.power[1]), c.water[0] / Math.max(1, c.water[1]));
+}
 /** What the town hears about a large site: middling, then big. */
 const PLOT_NAMES = [
   ['un domaine', 'un grand ensemble'],
   ['un supermarché', 'un centre commercial'],
   ['une usine', 'un complexe industriel'],
+  ['des bureaux', 'un quartier d’affaires'],
 ];
+/** People a prison holds as built. */
+const CELLS_OF_A_PRISON = 40;
+/** Inhabitants from which companies open offices of their own. */
+const OFFICE_POP = 150;
 /** Developers build on served zones, good districts densify. */
 function growth(w: World, c: City) {
   if (!c.linked) return;
-  const lots: number[][] = [[], [], []];
+  const lots: number[][] = [[], [], [], []];
   // The whole map: a city may cover it all one day.
   for (let y = 0; y < MAP; y++)
     for (let x = 0; x < MAP; x++) {
@@ -1090,10 +1152,23 @@ function growth(w: World, c: City) {
       if (vacant(w, c, i) && !ofHamlet(w, i)) lots[w.zone[i] - 1].push(i);
     }
   const kept = staked(w, c),
-    T = ['res', 'com', 'ind'] as const;
-  const okPower = c.power[0] > c.power[1] && c.water[0] > c.water[1];
-  for (let z = 0; z < 3; z++) {
-    if (c.demand[z] <= 0 || !okPower) continue;
+    T = ['res', 'com', 'ind', 'off'] as const;
+  // Short of current or water, sites open more rarely; far too short, none does.
+  const open = clamp((supplied(w, c) - 0.85) / 0.15, 0, 1);
+  if (open < 1 && c.player && c.pop > 40 && Math.max(...c.demand) > 5 && (c.cool.dry ?? 0) <= w.day) {
+    c.cool.dry = w.day + 6;
+    const dry = c.water[0] / Math.max(1, c.water[1]) < c.power[0] / Math.max(1, c.power[1]);
+    w.say(
+      c.id,
+      'city',
+      dry
+        ? `Les chantiers attendent : l’eau manque à ${c.name}`
+        : `Les chantiers attendent : le courant manque à ${c.name}`,
+      { x: c.x, y: c.y },
+    );
+  }
+  for (let z = 0; z < T.length; z++) {
+    if (c.demand[z] <= 0 || !w.rng.chance(open)) continue;
     let n = 1 + Math.floor((c.demand[z] / 100) * (3 + c.pop / 70)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
     // Builders go where their property is safe.
@@ -1145,7 +1220,10 @@ function growth(w: World, c: City) {
         at = plotAt(w, c, i, size, (j) => kept.has(j));
         if (at >= 0) break;
       }
-      if (size < 2) at = i;
+      if (size < 2) {
+        if (steep(w, cx(i), cy(i), 1)) continue;
+        at = i;
+      }
       const b = w.addBuilding(c.id, T[z], cx(at), cy(at), size);
       if (size > 1) {
         // One large plot answers the demand of several.
@@ -1153,10 +1231,11 @@ function growth(w: World, c: City) {
         if (!owner) {
           if (!z)
             b.lv =
-              Math.min(c.plu.height, storeys(c), ceiling(w, c, b.x, b.y, b.n)) > 2 && canRise(w, c) && c.pop > 380
+              Math.min(allowed(w, c, b.x, b.y, b.n), storeys(c), ceiling(w, c, b.x, b.y, b.n)) > 2 &&
+              towers(w, c, T[z], b.x, b.y, b.n, b.id)
                 ? 3
                 : 2;
-          Object.assign(b, w.design(c.id, T[z], b.lv, size));
+          Object.assign(b, w.design(c.id, T[z], b.lv, size, floorsAt(w, b.x, b.y, size)));
         }
         b.ready = w.divine ? 0 : w.tick + siteTicks(b);
         if (size > 2 || z)
@@ -1167,7 +1246,7 @@ function growth(w: World, c: City) {
       else joinEstate(b, w.buildings.values());
       b.q = size > 1 && !owner ? Math.min(1, gradeFor(w, c, i)) : gradeFor(w, c, i, owner ?? undefined);
       if (owner) {
-        owner.money -= landPrice(w, i, c.realty.index) * size * size + (2600 + b.q * 1400) * (size > 1 ? 1.5 : 1);
+        spend(w, owner, landPrice(w, i, c.realty.index) * size * size + (2600 + b.q * 1400) * (size > 1 ? 1.5 : 1));
         b.owner = owner.id;
         owner.owns.push(b.id);
         c.realty.sales++;
@@ -1175,31 +1254,23 @@ function growth(w: World, c: City) {
       }
     }
     if (c.demand[z] > 6 && c.pop > 90 && w.rng.chance(l.length > 5 ? 0.4 : 0.85)) {
-      const towers = canRise(w, c);
-      const up = w.of(c.id, T[z]).filter(
-        (b) =>
-          b.on &&
-          !b.site &&
-          b.lv < Math.min(c.plu.height, storeys(c)) &&
-          // Grounds stay grounds, and a shopping centre spreads rather than climbs.
-          (b.n < 2 || (b.type === 'res' && !manor(b))) &&
-          !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
-          !b.listed &&
-          !ofHamlet(w, w.cellOf(b)) &&
-          b.lv < ceiling(w, c, b.x, b.y, b.n, b.id) &&
-          // Nobody raises a tower before the town has seasoned builders.
-          (b.lv === 1 || towers) &&
-          w.day - b.born > 8 &&
-          (b.lv === 1 || c.pop > 380) &&
-          w.value[w.cellOf(b)] > (z === 2 ? 0 : b.lv === 1 ? 36 : 46),
-      );
+      const up = w
+        .of(c.id, T[z])
+        .filter(
+          (b) =>
+            b.on &&
+            !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
+            !ofHamlet(w, w.cellOf(b)) &&
+            w.day - b.born > 8 &&
+            !stuck(w, c, b),
+        );
       if (up.length) {
         // Developers go first where they are allowed to build high.
         const far = (b: Building) => Math.hypot(b.x - c.x, b.y - c.y) - (local(w, w.cellOf(b), 'towers') ? 60 : 0);
         up.sort((a, b) => far(a) - far(b));
         const b = up[w.rng.int(0, Math.min(up.length - 1, 7))];
         // The mayor may want to sign large permits personally.
-        if (c.player && (c.permits === 2 || (c.permits === 1 && b.lv === 2))) openFile(w, c, 'tower', b.id);
+        if (c.player && (c.permits === 2 || (c.permits === 1 && b.lv > 1))) openFile(w, c, 'tower', b.id);
         else upgrade(w, b);
       }
     }
@@ -1207,28 +1278,67 @@ function growth(w: World, c: City) {
 }
 /** Hard limit of the machine (MAX_AGENTS), softened by the world option. */
 export const limit = (w: World) => Math.min(w.opts.people, Math.max(LIMITS.maxAgents, 0));
-export const LIMITS = { maxAgents: 3000 };
+export const LIMITS = { maxAgents: 60000 };
+/** A town that once had so many people, and has almost none left, is dying: see `agesDaily`. */
+export const GHOST = 120;
 function migration(w: World, c: City) {
   const free = c.cap - c.pop,
     att = attractiveness(c),
     r = w.rng,
     gate = c.policies.includes('closed') ? 0.3 : c.policies.includes('asylum') ? 1.35 : 1;
   // The very first settlers do not read statistics: empty houses are enough for them.
-  const young = c.pop < 40,
+  const ghost = c.pop < 40 && c.peak >= GHOST,
+    // Nobody is a pioneer in a town that others have just fled: whoever comes there has read the statistics.
+    young = c.pop < 40 && !ghost,
     // Around a lone cabin people settle one family at a time, and not every day.
     slow = w.day - (c.cool.lone ?? -99) < 24;
   if (c.linked && free > 2 && (young || (c.demand[0] > -45 && att > 30)) && w.agents.size < limit(w)) {
+    if (ghost && !r.chance(clamp((att - 40) / 60, 0, 1))) return departures(w, c);
     let n = Math.min(Math.ceil(free / 4), Math.max(0, Math.floor((att - 30) / 10 + c.pop / 160 + r.next()))); // families per day
     n = Math.max(
       w.opts.immigration ? (young ? (slow ? (r.chance(0.6) ? 1 : 0) : 4) : c.pop < 140 && att > 45 ? 2 : 0) : 0,
       Math.round((n * room(w) + r.next() * 0.4) * w.opts.immigration * surge(w) * gate),
     ); // pioneers always come
-    while (n-- > 0) family(w, c);
+    // Whoever hires is heard far away: most of those who come already have a job waiting.
+    const posts = young ? [] : w.rng.shuffle(openings(w, c));
+    while (n-- > 0) family(w, c, r.chance(0.7) ? posts.pop() : undefined);
   }
   departures(w, c);
 }
-/** A family arrives from outside by road. */
-export function family(w: World, c: City): Agent[] {
+/** One entry for each post that nobody holds. */
+const openings = (w: World, c: City): Building[] =>
+  [...w.buildings.values()].flatMap((b) =>
+    b.city === c.id && b.on ? Array<Building>(Math.max(0, w.jobsOf(b) - b.work.length)).fill(b) : [],
+  );
+/**
+ * Many follow somebody they love: a son who joined the town, the parents who stayed there. Finds who among a few people
+ * could be a parent or a child of `a`, and ties them. Returns that person.
+ */
+function tie(w: World, c: City, a: Agent): Agent | undefined {
+  const r = w.rng,
+    homes = w.of(c.id, 'res'),
+    g = w.age(a),
+    apart = (old: number, young: number) => old - young >= 20 && old - young <= 42;
+  for (let k = 0; k < 8 && homes.length; k++) {
+    const l = r.pick(homes).res,
+      x = l.length ? w.agents.get(r.pick(l)) : undefined;
+    if (!x || x.city !== c.id) continue;
+    const old = w.age(x),
+      [up, down] = apart(old, g) && x.kids.length < 5 ? [x, a] : apart(g, old) && old >= ADULT ? [a, x] : [];
+    if (!up || !down || down.parents.length) continue;
+    const other = w.agents.get(up.partner);
+    for (const p of [up, ...(other && w.age(other) - w.age(down) >= 18 ? [other] : [])]) {
+      down.parents.push(p.id);
+      p.kids.push(down.id);
+    }
+    a.last = x.last;
+    befriend(w, a, x, 40);
+    return x;
+  }
+  return undefined;
+}
+/** A family arrives from outside by road. `post`: where one of them has been hired already. */
+export function family(w: World, c: City, post?: Building): Agent[] {
   const r = w.rng,
     k = r.next(),
     size = k < 0.34 ? 1 : k < 0.6 ? 2 : k < 0.85 ? 3 : 4,
@@ -1237,6 +1347,9 @@ export function family(w: World, c: City): Agent[] {
   const age = r.int(20, size === 1 ? 58 : 44),
     a = makeAgent(w, c.id, age),
     fam = [a];
+  // Nobody hires a doctor who never studied.
+  if (post && age >= ADULT + BUILDINGS[post.type].edu * 2)
+    a.edu = Math.max(a.edu, BUILDINGS[post.type].edu) as typeof a.edu;
   if (size > 1) {
     const b = makeAgent(w, c.id, clamp(age + r.int(-6, 6), 20, 70), {
       sex: r.chance(0.93) ? ((1 - a.sex) as 0 | 1) : a.sex,
@@ -1245,13 +1358,20 @@ export function family(w: World, c: City): Agent[] {
     b.partner = a.id;
     befriend(w, a, b, 70);
     fam.push(b);
+  }
+  const kin = r.chance(0.35) ? tie(w, c, a) : undefined;
+  if (size > 1) {
+    const b = fam[1];
     for (let q = 2; q < size; q++)
       fam.push(makeAgent(w, c.id, r.int(0, Math.min(16, Math.max(0, age - 20))), { last: a.last, parents: [a, b] }));
   }
   settle(w, c, fam);
+  if (kin) mark(w, a, `Rejoint sa famille à ${c.name}`);
   const exit = w.roads.exitFor(home.road),
     from = waveMark(w);
-  note(c, 'in', from ? 'far' : 'region', fam.length);
+  const hired = !!post && a.edu >= BUILDINGS[post.type].edu && suits(w, a, post.type);
+  if (hired) setJob(w, a, post);
+  note(c, 'in', from ? 'far' : hired ? 'work' : 'region', fam.length);
   for (const f of fam) {
     setHome(w, f, home);
     if (from) mark(w, f, from);
@@ -1259,8 +1379,30 @@ export function family(w: World, c: City): Agent[] {
     remember(w, f, `Arrivée à ${c.name}`, 15);
     go(w, f, 'arrive', home, 1, exit);
   }
+  if (hired) {
+    mark(w, a, `Vient à ${c.name} pour un poste : ${a.title}`);
+    if (c.player && r.chance(0.12))
+      w.say(
+        c.id,
+        'life',
+        `${fam.length > 1 ? `La famille ${a.last}` : w.name(a)} s’installe à ${c.name} : un poste l’attendait (${a.title})`,
+        {
+          who: a.id,
+        },
+      );
+  }
   return fam;
 }
+
+/**
+ * Running the town hall and helping those in need. Each newcomer costs a little more than the last up to a real town;
+ * beyond, a large administration runs at a steady price, or no town would ever outgrow its own offices.
+ */
+export const paperwork = (pop: number) => {
+  const p = Math.min(pop, BUREAU);
+  return pop * 3.5 + 0.0045 * (p * p + (pop - p) * 2 * BUREAU);
+};
+const BUREAU = 900;
 
 /** What a tax really brings in. */
 const due = (base: number, rate: number) => ((base * rate) / 100) * (1 - evaded(rate));
@@ -1269,7 +1411,7 @@ function budget(w: World, c: City, sales: number, special: number) {
     exp: Record<string, number> = {};
   let wages = 0,
     val = 0;
-  for (const a of w.people(c.id)) wages += a.wage;
+  for (const a of w.people(c.id)) if (a.wage) wages += a.wage * (isPrivate(w, a) ? c.till.pay : 1);
   for (const b of w.buildings.values())
     if (b.city === c.id) {
       const d = BUILDINGS[b.type];
@@ -1337,6 +1479,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (w.fees[c.id]) inc.Stationnement = w.fees[c.id];
   w.fees[c.id] = 0;
   if (lines) inc['Trains, bateaux et avions'] = lines;
+  const sky = skyIncome(w, c);
+  if (sky) inc['Satellites et vols spatiaux'] = sky;
   const trucks = ownResult(w, c);
   if (trucks) (trucks > 0 ? inc : exp)['Compagnies de transport'] = Math.abs(trucks);
   if (c.gas[1] && w.of(c.id, 'gasworks').length)
@@ -1365,7 +1509,7 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (c.tech.cost) exp.Laboratoires = c.tech.cost;
   if (c.greens.cost) exp['Parcs et jardins'] = c.greens.cost;
   if (c.game.cost) (c.game.cost > 0 ? exp : inc)['Gardes, chasse et troupeaux'] = Math.abs(c.game.cost);
-  exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);
+  exp['Administration et aides'] = paperwork(c.pop) * (talent(w, c, 'ledger') ? 0.9 : 1);
   if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, Math.max(0, c.money - owed(c)) * 0.004);
   const pol = c.policies.reduce((s, p) => s + lawCost(p, !!holding(c, p)) * c.pop, 0);
   if (pol) exp.Ordonnances = pol;
@@ -1388,6 +1532,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   }
 }
 
+/** Popularity that lasts, in points of trust. */
+const FAME = 12;
 export function dailyCity(w: World, c: City) {
   if (w.day % DAYS_PER_YEAR === 0) turnYear(c);
   estateDaily(w, c);
@@ -1414,8 +1560,11 @@ export function dailyCity(w: World, c: City) {
     }
   c.boost += feel - filth(c) * 0.05;
   c.boost *= 0.955;
+  // Nobody stays a hero, nor a villain, for ever: beyond a few points, habit sets in quickly.
+  c.boost -= (c.boost - clamp(c.boost, -FAME, FAME)) * 0.12;
   c.buzz *= 0.9;
-  c.boost += clamp(c.buzz * 0.02, -1, 1);
+  // The square alone does not bring a mayor down: angry people protest, and that must not feed on itself.
+  c.boost += clamp(c.buzz * 0.02, -0.4, 1);
   if (w.day % 2 === 0) {
     const h = c.history;
     h.t.push(w.day);

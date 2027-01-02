@@ -20,10 +20,12 @@ export interface Block {
   z: number;
   a: number;
   half: number;
+  /** The vehicle that stands there, when it is one. */
+  by?: string;
 }
 /** From the middle of the street to the middle of a lane, and to a cabinet at the back of the pavement. */
-const LANE = 0.165,
-  PAVEMENT = 0.4;
+export const LANE = 0.165;
+const PAVEMENT = 0.4;
 const cellOf = (m: { x: number; z: number }) => idx(Math.floor(m.x), Math.floor(m.z));
 /** Direction of the street in a cell, one way or the other but always the same for the same cell. */
 export function axis(i: number): number {
@@ -33,7 +35,7 @@ export function axis(i: number): number {
   return (ns ? 0 : Math.PI / 2) + (hash(i) > 0.5 ? Math.PI : 0);
 }
 /** A point beside the axis of the street: `f` ahead, `s` to the right. */
-const beside = (i: number, a: number, f: number, s: number): [number, number] => [
+export const beside = (i: number, a: number, f: number, s: number): [number, number] => [
   cx(i) + 0.5 + Math.sin(a) * f - Math.cos(a) * s,
   cy(i) + 0.5 + Math.cos(a) * f + Math.sin(a) * s,
 ];
@@ -62,10 +64,17 @@ export function blocks(paving: { x: number; z: number }[]): Block[] {
 /** The same, with the signs further up, and where those who come to help will leave their vehicle: no parking there. */
 export function kept(lanes: Block[]): Block[] {
   const l = lanes.map((o) => ({ ...o, half: o.half + 0.2 }));
+  for (const h of S.wild.hulks) l.push({ x: h.x, z: h.y, a: h.a, half: 0.2 });
   for (const r of S.runs.values()) {
-    if (r.home || r.kind === 'plow' || r.L <= 0) continue;
+    if (r.kind === 'plow' || r.L <= 0) continue;
+    if (r.home) {
+      // The place is free once they are really out of it.
+      if (r.spot && (r.swing !== undefined || r.e < (r.off ?? 0) + 0.6)) l.push(r.spot);
+      continue;
+    }
     const p = pointAt(r.p, r.L);
-    l.push({ x: p.x + 0.5 - p.dy * 0.26, z: p.y + 0.5 + p.dx * 0.26, a: Math.atan2(p.dx, p.dy), half: 0.24 });
+    r.spot = { x: p.x + 0.5 - p.dy * 0.26, z: p.y + 0.5 + p.dx * 0.26, a: Math.atan2(p.dx, p.dy), half: 0.24 };
+    l.push(r.spot);
   }
   return l;
 }

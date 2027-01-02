@@ -21,16 +21,21 @@ import { hash } from './gaits.ts';
 import { doorOf } from './kerb.ts';
 import { uni } from './look.ts';
 import { Kit } from './models.ts';
+import { gape } from './onlookers.ts';
 import { FORECOURT, idol, kerbside, STAR_PROPS } from './premiere.ts';
-import { berth } from './stadium.ts';
+import { berth, groundOf } from './stadium.ts';
 import { FEAST_PROPS, rose, tuft } from './stalls.ts';
 import { Seats } from './tribune.ts';
 import type { View } from './view.ts';
 
 const FLAGS = ['#d8433b', '#f0c33c', '#3b7a9e', '#f4f1e8', '#4d9a62', '#e08a3a'],
   LAMPS = ['#ff5a4a', '#5ab0ff', '#ffd45a', '#b06aff', '#5affa0'];
-/** Where the stage stands on the pitch, seen from the middle of the stadium, and its size in cells. */
-const STAGE = { x: -0.74, z: -0.1, wide: 0.86, deep: 0.3, high: 0.055 };
+/** The stage, in cells, and where it stands on the pitch: at one end, seen from the middle of the stadium. */
+const STAGE = { wide: 0.86, deep: 0.3, high: 0.055 },
+  stageOf = (n: number) => {
+    const F = groundOf(n).size.field;
+    return { x: 0.14 - F.w, z: F.z };
+  };
 const round = (r: number, h: number, d = 14) => new T.CylinderGeometry(r, r, h, d);
 /** A drum on its side or standing, with its two skins and its rims. */
 function drum(k: Kit, x: number, y: number, z: number, r: number, h: number, lean: number, c: string) {
@@ -448,21 +453,22 @@ const WHITE = [0.1, 0.25, 0.95] as const,
   DARK = [0.61, 0.12, 0.17] as const;
 
 /** Places on the grass then in the stands, from the first row to the last: x, height, z and the way they look. */
-export function seat(n: number): { x: number; y: number; z: number; a: number } | null {
-  const cols = 15,
+export function seat(n: number, side: number): { x: number; y: number; z: number; a: number } | null {
+  const at = stageOf(side),
+    cols = 15,
     rows = 19;
   if (n < cols * rows) {
     const row = Math.floor(n / cols),
       c = n % cols,
       off = (c % 2 ? -1 : 1) * Math.ceil(c / 2),
-      x = STAGE.x + STAGE.deep / 2 + 0.1 + row * 0.064,
-      z = STAGE.z + (off + (row % 2) * 0.5) * 0.063;
-    return { x, y: 0.03, z, a: Math.atan2(STAGE.x - x, STAGE.z - z) };
+      x = at.x + STAGE.deep / 2 + 0.1 + row * 0.064,
+      z = at.z + (off + (row % 2) * 0.5) * 0.063;
+    return { x, y: 0.03, z, a: Math.atan2(at.x - x, at.z - z) };
   }
   // Then the stands, away from the back of the stage.
   const m = n - cols * rows,
-    s = m < 700 ? berth(m, STAGE.x + 0.5) : null;
-  return s && { x: s.x, y: s.y, z: s.z, a: Math.atan2(STAGE.x - s.x, STAGE.z - s.z) };
+    s = m < 700 ? berth(side, m, at.x + 0.5) : null;
+  return s && { x: s.x, y: s.y, z: s.z, a: Math.atan2(at.x - s.x, at.z - s.z) };
 }
 /** Guests on both sides of the way out, in rows that look at the door. */
 export function guest(n: number): { x: number; z: number } {
@@ -546,6 +552,7 @@ export class Fair {
         blending: T.AdditiveBlending,
         depthWrite: false,
         side: T.DoubleSide,
+        forceSinglePass: true,
         fog: false,
       }),
       24,
@@ -594,6 +601,17 @@ export class Fair {
     if (col) m.setColorAt(i, this.c.set(col));
     this.n[k]++;
   }
+  /**
+   * Barriers across a closed street, facing `a`. Whoever was parked inside when it closed may still drive out: the stewards
+   * push them against the kerbs for as long as it takes, and close behind.
+   */
+  gate(x: number, z: number, a: number) {
+    const open = this.v.traffic.passing(x, z, a);
+    for (const side of open ? [-0.4, 0.4] : [-0.19, 0, 0.19]) {
+      const [X, Z] = [x + Math.cos(a) * side, z - Math.sin(a) * side];
+      this.put('fence', X, this.v.yRoad(X, Z), Z, open ? a + Math.PI / 2 : a);
+    }
+  }
   /** A lamp above `x`, `z`, that people read a price by. */
   private lamp(x: number, y: number, z: number, big: number, force = 1) {
     const f = Math.max(0, uni.night.value - 0.1) * force;
@@ -606,6 +624,7 @@ export class Fair {
   gather() {
     this.out.clear();
     for (const g of S.wild.gatherings) for (const id of g.w) this.out.add(Math.abs(id));
+    for (const s of S.wild.sights) for (const id of s.w) this.out.add(id);
     for (const s of S.wild.stars)
       if (s.b || S.wild.gatherings.some((g) => g.o === s.i && g.w.includes(s.i))) {
         for (const id of [s.i, ...s.g, ...s.l]) this.out.add(Math.abs(id));
@@ -617,6 +636,9 @@ export class Fair {
     this.lit = this.warm = 0;
     this.puffs = [];
     if (v.beat) this.t += dt * Math.min(2, v.beat);
+    if (!wide)
+      for (const s of S.wild.sights)
+        if (Math.abs(s.x - v.target.x) + Math.abs(s.y - v.target.z) < v.zoom * 1.6 + 6) gape(this, s, this.t);
     const live = new Set<number>();
     for (const g of S.wild.gatherings) {
       const b = S.buildings.get(g.b),
@@ -681,10 +703,11 @@ export class Fair {
       a = v.facing(b),
       at = this.frame(b, a),
       y = v.yBase(b.x, b.y, b.n) + 0.03,
-      o = at(STAGE.x, STAGE.z),
+      stage = stageOf(b.n),
+      o = at(stage.x, stage.z),
       face = a + Math.PI / 2,
       // Along the stage, and towards the audience.
-      on = (side: number, front: number) => at(STAGE.x + front, STAGE.z - side),
+      on = (side: number, front: number) => at(stage.x + front, stage.z - side),
       plays = hours >= 0,
       beat = Math.floor(this.t * 2),
       song = Math.floor(this.t / 9);
@@ -745,7 +768,7 @@ export class Fair {
       }
     }
     for (const id of l) {
-      const q = seat(seats.at(id));
+      const q = seat(seats.at(id), b.n);
       if (!q) continue;
       const p = at(q.x + (hash(id) - 0.5) * 0.02, q.z + (hash(id * 3.1) - 0.5) * 0.02),
         r = hash(id * 5.3 + song);
@@ -793,14 +816,11 @@ export class Fair {
     for (const [s, turn] of [
       [-0.42, Math.PI],
       [N + 0.42, 0],
-    ])
-      for (const side of [-0.19, 0, 0.19]) {
-        const p = alongWay(way, s < 0 ? 0 : N),
-          d = s < 0 ? s : s - N,
-          x = p.x + Math.sin(p.a) * d + Math.cos(p.a) * side,
-          z = p.y + Math.cos(p.a) * d - Math.sin(p.a) * side;
-        this.put('fence', x, v.yRoad(x, z), z, p.a + turn);
-      }
+    ]) {
+      const p = alongWay(way, s < 0 ? 0 : N),
+        d = s < 0 ? s : s - N;
+      this.gate(p.x + Math.sin(p.a) * d, p.y + Math.cos(p.a) * d, p.a + turn);
+    }
     const cook = at(N * 0.5 + 0.16, 0.27),
       cy = v.yRoad(cook.x, cook.z);
     this.put('grill', cook.x, cy, cook.z, cook.a + Math.PI / 2);
@@ -905,8 +925,10 @@ export class Fair {
     for (const [s, turn] of [
       [-0.42, Math.PI],
       [N + 0.42, 0],
-    ])
-      for (const side of [-0.19, 0, 0.19]) put('fence', s, side, turn);
+    ]) {
+      const p = at(s, 0);
+      this.gate(p.x, p.z, p.a + turn);
+    }
     // Stalls back to the kerb, their counters towards the middle of the street.
     const n = Math.max(1, Math.floor((N + 0.55) / 0.3)),
       stalls: [number, number][] = [];

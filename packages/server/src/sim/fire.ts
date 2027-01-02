@@ -5,6 +5,7 @@
  */
 import {
   ASH,
+  type BType,
   BUILDINGS,
   BURN_MAX,
   CELLS,
@@ -16,6 +17,7 @@ import {
   isMarvel,
   MAP,
   onResize,
+  SALVAGE,
   SPECIES,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -23,6 +25,7 @@ import {
 } from '@mandat/shared';
 import { fell, isBird } from './fauna.ts';
 import { cityNear, collapse, trouble } from './hazards.ts';
+import { solidity } from './matter.ts';
 import { go, LITTLE } from './mind.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
@@ -46,8 +49,11 @@ export const wetSky = (w: World) =>
 const dryAir = (w: World) => (w.weather.kind === 'heatwave' ? 1.5 : 1) * (0.75 + w.weather.wind * 0.6);
 
 // --- Lighting and putting out ---------------------------------------------------------------
+/** Steel full of water, bare concrete, a court: nothing there to burn. */
+const FIREPROOF: ReadonlySet<BType> = new Set(['water', 'bunker', 'pitch']);
+export const burns = (t: BType) => !isGreen(t) && !FIREPROOF.has(t);
 export function ignite(w: World, b: Building) {
-  if (b.fire || isGreen(b.type)) return;
+  if (b.fire || !burns(b.type)) return;
   b.fire = 1;
   w.dirtyBuildings.add(b.id);
   if (w.rng.chance(0.5))
@@ -225,6 +231,7 @@ const timber = (b: Building) =>
   (b.type === 'ind' ? 1.5 : 1) *
   (b.s === 3 ? 1.5 : b.s >= 4 ? 0.7 : 1) *
   (b.dead ? 1.6 : 1) *
+  (b.mat === SALVAGE ? 1.5 : 1 / solidity(b)) *
   (b.e >= 2040 ? 0.7 : 1);
 /** Heat of the woods pressing on a building, 0 when nothing burns nearby. */
 function pressure(w: World, b: Building) {

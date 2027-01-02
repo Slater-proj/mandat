@@ -60,7 +60,13 @@ export interface Heavy {
   /** Height above the ground at which it pushes, and its weight, in metres and kilos. */
   high: number;
   mass: number;
+  /** Top of the cab above the ground, in cells: a trunk that comes down on it stays on it. */
+  roof?: number;
+  /** Middle of the boom, the stick and the tool, from the foot to the tip, in cells. */
+  limbs?: [number, number, number][];
 }
+/** Half thickness of a boom, in cells. */
+const BEAM = 0.22 / METRES;
 export const FLAT = 1.52;
 const PULL = GRAVITY;
 
@@ -124,9 +130,9 @@ export class Plants {
       }
       // The ground is looked at in turn: nothing falls faster than that.
       if (i % 12 === this.beat && p.rooted) this.roots(p);
-      const touched = m ? this.meet(p, m, dt) : 0;
+      const touched = m ? this.meet(p, m, dt) || this.brush(p, m) : 0;
       if (touched === 2) gave++;
-      if (!p.rooted) this.drop(p, dt);
+      if (!p.rooted) this.drop(p, dt, m);
       else if (!touched && (p.lean !== p.set || p.v)) {
         // A stem is a damped spring around the angle it has kept: a tall tree swings slowly.
         const w = p.tree ? 26 / Math.max(0.4, p.tall) : 90;
@@ -283,8 +289,57 @@ export class Plants {
     }
     return 0;
   }
+  /** The boom swings into a trunk: it leans, then breaks at that height or comes out with its roots. */
+  private brush(p: Plant, m: Heavy): 0 | 1 | 2 {
+    const l = m.limbs;
+    if (!l || !p.tree || !p.rooted) return 0;
+    const room = BEAM + p.thick / METRES / 2;
+    let deep = 0,
+      high = 0,
+      a = 0;
+    for (let i = 1; i < l.length; i++) {
+      const [A, B] = [l[i - 1], l[i]],
+        [dx, dz] = [B[0] - A[0], B[2] - A[2]],
+        n = dx * dx + dz * dz,
+        u = n ? clamp(((p.x - A[0]) * dx + (p.z - A[2]) * dz) / n, 0, 1) : 0,
+        y = A[1] + (B[1] - A[1]) * u - p.y,
+        [X, Z] = [p.x - A[0] - dx * u, p.z - A[2] - dz * u],
+        d = Math.hypot(X, Z);
+      if (room - d <= deep || y < 0.01 || y > p.tall * 0.9) continue;
+      deep = room - d;
+      high = y;
+      a = d > 1e-4 ? Math.atan2(X, Z) : m.a + Math.PI / 2;
+    }
+    if (!deep) return 0;
+    const lean = Math.max(p.lean, Math.atan(deep / high));
+    if (p.lean < 0.01) p.a = a;
+    p.lean = lean;
+    p.v = 0;
+    p.shake = Math.max(p.shake, 0.4);
+    const { stem, roots } = Plants.strength(p, this.soil.damp(p.x, p.z));
+    if (lean < YIELD) return 1;
+    if (stem < roots) this.snap(p, Math.max(0.25, high * METRES * 0.8));
+    else this.tear(p, a);
+    return 2;
+  }
+  /** How far it can lean before it lies on the machine. */
+  private rests(p: Plant, m: Heavy): number {
+    if (!m.roof) return FLAT;
+    const [dx, dz] = [Math.sin(p.a), Math.cos(p.a)],
+      [s, c] = [Math.sin(m.a), Math.cos(m.a)],
+      up = m.roof - p.y;
+    if (up <= 0) return FLAT;
+    for (let u = 0.03; u < p.tall; u += 0.02) {
+      const X = p.x + dx * u - m.x,
+        Z = p.z + dz * u - m.z,
+        f = X * s + Z * c;
+      if (Math.abs(X * c - Z * s) > m.half || f > m.nose || f < -m.tail) continue;
+      return Math.hypot(u, up) < p.tall ? Math.atan2(u, up) : FLAT;
+    }
+    return FLAT;
+  }
   /** A fall is a pendulum upside down: slow at first, then all at once, until the crown meets the ground. */
-  private drop(p: Plant, dt: number) {
+  private drop(p: Plant, dt: number, m: Heavy | null = null) {
     const o = this.soil,
       // A broken trunk stays on its stump until it has come down.
       base = o.y(p.x, p.z) + (p.stump && p.lean < 1.1 ? p.stump : 0);
@@ -299,7 +354,10 @@ export class Plants {
     const s = p.tall * Math.sin(p.lean),
       tip = o.y(p.x + Math.sin(p.a) * s, p.z + Math.cos(p.a) * s),
       // Lowest the crown can go: branches give way by half.
-      rest = Math.acos(clamp((tip + p.crown * 0.5 - p.y) / p.tall, -0.6, 0.98));
+      flat = Math.acos(clamp((tip + p.crown * 0.5 - p.y) / p.tall, -0.6, 0.98)),
+      held = m && p.tree ? this.rests(p, m) : FLAT,
+      // Already lower than the roof when the machine comes: it is pushed, not lifted.
+      rest = held < flat && p.lean < held + 0.06 ? held : flat;
     if (p.lean < rest - 0.004) {
       p.v += ((PULL * 1.5) / p.tall) * Math.sin(Math.max(0.05, p.lean)) * dt;
       p.v *= 1 - 0.25 * dt; // Leaves hold the air.

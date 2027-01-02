@@ -14,6 +14,8 @@ import {
   type CrewKind,
   cx,
   cy,
+  fair,
+  fleetOf,
   frontOf,
   HAUL_HUES,
   HIGHWAY,
@@ -43,27 +45,32 @@ import * as T from 'three';
 import type { Bulk } from '../drive/bulk.ts';
 import { S } from '../state.ts';
 import type { Clash } from './audit.ts';
-import { bend, cellAt, length, motor, plaza, rings } from './bends.ts';
+import { bend, cellAt, cellsOf, length, motor, plaza, rings } from './bends.ts';
 import { corners, GIRTH, type Hull, overlap, inside as within } from './contact.ts';
+import { another, type Streets } from './detours.ts';
 import { CARS } from './gaits.ts';
 import { QUARTER } from './harbours.ts';
 import { helm, type Quay } from './helm.ts';
 import { Channels, plate } from './ice.ts';
-import { inside, type Journey, journey, outward } from './journeys.ts';
-import { ACROSS, bars, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
+import { AFAR, APPROACH, crosses, EXPRESS, inside, inward, type Journey, journey, outward } from './journeys.ts';
+import { ACROSS, bars, doorOf, gateOf, gateway, keyOf, placed, relief, type Stand, stands, yards } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
 import {
+  abreast,
   type Comer,
   dodge,
   FROM_RIGHT,
+  headed,
   heading,
   justRed,
   leftToWalk,
   light,
+  type Narrow,
   ringAt,
   ringBusy,
   signal,
+  told,
   yields,
 } from './manners.ts';
 import { follow, into, out, type Pose, turn } from './manoeuvre.ts';
@@ -72,8 +79,9 @@ import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
 import type { Block } from './repairs.ts';
 import { bumpy, lights, ruleOf } from './rules.ts';
 import { HULLS, type Vessel } from './ships.ts';
-import { atWork, type Run, rushing, urgent } from './sirens.ts';
+import { abroad, atWork, type Run, rushing, SWING, urgent } from './sirens.ts';
 import type { Pole } from './solids.ts';
+import { type Sway, slowing, sway, verve } from './sway.ts';
 import { bore, depthOf } from './tunnel.ts';
 import { TRACK } from './ways.ts';
 
@@ -93,6 +101,16 @@ interface Fix {
   dz: number;
 }
 const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.46, 0.44, 0.29];
+/** How far from its lane a crew at work stands, two wheels on the pavement. */
+const ASIDE = 0.14;
+/** Turning round, seen from the lane it ends in: ahead, to the right in widths of the turn, and where the bonnet points. */
+const SWUNG = [
+  [-0.2, -1, -Math.PI],
+  [-0.37, -0.4, -2],
+  [-0.4, -0.68, -0.9],
+  [0, 0, 0],
+];
+const STILL = { kerb: 0, den: false, longer: 1, shed: undefined };
 /** Emergency vehicles, drawn here with their lamps. */
 /** Room kept before the barriers of a closed street: they stand half a cell outside it, see `Fair`. */
 const BARRIER = 0.52;
@@ -112,13 +130,15 @@ export const HGV = 10;
  * Seconds before those who hold each other, although everybody gave way, may squeeze past one another: under the eyes of
  * the player, and where nobody looks. No street stays locked for good.
  */
-const KNOT = 14,
+const KNOT = 10,
   UNSEEN = 5,
   /** Seconds before whoever is pulling out gives up and goes back into its place, and how long it waits there. */
   YIELD = 2,
   PATIENCE = 3,
   /** Seconds one looks for a way between the others before going on whatever happens. */
-  TIGHT = 8;
+  TIGHT = 8,
+  /** Whoever has stood still for this long, turn or no turn, gets through at once. */
+  LOST = 40;
 /** Where one checks for room when squeezing past somebody, in cells ahead. */
 const AHEAD = [0.05, 0.12, 0.2, 0.3, 0.42];
 /** An ice-breaker of thirty-five metres. */
@@ -129,8 +149,37 @@ const CLOSE = 40,
 /** A tramway is on the road like a bus, but bends in three parts and needs its own drawing. */
 const TRAM = 5,
   PART = 0.44;
+/** How far a vehicle of this half width can pull over before it touches the parked cars, in cells. */
+export const aside = (half = 0.08) =>
+    Math.max(0.012, Math.min(0.045, ACROSS.parked - 0.066 - ACROSS.car - half - 0.004)),
+  /** Share of the way to the other side that puts a siren in the middle of an avenue. */
+  MIDDLE = 0.65,
+  /** The same in a street of two lanes, just enough to pass a bicycle against the parked cars. */
+  ASTRIDE = 0.14,
+  /** Seconds a siren waits behind somebody before it squeezes past. */
+  HURRY = 1.5;
+/** Seconds stuck before a driver looks for another way, how much longer the patient ones wait, and between two looks. */
+const STUCK = 9,
+  CALM = 14,
+  AGAIN = 12,
+  /** Changes of mind in one trip, at most. */
+  MINDS = 4,
+  /** Time to drive through a cell of street, avenue, motorway: the same scale as the server's. */
+  THROUGH = [9, 4, 3, 2],
+  /** From the middle of a junction, where it is too late to choose. */
+  LATE = 0.64,
+  /** How far ahead a siren is heard, in cells. */
+  HEARD = 6;
+/** Those whose crews leave in a hurry. */
+const RESCUE = new Set<BType>(['fire', 'police', 'clinic', 'hospital']);
+const AT_HOME: Partial<Record<BType, string>> = {
+  fire: 'truck',
+  police: 'patrol',
+  clinic: 'ambulance',
+  hospital: 'ambulance',
+};
 /** Distance between carriages, and number of them. */
-const CAR = 0.9,
+export const CAR = 0.9,
   TRAIN = 5,
   FREIGHT = 7;
 
@@ -142,6 +191,8 @@ interface Drive {
   /** Smoothed heading. */
   a: number;
   seen: number;
+  /** A siren is right behind. */
+  pressed?: boolean;
   /** Seconds spent stuck, at the pace of the town. */
   wait: number;
   /** Who stands in the way right now, and those one is allowed to squeeze past, to undo a knot. */
@@ -149,8 +200,10 @@ interface Drive {
   past: Set<string> | null;
   /** Its turn to squeeze past: it drives on until it is through, while those it passes stand still. */
   thru?: boolean;
-  /** Seconds its turn has lasted without room to get by: in the end the others are ignored, for no street stays locked. */
+  /** Seconds its turn has lasted without getting any further: in the end the others are ignored, for no street stays locked. */
   tight: number;
+  /** How far it got since its turn began. */
+  far?: number;
   /** May overlap those it passes: where nobody looks, or once nothing else has worked. */
   ghost?: boolean;
   /** Steered out of its line to get round somebody, to the right, in cells, and how much its nose points that way. */
@@ -182,11 +235,21 @@ interface Drive {
   den?: boolean;
   /** Where it points on the picture. */
   head?: number;
+  /** Its body on the springs, while somebody looks from near. */
+  sway?: Sway;
   /** The garage whose shutter it passes, close to either end of its trip. */
   shed?: Stand['shed'];
   /** First cell of its way: another one is another trip. */
   start?: number;
+  /** Looked for another way at this second, and changed its way so many times. */
+  looked?: number;
+  minds?: number;
 }
+/** A vehicle nobody has seen yet. */
+const FRESH = {
+  ...{ e: 0, want: 0, v: 0, a: Number.NaN, seen: 0, wait: 0, back: 0, brake: 0, stood: false, pull: 0, over: 0 },
+  ...{ aside: 0, yaw: 0, tight: 0, lag: 0, turn: 0, up: 0, kerb: 0 },
+};
 interface Vehicle {
   key: string;
   id: number;
@@ -246,6 +309,16 @@ const HARD: Record<string, true | 'open'> = {
   ...{ tram: true, tramEnd: true, light: true, truck: true, ambulance: true, patrol: true, plow: true, van: true },
   ...{ signStop: true, signYield: true, stop: 'open', mouth: 'open' },
 };
+/** A small lamp as it is drawn. */
+interface Bulb {
+  x: number;
+  y: number;
+  z: number;
+  a: number;
+  color: string;
+  k: number;
+  tall: number;
+}
 export class Traffic {
   private drives = new Map<string, Drive>();
   private m: Record<string, T.InstancedMesh> = {};
@@ -303,11 +376,11 @@ export class Traffic {
       ['garage', 60],
       ['metro', 80],
       ['light', 400],
-      ['truck', 40],
-      ['ambulance', 40],
-      ['patrol', 40],
-      ['plow', 24],
-      ['van', 24],
+      ['truck', 120],
+      ['ambulance', 120],
+      ['patrol', 120],
+      ['plow', 60],
+      ['van', 60],
       ['signStop', 400],
       ['signYield', 400],
     ] as const) {
@@ -404,13 +477,17 @@ export class Traffic {
         },
       }));
   }
+  /** Lamps lit on each vehicle the last time it was looked at, and those of the one being looked at. */
+  private worn = new Map<Vehicle['key'], Bulb[]>();
+  private noted: Bulb[] | null = null;
   private bulb(x: number, y: number, z: number, a: number, color: string, k = 1, tall = k) {
+    this.noted?.push({ x, y, z, a, color, k, tall });
     if (this.lit >= this.glow.instanceMatrix.count) return;
     this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, a, 0, 'YXZ')), this.s.set(k, tall, k));
     this.glow.setMatrixAt(this.lit, this.m4);
     this.glow.setColorAt(this.lit++, this.c.set(color));
   }
-  private semaphores(sec: number, n: Record<string, number>, seen: (x: number, z: number) => boolean) {
+  private semaphores(n: Record<string, number>, seen: (x: number, z: number) => boolean) {
     for (const s of this.signals) {
       if (!seen(s.x, s.z)) continue;
       const y = this.yDeck(s.x, s.z);
@@ -430,7 +507,7 @@ export class Traffic {
         this.put(s.r === 'stop' ? 'signStop' : 'signYield', n, s.x, y, s.z, s.a);
         continue;
       }
-      const on = light(s.i, s.axis, sec),
+      const on = light(s.i, s.axis, this.phase),
         fx = Math.sin(s.a) * 0.0085,
         fz = Math.cos(s.a) * 0.0085;
       this.put('light', n, s.x, y, s.z, s.a);
@@ -443,6 +520,10 @@ export class Traffic {
     }
   }
 
+  /** What the player looks at. A car that crosses none of it is on the road all the same, but nobody has to drive it. */
+  gaze = { x: 0, z: 0, r: MAP * 2, foot: false };
+  /** Seconds of the lights. */
+  private phase = 0;
   // --- Every frame --------------------------------------------------------------------------------
   update(
     t: number,
@@ -457,6 +538,8 @@ export class Traffic {
       n: Record<string, number> = {};
     for (const k in this.m) n[k] = 0;
     this.last = sec;
+    // Lights keep the pace of the cars: at ×16 a green would otherwise let one car through.
+    this.phase += dt * beat;
     this.seen = seen;
     this.closed.clear();
     const buses: Coach[] = [];
@@ -487,10 +570,19 @@ export class Traffic {
     this.barriers(dt, n);
     if (zoom < 80) this.shelters(n);
     this.lit = 0;
-    this.pedestrians(sec, dt);
-    this.road(sec, dt, buses, zoom, draw, n, beat, seen);
+    this.walked += dt;
+    // From above, nobody can tell whether they step off the kerb a picture earlier.
+    if (zoom < 5 || ++this.rota % 3 === 0) {
+      this.pedestrians(this.walked);
+      this.walked = 0;
+    }
+    if (beat > EXPRESS) this.express(sec, dt, buses, zoom, draw, n, seen);
+    // One time for everything that drives: played faster, a street carries as many cars an hour as when it runs slowly.
+    else this.road(sec, Math.max(0.001, dt * beat), buses, zoom, draw, n, Math.min(1, beat), seen);
+    this.horizon(dt * beat, draw, seen);
     this.garages(sec, dt, n);
-    if (zoom < 30) this.semaphores(sec, n, seen);
+    if (zoom < 75) this.ranks(n, zoom, seen);
+    if (zoom < 30) this.semaphores(n, seen);
     this.glow.count = this.lit;
     if (this.lit) {
       this.glow.instanceMatrix.needsUpdate = true;
@@ -500,6 +592,21 @@ export class Traffic {
       this.m[k].count = Math.min(n[k], this.m[k].instanceMatrix.count);
       if (n[k]) this.m[k].instanceMatrix.needsUpdate = true;
       if (n[k] && this.m[k].instanceColor) this.m[k].instanceColor!.needsUpdate = true;
+    }
+  }
+  /** Fire engines, patrols and ambulances that are at home: as many as the house owns, less those on the map. */
+  private ranks(n: Record<string, number>, zoom: number, seen: (x: number, z: number) => boolean) {
+    for (const [id, y] of yards) {
+      if (!y.ranks) continue;
+      const b = S.buildings.get(id),
+        kind = b && AT_HOME[b.type];
+      if (!b || !kind || b.st || !seen(b.x + b.n / 2, b.y + b.n / 2)) continue;
+      const home = Math.max(0, fleetOf(b) - abroad(S.runs, id)),
+        f = facing(b, b.n);
+      y.ranks.slice(0, home).forEach(([u, v, a]) => {
+        const [x, z] = placed(b, u, v);
+        this.put(kind, n, x, relief.floor(b), z, f + a, 0, 0, CARS * Math.max(1, Math.min(1.2, zoom / 30)));
+      });
     }
   }
   /** A shelter at each stop, on the pavement, open towards the street. */
@@ -563,38 +670,39 @@ export class Traffic {
     rx = 0,
     rz = 0,
     sc = 1,
-  ) {
+  ): boolean {
     const m = this.m[k];
-    if (n[k] >= m.instanceMatrix.count) return;
+    if (n[k] >= m.instanceMatrix.count) return false;
     this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, a, rz, 'YXZ')), this.s.setScalar(sc));
     m.setMatrixAt(n[k]++, this.m4);
     const mark = this.brand && this.m[`${k}Mark`],
       i = n[`${k}Mark`];
-    if (!mark || i >= mark.instanceMatrix.count) return;
+    if (!mark || i >= mark.instanceMatrix.count) return true;
     mark.setMatrixAt(i, this.m4);
     mark.setColorAt(i, this.c.set(this.brand));
     n[`${k}Mark`]++;
+    return true;
   }
   /** Colour of the transport company whose vehicles are being placed, or nothing. */
   private brand = '';
 
   /** A train is a chain: each carriage finds its own place on the track, so the whole bends in curves. */
-  private train(l: LineDTO, v: { d: number; back: boolean; gone: boolean }, n: Record<string, number>) {
-    if (v.gone) return;
+  private train(l: LineDTO, v: { d: number; back: boolean; gone: boolean; past?: number }, n: Record<string, number>) {
+    if (v.gone && v.past === undefined) return;
     const freight = l.k === 'freight',
       cars = freight ? FREIGHT : TRAIN,
       L = cars * CAR,
       s = v.d / l.len,
       // Towards the edge of the map the train drives all the way out; between two stations it stays on the line.
-      tail = s * (l.b < 0 ? l.len : Math.max(0, l.len - L)),
+      tail = s * (l.b < 0 ? l.len : Math.max(0, l.len - L)) + (v.past ?? 0),
       way = v.back ? -1 : 1;
     for (let c = 0; c < cars; c++) {
       const d = tail + (c + 0.5) * CAR;
-      if (d > l.len) continue;
-      const p = bend(l.p, d - 0.35, true),
-        q = bend(l.p, d + 0.35, true),
+      if (d > l.len && l.b >= 0) continue;
+      const p = railAt(l, d - 0.35),
+        q = railAt(l, d + 0.35),
         a = Math.atan2((q.x - p.x) * way, (q.z - p.z) * way),
-        off = pairs(l.p, d) * TRACK,
+        off = pairs(l.p, Math.min(l.len, d)) * TRACK,
         x = (p.x + q.x) / 2 - Math.cos(a) * off,
         z = (p.z + q.z) / 2 + Math.sin(a) * off,
         rise =
@@ -946,8 +1054,11 @@ export class Traffic {
   private beware(v: Vehicle): number {
     if (!this.folk.size) return 9;
     let go = 9;
-    const lane = v.k === 3 ? ACROSS.bike : ACROSS.car,
-      [x, z] = [v.x - v.dz * lane, v.z + v.dx * lane],
+    const usual = v.k === 3 ? ACROSS.bike : ACROSS.car,
+      // Round something, one looks at the side of the street where one drives.
+      lane = usual + (-0.135 - usual) * v.s.over,
+      // A siren drives where there is room, not in its lane.
+      [x, z] = v.hot && v.s.hull ? [v.s.hull.x, v.s.hull.z] : [v.x - v.dz * lane, v.z + v.dx * lane],
       l = [Math.floor(x), Math.floor(z)];
     for (const [a, b] of [
       [0, 0],
@@ -968,20 +1079,124 @@ export class Traffic {
   hurdle: Bulk[] = [];
   /** Lanes closed by a trench or a crash (see repairs.ts). */
   blocks: Block[] = [];
+  /** Vehicles that stay in the lane: a crew at work, somebody who has broken down. One drives round those too. */
+  private standing: Block[] = [];
+  private stalled = new Set<string>();
+  /**
+   * Narrow stretches where an officer lets one side through after the other: which one, for how long, when somebody of
+   * each side was last seen waiting and last seen inside.
+   */
+  private flags = new Map<
+    number,
+    Narrow & { turn: 0 | 1; for: number; seen: number; came: [number, number]; within: [number, number] }
+  >();
+  /**
+   * An officer stands beside this closed lane. Lets one side go until it is empty, or until the other has waited long
+   * enough. Returns the side let through, or -1 while the passage empties.
+   */
+  flag(i: number): 0 | 1 | -1 {
+    const own = this.blocks.find((o) => idx(Math.floor(o.x), Math.floor(o.z)) === i);
+    if (!own) return -1;
+    let q = this.flags.get(i);
+    if (!q) {
+      q = {
+        ...{ x: cx(i) + 0.5, z: cy(i) + 0.5, half: own.half, side: -1, turn: 0, for: 0, seen: this.phase },
+        ...{ came: [-9, -9], within: [-9, -9] },
+      };
+      this.flags.set(i, q);
+    }
+    // The vehicles of those who came belong to the same stretch, on whichever side of the street they stand.
+    const [u, w] = [Math.abs(Math.sin(own.a)), Math.abs(Math.cos(own.a))];
+    let [from, to] = [-own.half, own.half];
+    for (const o of this.standing) {
+      const [dx, dz] = [o.x - (cx(i) + 0.5), o.z - (cy(i) + 0.5)],
+        f = dx * u + dz * w;
+      if (Math.abs(dx * w - dz * u) > 0.45 || Math.abs(f) > 2.6) continue;
+      from = Math.min(from, f - o.half);
+      to = Math.max(to, f + o.half);
+    }
+    const mid = (from + to) / 2;
+    [q.x, q.z, q.half] = [cx(i) + 0.5 + mid * u, cy(i) + 0.5 + mid * w, (to - from) / 2 + 0.05];
+    q.for += Math.min(3, this.phase - q.seen);
+    q.seen = this.phase;
+    const other = q.turn ? 0 : 1,
+      ago = (l: [number, number], s: 0 | 1) => this.phase - l[s];
+    if (ago(q.came, other) < 1 && (q.for > 16 || (q.for > 4 && ago(q.came, q.turn) > 1))) {
+      q.turn = other;
+      q.for = 0;
+    }
+    // Nobody is called before the last of the others is out, unless that one never moves.
+    q.side = q.for < 1.2 || (ago(q.within, q.turn ? 0 : 1) < 0.6 && q.for < 9) ? -1 : q.turn;
+    return q.side;
+  }
+  /** What the officer of a narrow stretch says to this one: the speed it allows, and whether it is one's turn. */
+  private called(v: Vehicle): { go: number; own: boolean } {
+    const me = { ...v, over: v.s.over, wait: v.s.wait };
+    for (const q of this.flags.values()) {
+      if (this.phase - q.seen > 2) continue;
+      const { at } = abreast(me, q);
+      if (!at) continue;
+      (at === 'in' ? q.within : q.came)[headed(v)] = this.phase;
+      return { go: told(me, q), own: true };
+    }
+    return { go: 9, own: false };
+  }
+  /** Who stands in a lane and is not about to leave: a crew that has got out, or a car that waits for nothing one can see. */
+  private mark(all: Vehicle[], lanes: Map<number, Vehicle[]>) {
+    this.standing.length = 0;
+    this.stalled.clear();
+    const add = (v: Vehicle) => {
+      const h = v.s.hull as Hull;
+      this.standing.push({ x: h.x, z: h.z, a: h.a, half: h.long, by: v.key });
+      this.stalled.add(v.key);
+    };
+    for (const v of all) {
+      const h = v.s.hull;
+      if (!h || v.high || !v.run || !settled(v)) continue;
+      // Two wheels on the pavement: does what sticks out reach those who drive by?
+      const right = (h.z - v.z) * v.dx - (h.x - v.x) * v.dz;
+      const level = levelAt(S, idx(Math.floor(v.x), Math.floor(v.z))),
+        lane = level === HIGHWAY ? 0.27 : level === 2 ? 0.17 : ACROSS.car;
+      if (Math.abs(right) - h.wide < lane + HALF[1] + 0.012) add(v);
+    }
+    for (const l of lanes.values())
+      for (const [n, v] of l.entries()) {
+        if (v.s.wait < STALLED || !v.s.hull || v.high || v.k === TRAM || slim(v) || settled(v) || v.s.kerb > 0.05)
+          continue;
+        if (v.s.past || v.s.over > 0.05 || this.folk.has(idx(Math.floor(v.x), Math.floor(v.z)))) continue;
+        const way = wayOf(v),
+          q = approach(v, way);
+        // The lights, the cars in front: those have a reason, and one waits behind them.
+        if ((q && q.left < 1.3) || links(idx(Math.floor(v.x), Math.floor(v.z))) > 2) continue;
+        const near = (o: Vehicle) => Math.hypot(o.x - v.x, o.z - v.z) < (o.len + v.len) / 2 + 0.7;
+        if (l.some((o, m) => m < n && !slim(o) && near(o))) continue;
+        if (this.blocks.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < 2)) continue;
+        add(v);
+      }
+  }
   /** Moves the vehicle round what closes its lane. Returns the speed that allows. */
   private detour(v: Vehicle, against: Vehicle[], dt: number): number {
     const s = v.s;
     let d = { go: 9, to: 0 };
-    if (this.blocks.length && !v.high && v.k !== TRAM && !v.j?.rest) {
-      const near = this.blocks.filter((o) => Math.abs(o.x - v.x) < 2.5 && Math.abs(o.z - v.z) < 2.5);
+    if ((this.blocks.length || this.standing.length) && !v.high && v.k !== TRAM && !v.j?.rest) {
+      const reach = (o: Block) => o.by !== v.key && Math.abs(o.x - v.x) < 2.5 && Math.abs(o.z - v.z) < 2.5,
+        near = [...this.blocks.filter(reach), ...this.standing.filter(reach)],
+        // A siren stops for nobody.
+        call = v.hot ? { go: 9, own: false } : this.called(v);
       if (near.length)
         d = dodge(
           { ...v, slim: slim(v), over: s.over, wait: s.wait },
           near,
-          against
-            .filter((u) => u !== v && !u.high && !u.j?.rest)
-            .map((u) => ({ ...u, over: u.s.over, wait: u.s.wait })),
+          // Called, one goes: the others are held back.
+          call.own
+            ? []
+            : against
+                .filter((u) => u !== v && !u.high && !u.j?.rest)
+                .map((u) => ({ ...u, over: u.s.over, wait: u.s.wait })),
         );
+      if (call.go < 9) d = { go: Math.min(d.go, call.go), to: 0 };
+      // Where it is going to stop and stay, it keeps to the kerb.
+      if (v.run && v.j && v.j.L - s.e < 0.8) d.to = 0;
     }
     // Out of a knot on two wheels: one swings round whoever stands in the lane, and comes back in once past.
     if (
@@ -993,7 +1208,10 @@ export class Traffic {
       })
     )
       d.to = 1;
-    s.over += (d.to - s.over) * Math.min(1, dt * (d.to > s.over ? 5 : 3.4));
+    // The wheels have to roll for that: nobody slides sideways.
+    const far = (d.to - s.over) * Math.min(1, dt * (d.to > s.over ? 5 : 3.4)),
+      most = (0.05 + Math.abs(s.v) * 4.5) * dt;
+    s.over += Math.max(-most, Math.min(most, far));
     if (s.over < 0.004) s.over = 0;
     return d.go;
   }
@@ -1027,10 +1245,13 @@ export class Traffic {
         more * drift * drift * (3 - 2 * drift) +
         // Stopped where they are needed, two wheels on the pavement: the others can pass.
         (v.run && v.run.kind !== 'plow'
-          ? Math.max(0, 1 - (v.run.home ? e : v.j!.L - e) * 1.8) * (v.k === 6 ? 0.15 : 0.14)
+          ? v.run.swing !== undefined
+            ? 0
+            : // Both axles against the kerb where they stand.
+              Math.max(0, Math.min(1, 1.25 - (v.run.home ? e - (v.run.off ?? 0) : v.j!.L - e) * 1.8)) * ASIDE
           : 0) +
-        // No room for more beside parked cars: the siren goes by on the other side of the line.
-        s.pull * (s.pull > 0 ? (v.k === 3 ? 0 : 0.015) : v.run && urgent(v.run) ? 0.26 : 0.09),
+        // As far as the parked cars, no further.
+        s.pull * (s.pull > 0 ? (v.k === 3 ? 0.03 : aside(HALF[v.k])) : v.run && urgent(v.run) ? 0.26 : 0.09),
       // Round a trench, on the other side of the street.
       lane = usual + (-0.135 - usual) * s.over;
     return { x: at.x - Math.cos(a) * lane, z: at.z + Math.sin(a) * lane, a, up: at.up };
@@ -1040,6 +1261,7 @@ export class Traffic {
    * carried by two axles, both on the lane: in a bend the body follows them, and its tail cuts the corner a little.
    */
   private stance(v: Vehicle, e: number, turning: ReturnType<typeof circle> = null) {
+    if (v.run?.swing !== undefined) return this.swung(v, e, v.run.swing);
     const at = turning ? { x: turning.x, z: turning.z, a: v.s.a, up: this.lane(v, e).up } : this.axles(v, e),
       j = v.high ? null : v.j,
       side = j && berth(j, e, (first, d) => this.axles(v, first ? d : j.L - d)),
@@ -1049,6 +1271,17 @@ export class Traffic {
         shed: side?.shed,
       };
     return v.s.aside || v.s.yaw ? beside(q, v.s.aside, v.s.yaw) : q;
+  }
+  /** Turning round in three moves: forward across the street, back towards the kerb, then forward into the other lane. */
+  private swung(v: Vehicle, e: number, t: number) {
+    const q = this.axles(v, e),
+      wide = 2 * this.laneAt(v, Math.floor(e)) + ASIDE,
+      leg = Math.min(2, Math.floor(t * 3)),
+      u = Math.min(1, t * 3 - leg),
+      k = u * u * (3 - 2 * u),
+      [f, r, turn] = [0, 1, 2].map((n) => SWUNG[leg][n] + (SWUNG[leg + 1][n] - SWUNG[leg][n]) * k),
+      [s, c] = [Math.sin(q.a), Math.cos(q.a)];
+    return { ...{ x: q.x + s * f - c * r * wide, z: q.z + c * f + s * r * wide, a: q.a + turn, up: q.up }, ...STILL };
   }
   /** On both axles, each of them in the lane. */
   private axles(v: Vehicle, e: number) {
@@ -1090,7 +1323,7 @@ export class Traffic {
       if (!b) this.shutters.delete(id);
       if (!b || n.garage >= m.instanceMatrix.count) continue;
       this.m4.compose(
-        this.p.set(o.x, this.yDeck(o.x, o.z) + relief.drop(b, o.x, o.z) + 0.02, o.z),
+        this.p.set(o.x, relief.floor(b) + 0.02, o.z),
         this.q.setFromEuler(this.e.set(0, o.a, 0, 'YXZ')),
         this.s.set(1, 0.118 * o.up, 1),
       );
@@ -1106,6 +1339,26 @@ export class Traffic {
     if (this.opening.has(b)) return true;
     this.opening.add(b);
     for (const s of this.drives.values()) if (s.hull && Math.hypot(s.hull.x - g.x, s.hull.z - g.z) < 0.46) return true;
+    return false;
+  }
+  /** Does anybody stand in the lane that this crew is about to join? */
+  private queued(r: Run): boolean {
+    for (const s of this.drives.values())
+      if (s.hull && s.kerb < 0.3 && Math.abs(s.v) < 0.35)
+        for (const d of [0, 0.7, 1.4]) {
+          const p = pointAt(r.p, Math.min(r.L, d));
+          if (Math.hypot(s.hull.x - p.x - 0.5, s.hull.z - p.y - 0.5) < 0.45) return true;
+        }
+    return false;
+  }
+  /** Is another crew still in the doorway? The queue that drives by does not count: it makes way. */
+  private jammed(b: number | undefined): boolean {
+    const g = gate(b, false);
+    if (!g || !b) return false;
+    if (this.opening.has(b)) return true;
+    this.opening.add(b);
+    for (const [k, s] of this.drives)
+      if (k[0] === 'r' && s.hull && s.kerb > 0.4 && Math.hypot(s.hull.x - g.x, s.hull.z - g.z) < 0.46) return true;
     return false;
   }
   /**
@@ -1128,7 +1381,8 @@ export class Traffic {
       round = this.around(v, me, near, s.kerb > 0.8 ? 2.2 : 0.3 + Math.abs(s.v) * 0.5);
     if (!round.length) return 9;
     // Leaving its place: everybody else goes first.
-    const leaves = !!v.j && !v.j.rest && s.kerb > 0.04 && s.e < v.j.L / 2,
+    // Not a fire engine: when the doors open, the street stops.
+    const leaves = !!v.j && !v.j.rest && !v.hot && s.kerb > 0.04 && s.e < v.j.L / 2,
       // In front of a busy station that would never end: after a while it takes its turn like anybody else.
       kind = s.wait < KNOT * 3;
     if (s.back > 0 && leaves) {
@@ -1144,7 +1398,8 @@ export class Traffic {
       return -0.4;
     }
     // Pulling out: one waits in one's place for a gap in the lane, unless nobody has let one in for long.
-    if (v.j && s.kerb > 0.8 && s.e < v.j.L / 2 && s.wait < 14)
+    // A siren does not wait for one: it noses out, and the street stops.
+    if (v.j && !v.hot && s.kerb > 0.8 && s.e < v.j.L / 2 && s.wait < 14)
       for (const far of [0.3, 0.5, 0.75, 1]) {
         const q = pose(far);
         if (q.kerb > 0.9) continue;
@@ -1167,7 +1422,7 @@ export class Traffic {
         const front = (it.x - me.x) * (q.x - me.x) + (it.z - me.z) * (q.z - me.z);
         if (front < -0.0005 || (front < 0.0005 && v.key < o.key)) continue;
         // One of them is only leaving its place: it goes back, and the other one passes.
-        const out = !!o.j && !o.j.rest && o.s.kerb > 0.04 && o.s.e < o.j.L / 2;
+        const out = !!o.j && !o.j.rest && !o.hot && o.s.kerb > 0.04 && o.s.e < o.j.L / 2;
         if (far === stop && leaves && kind && !out && !settled(o) && s.wait > YIELD) {
           s.back = PATIENCE + h1(v.id) * PATIENCE;
           return 0;
@@ -1207,19 +1462,24 @@ export class Traffic {
       if (Math.abs(b.x - X) > R || Math.abs(b.y - Z) > R) continue;
       const d = doorOf(b),
         [s, c] = [Math.round(Math.sin(d.a)), Math.round(Math.cos(d.a))],
-        [x0, z0] = [Math.floor(d.x + s * 0.55), Math.floor(d.z + c * 0.55)];
-      if (!inMap(x0, z0) || !S.road[idx(x0, z0)]) continue;
+        /** Four cells of street from there, one way or the other. */
+        along = (x0: number, z0: number, way: number) => {
+          const p: number[] = [];
+          for (let k = 0; k < 5 && inMap(x0 + c * k * way, z0 - s * k * way); k++) {
+            const i = idx(x0 + c * k * way, z0 - s * k * way);
+            if (!S.road[i]) break;
+            p.push(i);
+          }
+          return p;
+        };
       for (const way of [1, -1]) {
-        const p: number[] = [];
-        for (let k = 0; k < 5 && inMap(x0 + c * k * way, z0 - s * k * way); k++) {
-          const i = idx(x0 + c * k * way, z0 - s * k * way);
-          if (!S.road[i]) break;
-          p.push(i);
-        }
-        if (p.length < 3) continue;
         for (const m of [1, 3, 5]) {
           const l: (Stand | null)[] = [...stands.every(b.id, m).filter((q) => !q.side), ...(m === 3 ? [] : [null])];
           l.forEach((q, n) => {
+            // A trip starts in the street its gate opens on, not at the front door.
+            const [X0, Z0] = (q ?? gateOf(b, m === 5)).via?.[0] ?? [d.x + s * 0.55, d.z + c * 0.55],
+              p = along(Math.floor(X0), Math.floor(Z0), way);
+            if (p.length < 3) return;
             for (const comes of [false, true]) {
               const j = {
                   ...journey({
@@ -1339,8 +1599,8 @@ export class Traffic {
             s.past.has(o.key) &&
             o.s.hull &&
             Math.hypot(o.s.hull.x - me.x, o.s.hull.z - me.z) < (o.len + v.len) / 2 + 0.2 &&
-            // Once apart, two that go the same way follow each other like anybody else.
-            ((s.thru && slim(v)) || Math.cos(o.s.hull.a - me.a) < 0.7 || overlap(me, o.s.hull, 0.002))
+            // Once apart, two that go the same way follow each other like anybody else, except a siren until it is past.
+            ((s.thru && slim(v)) || v.hot || o.hot || Math.cos(o.s.hull.a - me.a) < 0.7 || overlap(me, o.s.hull, 0.002))
           ) {
             close.add(o.key);
             amid ||= overlap(me, o.s.hull, 0.004);
@@ -1348,7 +1608,8 @@ export class Traffic {
       s.past = close.size ? close : null;
     }
     if (!s.past || settled(v)) s.thru = s.ghost = false;
-    const watched = this.seen(me?.x ?? v.x, me?.z ?? v.z);
+    // From high above nobody can tell who let whom through, but everybody sees a queue.
+    const watched = (this.low || s.wait < TANGLED) && this.seen(me?.x ?? v.x, me?.z ?? v.z);
     // Where nobody looks, knots open at once. Whoever comes into sight in the middle of one is put in order first.
     if (watched && !s.shown && me && !settled(v)) this.tidy(v, near);
     s.shown = watched;
@@ -1357,18 +1618,23 @@ export class Traffic {
       s.past = null;
       return;
     }
-    if (!s.by.length || s.wait < (amid ? 0.6 : me && watched ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN))
+    if (
+      !s.by.length ||
+      s.wait < (amid ? 0.6 : v.hot ? HURRY : me && watched ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN)
+    )
       return;
     // In a queue one waits for the one in front, however long: it is up to the first of them to get out. Unless that one
     // is there to stay, waits for us, or stands at the kerb where we want to park: there, neither would ever move.
     if (
       watched &&
       !amid &&
+      // A siren does not queue: whatever gap there is beside them, it takes it.
+      !v.hot &&
       s.wait < KNOT * 3 &&
       s.kerb < 0.1 &&
       s.by.some((o) => {
         const it = o.s.hull;
-        if (!me || !it || settled(o) || o.s.kerb > 0.1 || o.s.by.includes(v)) return false;
+        if (!me || !it || settled(o) || this.stalled.has(o.key) || o.s.kerb > 0.1 || o.s.by.includes(v)) return false;
         return Math.cos(it.a - me.a) > 0.7 && (it.x - me.x) * Math.sin(me.a) + (it.z - me.z) * Math.cos(me.a) > 0;
       })
     )
@@ -1376,10 +1642,18 @@ export class Traffic {
     // In sight, only when there is room behind the other one: nobody stops half way through. A ring where everybody waits
     // for everybody still opens in the end.
     // One at a time, as when somebody stands there and waves them on.
-    if (watched && !amid && me && s.wait < KNOT * 4 && (this.busyThere(v, near) || !this.comesOut(v, near))) return;
+    if (
+      watched &&
+      !amid &&
+      me &&
+      s.wait < (v.hot ? KNOT : KNOT * 4) &&
+      (this.busyThere(v, near) || !this.comesOut(v, near))
+    )
+      return;
     if (watched && me) {
+      // Asked again while it has the turn already: the time it has lost still counts.
+      if (!s.thru) [s.tight, s.far] = [0, s.e];
       s.thru = true;
-      s.tight = 0;
     } else s.ghost = true;
     s.past ??= new Set();
     for (const o of s.by) {
@@ -1390,6 +1664,94 @@ export class Traffic {
     }
     s.back = 0;
     this.untied++;
+  }
+  /**
+   * Junctions a siren is about to reach, and along which streets (1 east and west, 2 north and south, 3 both): the street
+   * across stops, those ahead of it drive on, and nobody sets foot on the crossings.
+   */
+  private wail = new Map<number, number>();
+  private hear(all: Vehicle[]) {
+    this.wail.clear();
+    for (const v of all) {
+      // One that cannot move holds nobody up.
+      if (!v.hot || v.high || v.s.wait > 8 || !v.j) continue;
+      const cells = cellsOf(v.j.p);
+      for (let k = Math.round(v.s.e); k < Math.min(cells.length, v.s.e + HEARD); k++)
+        if (cells[k] < CELLS && links(cells[k]) > 2) {
+          const from = k ? cells[k - 1] % CELLS : cells[k],
+            axis = cy(from) === cy(cells[k]) ? 1 : 2;
+          this.wail.set(cells[k], (this.wail.get(cells[k]) ?? 0) | axis);
+        }
+    }
+  }
+  /** Streets in front of the gates of those who leave in a hurry: a queue leaves them clear. */
+  private exits = new Set<number>();
+  private mapped = -99;
+  private outlets(sec: number) {
+    if (sec - this.mapped < 20 && sec >= this.mapped) return;
+    this.mapped = sec;
+    this.exits.clear();
+    for (const b of S.buildings.values()) {
+      if (!RESCUE.has(b.type)) continue;
+      const d = doorOf(b),
+        [x, z] = [Math.floor(d.x + Math.sin(d.a) * 0.55), Math.floor(d.z + Math.cos(d.a) * 0.55)];
+      if (inMap(x, z) && S.road[idx(x, z)]) this.exits.add(idx(x, z));
+    }
+  }
+  /** Vehicles at a standstill, by cell and direction: counted once a second. */
+  private queues = new Map<number, number>();
+  private counted = -9;
+  /** One search per picture: the others look at the next one. */
+  private asking = false;
+  /** Cells with a closed lane: whoever can go another way does. */
+  private shutLane = new Set<number>();
+  private count(all: Vehicle[], sec: number) {
+    this.asking = false;
+    if (sec - this.counted < 1 && sec >= this.counted) return;
+    this.counted = sec;
+    this.queues.clear();
+    this.shutLane.clear();
+    for (const o of this.blocks) this.shutLane.add(idx(Math.floor(o.x), Math.floor(o.z)));
+    for (const v of all) {
+      if (v.s.wait < 2 || settled(v) || v.s.kerb > 0.3 || slim(v)) continue;
+      const key = ((v.high ? CELLS : 0) + idx(Math.floor(v.x), Math.floor(v.z))) * 4 + wayOf(v);
+      this.queues.set(key, (this.queues.get(key) ?? 0) + 1);
+    }
+  }
+  private streets: Streets = {
+    next: (n, k) => {
+      const j = nextNode(S, n, k);
+      return j >= 0 && fair(S, n, j, k) ? j : -1;
+    },
+    cost: (n) => THROUGH[levelAt(S, n)] + (n < CELLS && isTrack(S.surf[n]) ? 4 : 0),
+    stuck: (n, k) =>
+      n < CELLS && this.shut?.(cx(n) + 0.5, cy(n) + 0.5)
+        ? Number.POSITIVE_INFINITY
+        : // A train goes by: a moment to wait, no more.
+          (this.queues.get(n * 4 + k) ?? 0) + (this.closed.has(n) ? 1 : 0) + (this.shutLane.has(n) ? 2 : 0),
+  };
+  /** Changes of way so far. */
+  rerouted = 0;
+  /** Stuck for a while: the driver turns at the next junction, when another way is clearly better. */
+  private rethink(v: Vehicle, sec: number) {
+    const s = v.s,
+      j = v.j;
+    if (!j || j.rest || v.back || s.kerb > 0.02 || s.past || this.asking) return;
+    if (s.wait < (v.hot ? HURRY : STUCK + CALM * h1(v.id)) || (s.minds ?? 0) >= MINDS) return;
+    if (s.looked !== undefined && sec - s.looked < (v.hot ? 3 : AGAIN)) return;
+    const cells = cellsOf(j.p);
+    let k = Math.ceil(s.e + LATE);
+    while (k < cells.length - 1 && !(cells[k] < CELLS && links(cells[k]) > 2)) k++;
+    s.looked = sec;
+    this.asking = true;
+    const p = another(cells, k, this.streets);
+    if (!p) return;
+    // A crew stops short of the end of its way: as short as before.
+    j.L += length(p) - length(j.p);
+    v.p = j.p = p;
+    j.box = undefined;
+    s.minds = (s.minds ?? 0) + 1;
+    this.rerouted++;
   }
   /**
    * Getting out of a knot like a careful driver: the wheels turned, at a walking pace, through whatever gap there is
@@ -1430,14 +1792,15 @@ export class Traffic {
       if (k > free || (k === free && c < cost)) [best, free, cost] = [to, k, c];
     }
     const steer = Math.max(-0.6, Math.min(0.6, (best - was) / 0.2));
+    // Seeing a gap is not enough: only ground gained counts, or two of them would try the same gap for ever.
+    if (s.e > (s.far ?? s.e) + 0.03) [s.far, s.tight] = [s.e, Math.max(0, s.tight - 1)];
+    else s.tight += dt;
+    if (s.tight > (v.hot ? TIGHT / 2 : TIGHT) || s.wait > (v.hot ? KNOT : LOST)) s.ghost = true;
     if (free > 0) {
-      s.tight = Math.max(0, s.tight - dt * 0.5);
       s.yaw += (steer - s.yaw) * Math.min(1, dt * 6 * beat);
       s.aside += s.yaw * Math.max(0, s.v) * dt;
       return 0.45 * beat;
     }
-    s.tight += dt;
-    if (s.tight > TIGHT) s.ghost = true;
     // Wheels straight and a little back.
     s.yaw -= s.yaw * Math.min(1, dt * 4 * beat);
     return s.e > 0.1 && clear(beside(tail, was, s.yaw)) ? -0.2 * beat : 0;
@@ -1595,6 +1958,67 @@ export class Traffic {
   private turns = 0;
   /** When the last picture was drawn. */
   private drawn = 0;
+  // --- Beyond the edge ------------------------------------------------------------------------------
+  /** Those who have left the map, and go on down the road until nobody can see them any more. */
+  private gone = new Map<string, { k: number; id: number; x: number; z: number; a: number; v: number; d: number }>();
+  /** Somebody reaches the edge: from here on there is no town, no junction and no clock. */
+  private leave(key: string, tr: Journey, k: number): boolean {
+    const s = this.drives.get(key),
+      at = s?.hull;
+    if (!s || !at || tr.L - tr.e > 0.3 || !outward(tr) || !outwards(at.x, at.z, at.a)) return false;
+    this.gone.set(key, { k, id: tr.i, x: at.x, z: at.z, a: at.a, v: Math.max(0.6, s.v), d: 0 });
+    this.drives.delete(key);
+    tr.e = tr.L;
+    return true;
+  }
+  /** Draws the road beyond the map: who has just left, and who is about to arrive. `dt`: seconds of the town. */
+  private horizon(dt: number, draw: Draw, seen: (x: number, z: number) => boolean) {
+    for (const [key, o] of this.gone) {
+      o.v += (AFAR - o.v) * Math.min(1, dt * 0.8);
+      o.d += o.v * dt;
+      if (o.d > AFAR * APPROACH) {
+        this.gone.delete(key);
+        continue;
+      }
+      this.cruise(o.k, o.id, o.x + Math.sin(o.a) * o.d, o.z + Math.cos(o.a) * o.d, o.a, draw, seen);
+    }
+    for (const tr of S.trips.values()) {
+      if (tr.age >= 0 || tr.age < -APPROACH || (tr.m !== 1 && tr.m !== 4 && tr.m !== 5) || !inward(tr)) continue;
+      const k = tr.m === 5 ? HGV : tr.m;
+      if (!tr.edge) {
+        const v: Vehicle = {
+          ...{ key: '', id: tr.i, k, p: tr.p, d: 0, back: false, len: LONG[k], x: 0, z: 0, dx: 0, dz: 0, high: false },
+          ...{
+            s: { ...FRESH, by: [], past: null, hull: null, turn: 0 },
+            j: null,
+            run: null,
+            hot: false,
+            dt,
+            off: false,
+          },
+        };
+        this.locate(v);
+        const { x, z, a } = this.stance(v, 0);
+        tr.edge = { x, z, a };
+      }
+      const { x, z, a } = tr.edge,
+        d = tr.age * AFAR;
+      if (outwards(x, z, a + Math.PI)) this.cruise(k, tr.i, x + Math.sin(a) * d, z + Math.cos(a) * d, a, draw, seen);
+    }
+  }
+  private cruise(
+    k: number,
+    id: number,
+    x: number,
+    z: number,
+    a: number,
+    draw: Draw,
+    seen: (x: number, z: number) => boolean,
+  ) {
+    if (!seen(x, z)) return;
+    const [dx, dz] = [Math.sin(a) * 0.15, Math.cos(a) * 0.15];
+    draw(k, id, x, z, a, -Math.atan2(this.yDeck(x + dx, z + dz) - this.yDeck(x - dx, z - dz), 0.3), 0, 0, true);
+  }
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
     sec: number,
@@ -1607,6 +2031,8 @@ export class Traffic {
     beat: number,
     seen: (x: number, z: number) => boolean,
   ) {
+    this.rush = beat;
+    this.low = zoom < HIGH;
     const all: Vehicle[] = [],
       real = new Set(buses.map((b) => b.l.a)),
       add = (
@@ -1687,6 +2113,8 @@ export class Traffic {
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
+      if (!followed && !crosses(tr, this.gaze.x, this.gaze.z, this.gaze.r)) continue;
+      if (this.leave(`t${tr.i}`, tr, tr.m === 5 ? HGV : tr.m)) continue;
       // Kept waiting in its place: it tries again ten times a second, not at every picture.
       if (tr.stuck && (this.pictures + tr.i) % Math.max(1, Math.round(0.1 / Math.max(dt, 0.001)))) {
         tr.driven = true;
@@ -1711,12 +2139,21 @@ export class Traffic {
         kind = HELP[r.kind] ?? 6;
       if (
         !this.known(key, r) &&
-        ((!r.e && !this.drives.has(`r${r.crew}`) && this.crowded(r.f, false)) || this.filled(r, kind, `r${r.crew}`))
+        ((!r.e && !this.drives.has(`r${r.crew}`) && (urgent(r) ? this.jammed(r.f) : this.crowded(r.f, false))) ||
+          // On its way back it is already in the street, for everyone to see: it does not wait for room to appear.
+          (!r.home && this.filled(r, kind, `r${r.crew}`)))
       ) {
         r.driven = true;
         continue;
       }
+      // Out of the station into a queue: between the two files that make way, not behind the last car of its own.
+      const starts = !r.e && urgent(r) && !this.drives.has(key),
+        flank = starts && this.queued(r) ? (levelAt(S, r.p[0]) === 2 ? -MIDDLE : -ASTRIDE) : 0;
+      // The way out was drawn as if the street were empty.
+      if (flank) r.moves = undefined;
       add(key, r.i, kind, r.p, r.e, false, r, r);
+      const s = flank && this.drives.get(key);
+      if (s) s.pull = flank;
       r.driven = true;
     }
     for (const b of buses)
@@ -1740,6 +2177,15 @@ export class Traffic {
       if (l) l.push(v);
       else lanes.set(key, [v]);
     }
+    for (const l of lanes.values()) {
+      const s = wayOf(l[0]) % 2 ? -1 : 1,
+        q = wayOf(l[0]) < 2;
+      l.sort((a, b) => ((q ? b.x : b.z) - (q ? a.x : a.z)) * s);
+    }
+    this.mark(all, lanes);
+    this.count(all, sec);
+    this.hear(all);
+    this.outlets(sec);
     const near = new Map<number, Vehicle[]>();
     for (const v of all) {
       const at = v.s.hull ?? v,
@@ -1778,20 +2224,26 @@ export class Traffic {
       const way = Math.floor(key / MAP) % 4,
         sgn = way % 2 ? -1 : 1,
         along = (v: Vehicle) => (way < 2 ? v.x : v.z) * sgn;
-      l.sort((a, b) => along(b) - along(a));
       const sirens = l.filter((v) => v.hot);
       for (let i = 0; i < l.length; i++) {
         const v = l[i],
           s = v.s;
         s.lag += v.dt;
-        const calm =
-          every > 1 &&
-          !v.run &&
-          v.k !== TRAM &&
-          S.follow !== v.id &&
-          S.agent?.id !== v.id &&
-          !(close && seen(v.x, v.z));
-        if (calm && s.hull && (this.pictures + s.turn) % every) {
+        const plain = !v.run && v.k !== TRAM && S.follow !== v.id && S.agent?.id !== v.id,
+          calm = every > 1 && plain && !(close && seen(v.x, v.z)),
+          // From the ground, the further down the street, the less often a driver looks around: in between, the car
+          // rolls straight on.
+          far = plain && this.gaze.foot ? Math.hypot(v.x - this.gaze.x, v.z - this.gaze.z) : 0,
+          turn = calm
+            ? every
+            : far > 24
+              ? Math.min(5, every)
+              : far > 12
+                ? Math.min(3, every)
+                : far > 6
+                  ? Math.min(2, every)
+                  : 1;
+        if (turn > 1 && s.hull && (this.pictures + s.turn) % turn) {
           v.off = true;
           s.seen = sec;
           present(v, way);
@@ -1813,6 +2265,18 @@ export class Traffic {
               outward(v.j) || s.den ? 9 : (v.j.L - s.e) * 2.2 + 0.05,
             )
           : Math.min(top, Math.max(0, pace + (v.d - s.e) * 1.4));
+        // Turning round: each move waits until nobody is in the way.
+        if (v.run?.swing !== undefined && v.j) {
+          go = 0;
+          const was = v.run.swing;
+          v.run.swing = Math.min(1, was + (dt * beat) / SWING);
+          const q = this.stance(v, s.e),
+            me = body(v, q.x, q.z, q.a);
+          if (this.around(v, me, near, 0.3).some(([, h]) => overlap(me, h, 0.004)) || this.treads(me)) {
+            // Held in the middle of the street for that long, it is the others who are stuck because of it.
+            if (s.wait < KNOT * 3) v.run.swing = was;
+          } else s.wait = 0;
+        }
         // One slows down for a bend, whoever one is.
         if (v.k !== TRAM && !v.high && go > 0.3) go *= 1 - 0.55 * this.sharp(v);
         // A garage opens before one drives out of it, or into it.
@@ -1828,17 +2292,31 @@ export class Traffic {
         // At a walking pace into a bay, out of it and along the kerb.
         if (s.kerb > 0.02 && !v.hot) go = Math.min(go, (0.45 + 0.75 * (1 - s.kerb)) * Math.max(1, beat));
         // A siren behind: everybody slows down and pulls over to the right; the siren goes by on the left.
-        const chased =
-            !v.hot && !v.j?.rest && sirens.some((o) => along(v) - along(o) > -0.1 && along(v) - along(o) < 2.6),
+        const facing = lanes.get((way ^ 1) * MAP + (key % MAP)) ?? [],
+          behind = sirens.some((o) => along(v) - along(o) > -0.1 && along(v) - along(o) < 2.6),
+          ahead = facing.some((o) => o.hot && !o.s.kerb && along(o) - along(v) > -0.3 && along(o) - along(v) < 2.6),
+          // An avenue has room for three abreast. In a street, whoever comes the other way had better be gone.
+          broad = levelAt(S, idx(Math.floor(v.x), Math.floor(v.z))) === 2,
+          chased = !v.hot && !v.j?.rest && (behind || (ahead && broad)),
+          straight = Math.max(Math.abs(v.dx), Math.abs(v.dz)) > 0.99,
           // On the wrong side of the line only where nobody comes, never in a bend.
           free =
-            s.pull < -0.5 ||
-            (Math.max(Math.abs(v.dx), Math.abs(v.dz)) > 0.99 &&
-              !(lanes.get((way ^ 1) * MAP + (key % MAP)) ?? []).some(
-                (o) => o.k !== 3 && along(o) > along(v) - 0.4 && along(o) - along(v) < 2.4,
-              )),
-          passing = v.hot && !s.kerb && free && l.some((o, n) => n < i && along(o) - along(v) < 1.6 && o.s.pull > 0.2);
-        s.pull += ((chased ? 1 : passing ? -1 : 0) - s.pull) * Math.min(1, dt * 3);
+            s.pull < -0.7 ||
+            (straight && !facing.some((o) => o.k !== 3 && along(o) > along(v) - 0.4 && along(o) - along(v) < 2.4)),
+          passing =
+            v.hot &&
+            !s.kerb &&
+            straight &&
+            // Close to where it is needed, it comes back to the kerb: it will stand there for a while.
+            (!v.j || v.j.L - s.e > 1.3) &&
+            l.some((o, n) => n < i && along(o) - along(v) < 1.6 && o.s.pull > 0.2);
+        s.pressed = !v.hot && !v.j?.rest && (behind || ahead);
+        // Two queues against the kerbs of an avenue: the siren goes through between them, astride the line.
+        const leaving = !!v.run && v.hot && s.kerb > 0 && s.e < v.run.L / 2;
+        // Out of its station a crew follows the way it has chosen, to the end.
+        s.pull +=
+          ((leaving ? s.pull : chased ? 1 : passing ? (free ? -1 : broad ? -MIDDLE : -ASTRIDE) : 0) - s.pull) *
+          Math.min(1, dt * 3);
         if (chased) go = Math.min(go, 0.3);
         // A bicycle alongside: a little towards the middle, and back once it is behind.
         if (
@@ -1860,6 +2338,8 @@ export class Traffic {
               s.kerb < 0.45 &&
               !s.past?.has(o.key) &&
               !o.s.past?.has(v.key) &&
+              // One drives round those who stay there.
+              !this.stalled.has(o.key) &&
               (o.k !== 3 || (v.k !== 3 && s.pull > -0.55)),
           );
           if (lead) {
@@ -1898,16 +2378,20 @@ export class Traffic {
         }
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
         // At the kerb one waits longer: whoever stands there steps aside, and there is no queue to hold up.
-        if (s.wait < 30 && !v.high && this.peopled(v)) go = 0;
-        else if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
+        // A crew noses forward: those who stand there step back.
+        // A cyclist gets off and wheels the bicycle through; a car waits a little, then noses forward as crews do.
+        if (!v.high && this.peopled(v)) {
+          const patient = !slim(v) && !v.hot && s.wait < 5;
+          go = patient || (v.hot && s.kerb >= 0.95) ? 0 : Math.min(go, v.hot ? 0.12 : 0.3);
+        } else if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
         if (this.shut && !v.high) go = Math.min(go, Math.max(0, this.fence(v) * 4));
-        const stop = v.high || s.thru || s.wait > 7 ? 9 : this.halt(v, way, sec);
-        if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
+        const stop = v.high || s.thru || s.wait > 7 ? 9 : this.halt(v, way);
+        if (stop < 9) go = Math.min(go, beat > 1 ? Math.max(0, stop * 4) : slowing(stop, pace));
         // Green or not, nobody enters a junction they could not leave: a queue never closes the street that crosses it.
         else if (!v.high && !v.hot && !s.thru && s.wait < KNOT * 0.7) {
           const q = this.boxed(v, way, near);
-          if (q < 9) go = Math.min(go, Math.max(0, q * 4));
+          if (q < 9) go = Math.min(go, beat > 1 ? Math.max(0, q * 4) : slowing(q, pace));
         }
         // Having stopped once at the line is enough, until the junction is behind.
         if (s.wait > 0.6) s.stood = true;
@@ -1924,7 +2408,9 @@ export class Traffic {
         const push = Math.max(pace, 0.8);
         // Foot on the brake: the lights stay on for a moment, and as long as one is stopped.
         s.brake = go < s.v - 0.12 || (s.v < 0.05 && !v.j?.rest) ? 0.3 : s.brake - dt;
-        s.v += Math.max(-push * 7 * dt, Math.min(push * 2.6 * dt, go - s.v));
+        // A second and a half to get up to speed, longer with a load; braking stays firm, or nobody would stop at the line.
+        const load = v.k === HGV ? 0.65 : v.k === 2 ? 0.8 : 1;
+        s.v += Math.max(-push * 4.5 * dt, Math.min(push * 0.7 * load * verve(s.v, push) * dt, go - s.v));
         // Near a parking place the way is longer than the street beside it. The wheels turn no faster for that.
         const longer = v.j && !v.j.rest ? this.stance(v, s.e).longer : 1;
         s.e = Math.max(0, s.e + (s.v * dt) / Math.max(0.4, longer));
@@ -1933,6 +2419,7 @@ export class Traffic {
         if (!this.step(v, near)) [s.pull, s.over, s.aside, s.yaw, s.e, s.v] = [pull, over, aside, yaw, e, 0];
         this.untie(v, near);
         if (v.j) v.j.e = s.e;
+        this.rethink(v, sec);
         s.seen = sec;
         present(v, way);
       }
@@ -1945,7 +2432,14 @@ export class Traffic {
       const s = v.s;
       if (v.off) {
         const q = s.hull;
-        if (q && !s.hid && seen(q.x, q.z)) draw(v.k, v.id, q.x, q.z, s.head ?? s.a, 0, 0, s.up, s.v > 0.06);
+        if (q && !s.hid && seen(q.x, q.z)) {
+          const a = s.head ?? s.a,
+            on = this.gaze.foot && s.v > 0.06 && !s.kerb ? s.v * Math.min(0.15, s.lag) : 0;
+          draw(v.k, v.id, q.x + Math.sin(a) * on, q.z + Math.cos(a) * on, a, 0, 0, s.up, s.v > 0.06);
+          // Its lamps stay lit in between, or they would flash in time with the pictures.
+          for (const b of this.worn.get(v.key) ?? [])
+            this.bulb(b.x + Math.sin(a) * on, b.y, b.z + Math.cos(a) * on, b.a, b.color, b.k, b.tall);
+        }
         continue;
       }
       const dt = v.dt,
@@ -2002,28 +2496,175 @@ export class Traffic {
         continue;
       }
       if (v.j && !v.run && (!kerb || s.e > v.j.L / 2)) stands.gone(keyOf(v.j.i, v.j.m));
+      // Seen from near, the body leans on its springs.
+      const felt = close && !slim(v) && seen(x, z);
+      s.sway = felt ? sway(s.sway, s.v, head, dt, beat) : undefined;
+      const dive = pitch + (s.sway?.pitch ?? 0),
+        roll = s.sway?.roll ?? 0;
       if (v.run) {
-        this.put(
+        // No lamp without the vehicle that carries it.
+        const there = this.put(
           v.run.kind,
           n,
           x,
           this.yDeck(x, z) + up,
           z,
           head,
-          pitch,
-          0,
+          dive,
+          roll,
           CARS * Math.max(1, Math.min(1.45, zoom / 22)),
         );
+        if (!there) continue;
         if (zoom < 60 && !v.run.home && seen(x, z)) this.beacon(v, x, z, up, head, sec);
         if (zoom < 24 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
         continue;
       }
-      draw(v.k, v.id, x, z, head, pitch, slim(v) ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0, up, v.s.v > 0.06);
-      if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
+      draw(v.k, v.id, x, z, head, dive, slim(v) ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : roll, up, v.s.v > 0.06);
+      this.worn.delete(v.key);
+      if (zoom < 24 && v.k !== 3 && seen(x, z)) {
+        this.noted = [];
+        this.lamps(v, x, z, head, up, sec, kerb, L);
+        if (this.noted.length) this.worn.set(v.key, this.noted);
+        this.noted = null;
+      }
     }
     this.drawn = sec;
     if (this.drives.size > 4000 || Math.random() < 0.01)
-      for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
+      for (const [k, s] of this.drives)
+        if (sec - s.seen > 4) {
+          this.drives.delete(k);
+          this.worn.delete(k);
+        }
+  }
+  /**
+   * The streets when time runs fast: everybody where the timetable puts them, in their lane and behind whoever drives in
+   * front. No crossroads is played out, since each lasts less than a picture; nobody is ever late.
+   */
+  private express(
+    sec: number,
+    dt: number,
+    buses: Coach[],
+    zoom: number,
+    draw: Draw,
+    n: Record<string, number>,
+    seen: (x: number, z: number) => boolean,
+  ) {
+    const all: Vehicle[] = [],
+      real = new Set(buses.map((b) => b.l.a)),
+      add = (
+        key: string,
+        id: number,
+        k: number,
+        p: number[],
+        d: number,
+        back: boolean,
+        j: Journey | null,
+        run: Run | null,
+      ) => {
+        let s = this.drives.get(key);
+        if (!s || s.start !== j?.p[0]) {
+          s = { ...FRESH, by: [], past: null, hull: null, start: j?.p[0], turn: this.turns++ };
+          this.drives.set(key, s);
+        }
+        const was = s.seen ? s.e : d;
+        Object.assign(s, {
+          e: d,
+          want: d,
+          v: Math.max(0, d - was) / dt,
+          seen: sec,
+          wait: 0,
+          over: 0,
+          aside: 0,
+          yaw: 0,
+        });
+        s.thru = s.ghost = s.hid = undefined;
+        s.pull += (0 - s.pull) * Math.min(1, dt * 6);
+        const v: Vehicle = {
+          ...{ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false },
+          ...{ j, run, hot: !!run && rushing(run), dt, off: false },
+        };
+        this.locate(v);
+        all.push(v);
+      };
+    this.opening.clear();
+    this.fresh = [];
+    this.doors.length = 0;
+    this.busy.clear();
+    for (const tr of S.trips.values()) {
+      if (tr.rest || inside(tr) || !tr.m || tr.p.length < 2) continue;
+      const followed = S.agent?.id === tr.i || S.follow === tr.i;
+      if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
+      if (zoom > 75 && tr.m === 3) continue;
+      if (!followed && !crosses(tr, this.gaze.x, this.gaze.z, this.gaze.r)) continue;
+      tr.stuck = false;
+      if (this.leave(`t${tr.i}`, tr, tr.m === 5 ? HGV : tr.m)) continue;
+      add(`t${tr.i}`, tr.i, tr.m === 5 ? HGV : tr.m, tr.p, tr.e, false, tr, null);
+    }
+    for (const r of S.runs.values())
+      add(`r${r.crew}${r.home ? 'b' : ''}`, r.i, HELP[r.kind] ?? 6, r.p, r.e, false, r, r);
+    for (const b of buses)
+      if (b.yard)
+        add(`${b.l.id}/${b.n}/y${+b.back}`, 0, 2, b.yard.p, b.back ? b.yard.len - b.d : b.d, b.back, null, null);
+      else if (!b.gone)
+        add(
+          `${b.l.id}/${b.n}/${+b.back}`,
+          0,
+          b.l.k === 'tram' ? TRAM : 2,
+          b.l.p,
+          b.back ? b.l.len - b.d : b.d,
+          b.back,
+          null,
+          null,
+        );
+    const lanes = new Map<number, Vehicle[]>();
+    for (const v of all) {
+      if (v.k === TRAM) {
+        this.tram(v, n);
+        continue;
+      }
+      const way = wayOf(v),
+        key = (way + (v.high ? 4 : 0)) * MAP + Math.round(way < 2 ? v.z - 0.5 : v.x - 0.5),
+        l = lanes.get(key);
+      if (l) l.push(v);
+      else lanes.set(key, [v]);
+    }
+    for (const l of lanes.values()) {
+      const way = wayOf(l[0]),
+        sgn = way % 2 ? -1 : 1,
+        along = (v: Vehicle) => (way < 2 ? v.x : v.z) * sgn;
+      l.sort((a, b) => along(b) - along(a));
+      // Nobody is drawn inside the one in front: whoever is too close stays a little behind.
+      let tail = 1e9;
+      for (const v of l) {
+        const s = v.s,
+          want = v.k === 3 ? 0 : Math.max(0, Math.min(1.5, along(v) + v.len / 2 + 0.06 - tail));
+        s.lag += (want - s.lag) * Math.min(1, dt * 12);
+        if (v.k !== 3) tail = along(v) - Math.max(want, s.lag) - v.len / 2;
+        if (!seen(v.x, v.z)) continue;
+        const { x, z, a, kerb, up, den } = this.stance(v, Math.max(0, s.e - s.lag));
+        s.hull = body(v, x, z, a);
+        s.kerb = kerb;
+        s.up = up;
+        s.a = s.head = a;
+        if (den && kerb > 0.1) this.doors.push([x, z]);
+        if (v.j && !v.run && (!kerb || s.e > v.j.L / 2)) stands.gone(keyOf(v.j.i, v.j.m));
+        if ((den && kerb > 0.96) || (this.shut && !v.high && this.shut(x, z))) continue;
+        const sx = Math.sin(a) * 0.15,
+          sz = Math.cos(a) * 0.15,
+          pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
+        if (v.run) {
+          const big = CARS * Math.max(1, Math.min(1.45, zoom / 22));
+          if (this.put(v.run.kind, n, x, this.yDeck(x, z) + up, z, a, pitch, 0, big) && zoom < 60 && !v.run.home)
+            this.beacon(v, x, z, up, a, sec);
+        } else draw(v.k, v.id, x, z, a, pitch, 0, up, true);
+      }
+    }
+    this.round.clear();
+    this.comers.clear();
+    this.folk.clear();
+    this.worn.clear();
+    this.drawn = sec;
+    if (this.drives.size > 4000) for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
   }
   /** Two lights that answer each other on the roof: blue for those who hurry, amber for a plough. */
   private beacon(v: Vehicle, x: number, z: number, up: number, a: number, sec: number) {
@@ -2088,7 +2729,9 @@ export class Traffic {
     }
   }
   /** Walkers look before they cross: lights on avenues, traffic elsewhere. Once on the crossing, cars wait for them. */
-  private pedestrians(sec: number, dt: number) {
+  private walked = 0;
+  private rota = 0;
+  private pedestrians(dt: number) {
     this.afoot.clear();
     for (const j of S.trips.values()) {
       if (j.m || inside(j)) continue;
@@ -2111,9 +2754,10 @@ export class Traffic {
         /** Nobody steps in front of a car, nor on a red light; after a while they do, like everyone. */
         waits = (walk: number, from: number) => {
           const go = lights(i)
-            ? leftToWalk(i, walk, sec) > 1.8
+            ? leftToWalk(i, walk, this.phase) > 1.8
             : !(this.comers.get(i) ?? []).some((o) => o.way === from && o.left < 0.6 && o.v > 0.25);
-          if (!go && j.stood < 12) {
+          // A siren is worth waiting for, however long one has stood there.
+          if (this.wail.has(i) ? j.stood < 40 : !go && j.stood < 12) {
             j.held = true;
             j.stood += dt;
             return true;
@@ -2122,6 +2766,8 @@ export class Traffic {
           return false;
         },
         stop = (from: number) => {
+          // Caught in the middle of the street by a siren: one runs.
+          if (this.wail.has(i)) j.e = Math.min(j.L, j.e + j.v * dt);
           const l = this.afoot.get(i);
           if (l) l.add(from);
           else this.afoot.set(i, new Set([from]));
@@ -2192,6 +2838,16 @@ export class Traffic {
       };
     return signal(at(v.s.e), at(v.s.e + 1.3)) < 0;
   }
+  /** Is somebody driving out through the gate at this place, that faces `a`? */
+  passing(x: number, z: number, a: number): boolean {
+    for (const s of this.drives.values()) {
+      const q = s.hull;
+      if (!q || Math.abs(q.x - x) > 0.7 || Math.abs(q.z - z) > 0.7) continue;
+      const on = (q.x - x) * Math.sin(a) + (q.z - z) * Math.cos(a);
+      if (Math.cos(q.a - a) > 0.3 && on > -0.6 && on < 0.4) return true;
+    }
+    return false;
+  }
   /** Tells the places closed to wheels: a feast in the street, a square that listens to the mayor. Null: none today. */
   shut: ((x: number, z: number) => boolean) | null = null;
   /** Distance left before the barrier of a closed street, or 9. Not even a siren drives through the stalls. */
@@ -2208,7 +2864,16 @@ export class Traffic {
   /** Distance to the line in front of a junction whose far side is taken by a queue, or 9. */
   private boxed(v: Vehicle, way: number, near: Map<number, Vehicle[]>): number {
     const q = approach(v, way);
-    if (!q || q.left > 0.6 || q.left < -0.05 || v.k === TRAM || v.k === 3 || links(q.i) < 3 || rings[q.i]) return 9;
+    if (
+      !q ||
+      q.left > (this.rush > 1 ? 0.6 : 1) ||
+      q.left < -0.05 ||
+      v.k === TRAM ||
+      v.k === 3 ||
+      (links(q.i) < 3 && !this.exits.has(q.i)) ||
+      rings[q.i]
+    )
+      return 9;
     const L = v.j?.L ?? length(v.p),
       // Where it will be once its tail has left the junction.
       e = v.s.e + q.left + v.len + 1.06;
@@ -2223,18 +2888,46 @@ export class Traffic {
         return q.left;
     return 9;
   }
+  /** Crossings where an officer has taken over from the lights: the axis let through, and for how long already. */
+  private held = new Map<number, { axis: number; for: number; seen: number }>();
+  /**
+   * An officer stands in the middle of this junction. Lets one street go until it is empty, or until the other one has
+   * waited long enough, and tells which way to turn: 0 when those from east and west pass, 1 for the others.
+   */
+  conduct(i: number): number {
+    const q = this.held.get(i) ?? { axis: 0, for: 0, seen: this.phase };
+    this.held.set(i, q);
+    q.for += Math.min(3, this.phase - q.seen);
+    q.seen = this.phase;
+    const l = this.comers.get(i) ?? [],
+      own = l.filter((o) => o.way >> 1 === q.axis).length,
+      others = l.length - own;
+    if (others && (q.for > 12 || (q.for > 3 && !own))) {
+      q.axis ^= 1;
+      q.for = 0;
+    }
+    return q.axis;
+  }
+  /** Pace of the town on this picture. */
+  private rush = 1;
+  /** Is the eye low enough to follow one car among the others? */
+  private low = true;
   /** Distance to the line where this vehicle has to wait, or 9 when the way is clear. */
-  private halt(v: Vehicle, way: number, sec: number): number {
+  private halt(v: Vehicle, way: number): number {
     const q = approach(v, way);
-    if (!q || q.left > 0.6) return 9;
+    // Seen from the far end of the street before it, so as to brake gently.
+    if (!q || q.left > (this.rush > 1 ? 0.6 : 1)) return 9;
     const { i, left } = q;
     // Trains always come first, even for cyclists.
     if (this.closed.has(i)) return left;
     if (links(i) < 3 || S.road[i] === HIGHWAY) return 9;
+    // With the siren on, one goes through whatever the lights say. The others hear it and wait; those who are still
+    // crossing are driven round, or waited for once they are in front of the bonnet: see `beware`.
+    if (v.hot) return 9;
     // Somebody is crossing.
     if (this.afoot.get(i)?.has(way)) return left;
-    // With the siren on, one goes through whatever the lights say. The others hear it and wait.
-    if (v.hot) return 9;
+    const loud = this.wail.get(i);
+    if (loud && !(loud & (way >> 1 ? 2 : 1)) && !v.s.pressed && v.s.wait < 7) return left;
     if ((this.comers.get(i) ?? []).some((o) => o.hot && o.way !== way)) return left;
     if (rings[i]) return ringBusy(heading(way) + Math.PI, this.round.get(i) ?? []) ? left : 9;
     const axis = way >> 1,
@@ -2242,10 +2935,24 @@ export class Traffic {
       rash = !!v.j?.b,
       all = this.comers.get(i) ?? [],
       on = this.busy.get(i);
+    // First in the queue with a siren behind: one moves on, red light or not, once nobody comes across.
+    if (
+      v.s.pressed &&
+      v.s.wait > 0.5 &&
+      (on === undefined || on === axis) &&
+      !all.some((o) => o.way >> 1 !== axis && o.left < 0.5 && o.v > 0.2)
+    )
+      return 9;
+    const chief = this.held.get(i);
+    if (chief && this.phase - chief.seen < 3) {
+      // Everybody stops for the time it takes the officer to turn round.
+      if (axis !== chief.axis || chief.for < 1.2) return left;
+      return this.turnsLeft(v) && all.some((o) => o.way === (way ^ 1) && o.left < 0.55 && o.v > 0.2) ? left : 9;
+    }
     if (rule === 'light') {
-      const c = light(i, axis, sec);
+      const c = light(i, axis, this.phase);
       // Too close to stop when it turns amber: go on. The reckless ones speed up instead.
-      if (c === 'red' ? !(rash && justRed(i, axis, sec)) : c === 'amber' && !rash && left >= 0.12) return left;
+      if (c === 'red' ? !(rash && justRed(i, axis, this.phase)) : c === 'amber' && !rash && left >= 0.12) return left;
       // Turning left across those who come the other way: they go first.
       return this.turnsLeft(v) && all.some((o) => o.way === (way ^ 1) && o.left < 0.55 && o.v > 0.2) ? left : 9;
     }
@@ -2263,6 +2970,12 @@ export class Traffic {
       : 9;
   }
 }
+/** Height of the eye, in cells, from which cars are only a flow. */
+const HIGH = 20,
+  /** Seconds of a knot after which it opens when seen from there. */
+  TANGLED = 8;
+/** Seconds after which a car that waits for nothing one can see is taken for broken down, and passed. */
+const STALLED = 5;
 /** Length of street, at both ends of a trip, that stands for the way in or out of a parking place. */
 const REACH = 0.9;
 /**
@@ -2371,7 +3084,7 @@ function circle(v: Vehicle): { x: number; z: number; a: number; at: number } | n
   return { x: X + p.x, z: Z + p.z, a: Math.atan2(f.x - b.x, f.z - b.z), at: p.at };
 }
 /** Number of roads meeting on a cell. */
-function links(i: number) {
+export function links(i: number) {
   if (!S.road[i]) return 0;
   let n = 0;
   for (let k = 0; k < 4; k++) if (nextNode(S, i, k) >= 0) n++;
@@ -2413,6 +3126,21 @@ export function onAvenue(b: { x: number; y: number }, n: number) {
     if (inMap(x, y) && S.road[idx(x, y)] === 2) return true;
   }
   return false;
+}
+/** Does this heading lead straight out of the map from there? */
+function outwards(x: number, z: number, a: number): boolean {
+  const [dx, dz] = [Math.sin(a), Math.cos(a)];
+  return (x < 1.1 && dx < -0.9) || (z < 1.1 && dz < -0.9) || (x > MAP - 1.1 && dx > 0.9) || (z > MAP - 1.1 && dz > 0.9);
+}
+/** A point of a railway line, which goes straight on beyond the edge of the map. */
+function railAt(l: LineDTO, d: number): { x: number; z: number } {
+  if (d <= l.len) return bend(l.p, d, true);
+  const p = bend(l.p, l.len, true),
+    a = l.p[l.p.length - 1],
+    [x, y] = [cx(a), cy(a)],
+    dx = x === 0 ? -1 : x === MAP - 1 ? 1 : 0,
+    dz = dx ? 0 : y === 0 ? -1 : 1;
+  return { x: p.x + dx * (d - l.len), z: p.z + dz * (d - l.len) };
 }
 /** 1 on a double track, where trains keep to their right, 0 on a single one, and a smooth shift between the two. */
 function pairs(p: number[], d: number) {

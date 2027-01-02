@@ -2,6 +2,7 @@
  * Animals of the map. Their bodies are lofted (see sculpt.ts) and tagged part by part, so that the shader of the
  * passers-by (view.ts, PEOPLE) can move legs, wings and heads: 20 skin, 21 leg, 22 wing, 23 head that grazes.
  */
+import type * as T from 'three';
 import type { Kit } from './models.ts';
 import { ball, type Coat, flap, loft, type Ring } from './sculpt.ts';
 
@@ -232,7 +233,7 @@ const KINDS: Record<string, Quad> = {
     ear: [0.017, 0.0068],
     tail: [0.082, 0.013, -0.3],
     shin: 0.0042,
-    coat: '#c8652b',
+    coat: '#b5622f',
     belly: '#f4ece0',
     sock: '#33261e',
     nose: '#1f1a18',
@@ -870,6 +871,18 @@ function butterfly(k: Kit) {
     );
   }
 }
+const dice = (n: number) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+/** A tint of its own for each animal: the shader also reads it as its number, so that no two move in step. */
+export const tint = (n: number, k = 0.16, coat = 0xffffff) => {
+  // Lighter or darker, and hardly redder or bluer: no fur is green or purple.
+  const light = 1 - k * dice(n),
+    part = (shift: number, i: number) =>
+      Math.round(((coat >> shift) & 255) * light * (1 - 0.05 * dice(n + i))) << shift;
+  return part(16, 1) | part(8, 2) | part(0, 3);
+};
 /** Length of each model from nose to tail, in cells, and of the animal itself, in metres. */
 export const LENGTHS: Record<string, [number, number]> = {
   deer: [0.229, 1.35],
@@ -908,4 +921,16 @@ export function beast(k: Kit, kind: string): boolean {
   else if (/^(goose|stork)(Up)?$|^bird$|^gull$|^pigeon$|^duck$|^hen$/.test(kind)) fowl(k, kind);
   else return false;
   return true;
+}
+/** How far the feet of a model go either side of the hip at a walk, as its shader moves them. */
+export function reachOf(g: T.BufferGeometry): number {
+  const w = g.getAttribute('win');
+  let s = 0,
+    n = 0;
+  for (let i = 0; i < w.count; i++)
+    if (Math.round(w.getZ(i)) === -LEG) {
+      s += Math.abs(w.getX(i)) * w.getY(i);
+      n++;
+    }
+  return n ? s / n : 0.03;
 }

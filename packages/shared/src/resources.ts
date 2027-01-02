@@ -366,4 +366,5 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
   ],
 };
 /** Buildings whose options can be set by the mayor. */
-export const isTunable = (type: BType) => type !== 'res' && type !== 'com' && type !== 'ind' && type !== 'cabin';
+export const isTunable = (type: BType) =>
+  type !== 'res' && type !== 'com' && type !== 'off' && type !== 'ind' && type !== 'cabin';

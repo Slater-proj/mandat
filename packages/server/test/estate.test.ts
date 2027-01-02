@@ -9,8 +9,14 @@ import {
   estateDaily,
   expropriation,
   fairRent,
+  flatPrice,
   landPrice,
+  payHome,
+  settled,
+  strain,
+  yielding,
 } from '../src/sim/estate.ts';
+import { removeAgent, setHome } from '../src/sim/people.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
@@ -45,6 +51,41 @@ describe('marché immobilier', () => {
     expect(empty.ask).toBeLessThan(e);
     expect(full.ask).toBeGreaterThan(f);
   });
+  it('même en pénurie, les loyers s’arrêtent à ce que les gens gagnent', () => {
+    const { w, c } = grown();
+    const homes = w.of(0, 'res').filter((b) => b.ready <= w.tick);
+    // Every home is full: owners would like to ask for more every day.
+    for (const b of homes) b.res = b.res.length >= w.cap(b) ? b.res : [...b.res, ...Array(w.cap(b)).fill(b.res[0])];
+    c.realty.index = 0.6;
+    for (let d = 0; d < 400; d++) estateDaily(w, c);
+    const dear = c.realty.index;
+    expect(dear).toBeGreaterThan(0.65);
+    expect(strain(w, c)).toBeLessThan(1.4);
+    // Better wages, dearer homes: the limit is what people earn, not a number.
+    for (const a of w.people(c.id)) a.wage *= 2;
+    for (let d = 0; d < 400; d++) estateDaily(w, c);
+    expect(c.realty.index).toBeGreaterThan(dear * 1.2);
+  });
+  it('un grand immeuble rapporte moins par logement qu’un seul appartement, et rien ne se perd', () => {
+    const { w, c } = grown(),
+      h = w.of(0, 'res').find((b) => !b.owner && b.res.length > 0)!,
+      [o, a] = [...w.people(c.id)].filter((q) => w.age(q) > 25 && !q.owns.length && !q.partner);
+    a.money = o.money = 5000;
+    // A tenant, whoever the draw has given: nobody pays rent for a flat of their own.
+    a.flat = 0;
+    c.taxes.property = 0;
+    o.owns = [h.id];
+    h.owner = o.id;
+    const all = () => o.money + a.money + c.till.firms + c.till.away,
+      was = all();
+    payHome(w, c, a, h);
+    expect(o.money).toBeGreaterThan(5000);
+    expect(all()).toBeCloseTo(was, 3);
+    const one = yielding(o, h);
+    h.res = Array(60).fill(a.id);
+    o.owns = [h.id, h.id, h.id];
+    expect(yielding(o, h)).toBeLessThan(one * 0.6);
+  });
   it('vendre transfère la propriété et l’argent, sans en créer', () => {
     const { w, c } = grown();
     const [a, b] = [...w.people(c.id)].filter((q) => w.age(q) > 25),
@@ -70,6 +111,71 @@ describe('marché immobilier', () => {
     expect(classOf(w, a)).toBe(4);
     expect(classOf(w, a)).toBeGreaterThan(poor[0]);
     expect(budgetOf(w, a)).toBeGreaterThan(poor[1]);
+  });
+  /** Somebody alone, in a block of flats that nobody owns. */
+  const tenant = () => {
+    const { w, c, p } = grown(),
+      h = w.of(0, 'res').find((b) => b.ready <= w.tick && b.q > 0)!,
+      a = [...w.people(c.id)].find((q) => w.age(q) > 30 && !q.partner && !q.owns.length && !q.jail && !q.way)!;
+    h.lv = 3;
+    h.owner = 0;
+    setHome(w, a, h);
+    a.flat = 0;
+    return { w, c, p, h, a };
+  };
+  it('on achète son appartement, on n’y paie plus de loyer, et on le revend en partant', () => {
+    const { w, c, h, a } = tenant(),
+      price = flatPrice(w, h);
+    expect(price).toBeLessThan(buildingPrice(w, h));
+    a.money = price * 2 + 5000;
+    for (let d = 0; d < 600 && !a.flat; d++) {
+      h.owner = 0;
+      setHome(w, a, h);
+      estateDaily(w, c);
+    }
+    expect(a.flat).toBe(h.id);
+    expect(settled(w, a)).toBe(true);
+    c.taxes.property = 0;
+    const was = a.money;
+    h.ask = 80;
+    expect(payHome(w, c, a, h)).toBe(1);
+    expect(was - a.money).toBeLessThan(10);
+    // Kept with the town, across a save.
+    expect(deserialize(serialize(w)).agents.get(a.id)?.flat).toBe(h.id);
+    const other = w.of(0, 'res').find((b) => b !== h && b.ready <= w.tick)!,
+      before = a.money;
+    setHome(w, a, other);
+    estateDaily(w, c);
+    expect(a.flat).not.toBe(h.id);
+    expect(a.money).toBeGreaterThan(before + price * 0.5);
+  });
+  it('la mairie qui rase l’immeuble paie les appartements, une catastrophe non', () => {
+    const { w, c, p, h, a } = tenant();
+    a.flat = h.id;
+    a.money = 0;
+    const due = flatPrice(w, h);
+    c.money = 1e7;
+    expect(apply(w, c, { k: 'bulldoze', x0: h.x, y0: h.y, x1: h.x, y1: h.y }, p).ok).toBe(true);
+    expect(a.flat).toBe(0);
+    expect(a.money).toBeGreaterThanOrEqual(due);
+    const o = tenant();
+    o.a.flat = o.h.id;
+    o.a.money = 100;
+    o.w.removeBuilding(o.h);
+    estateDaily(o.w, o.c);
+    expect(o.a.flat).toBe(0);
+    expect(o.a.money).toBeLessThan(200);
+  });
+  it('l’appartement reste à qui y vit encore, sinon il se vend et ses enfants héritent', () => {
+    const { w, h, a } = tenant(),
+      b = [...w.people(0)].find((q) => q !== a && w.age(q) > 30 && !q.partner && !q.kids.length)!;
+    a.flat = h.id;
+    a.partner = b.id;
+    b.partner = a.id;
+    setHome(w, b, h);
+    removeAgent(w, a);
+    expect(b.flat).toBe(h.id);
+    expect(settled(w, b)).toBe(true);
   });
   it('des écarts de fortune font monter l’indice de Gini', () => {
     const { w, c } = grown();

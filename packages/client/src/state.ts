@@ -16,6 +16,7 @@ import {
   type ContractDTO,
   CRAFT_IDS,
   type CraftId,
+  climbs,
   craftLevel,
   type DemoDTO,
   type EcoDTO,
@@ -50,6 +51,7 @@ import {
   type ScenarioId,
   type ServerMsg,
   type Shape,
+  type TagDTO,
   TICKS_PER_DAY,
   type TreatyDTO,
   type TripDTO,
@@ -61,6 +63,7 @@ import {
   type Weave,
   type WildDTO,
   type WrathDTO,
+  ZONES,
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 import { guess, type Lang } from './lang/index.ts';
@@ -106,6 +109,8 @@ export type Tool =
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'mend' }
+  /** Rectangle: small houses to replace by blocks of flats. */
+  | { k: 'densify' }
   /** Rectangle: what may be felled there. */
   | { k: 'forest'; v: ForestPlan }
   | { k: 'wall' }
@@ -139,6 +144,8 @@ export const S = {
   status: 'offline' as 'offline' | 'login' | 'live',
   error: '',
   me: null as MeDTO | null,
+  /** How much of the town is built on arrival, 0 to 1. Nothing is worth looking at before 1. */
+  waking: 1,
   /** Cell of the street whose sheet is open, -1 when there is none. */
   street: -1,
   tick: 0,
@@ -154,8 +161,13 @@ export const S = {
   speed: 1,
   h: u8(),
   tree: u8(),
+  /** Cells that have just lost their trees, and when, in seconds: read by shock.ts. */
+  bare: new Map<number, number>(),
   road: u8(),
   zone: u8(),
+  /** Most floors allowed on each plot, 0 for the rules of the town; and what the land is worth, once asked for. */
+  tall: u8(),
+  worth: null as Uint8Array | null,
   owner: u8(),
   wall: u8(),
   flora: u8(),
@@ -210,8 +222,11 @@ export const S = {
     marches: [],
     squats: [],
     gatherings: [],
+    sights: [],
     stars: [],
     wrecks: [],
+    hulks: [],
+    heaps: [],
     ruins: [],
     hamlets: [],
     flood: 0,
@@ -231,6 +246,8 @@ export const S = {
   /** Settings of the editing tools: brush, laying or removing, converting existing roads. `quote`: estimated price. */
   edit: {
     size: 4,
+    /** Floors allowed on the ground being zoned, 0 to follow the rules of the town. */
+    floors: 0,
     force: 2,
     remove: false,
     swap: false,
@@ -267,7 +284,7 @@ export const S = {
   wars: [] as WarDTO[],
   lapse: false,
   fresh: new Map<number, number>(),
-  chat: { id: 0, wait: false, l: [] as { me: boolean; text: string }[] },
+  chat: { id: 0, wait: false, l: [] as { me: boolean; text: string; v?: number }[] },
   at: new Int32Array(CELLS),
   buildings: new Map<number, BuildingDTO>(),
   /** Trips as they are shown, see view/journeys.ts. */
@@ -293,6 +310,9 @@ export const S = {
   people: { list: [] as PersonLine[], total: 0 },
   eco: null as EcoDTO | null,
   demo: null as DemoDTO | null,
+  /** Building, day it was born, and so on: the town whose film is on. */
+  growth: null as { city: number; lots: number[] } | null,
+  film: -1,
   /** Local newspaper of the last city asked for, and what the server understood of a speech being typed. */
   papers: { city: -1, l: [] as PaperDTO[] },
   grasp: { text: '', theme: '', side: 0, p: 0 },
@@ -302,6 +322,8 @@ export const S = {
   tool: null as Tool | null,
   toasts: [] as { id: number; text: string; bad: boolean }[],
   follow: 0,
+  /** Whom the mouse rests on, and where on the screen. */
+  tag: null as { id: number; x: number; y: number } | null,
   viewCity: 0,
   /** Test of the machine: under way, then its answer. */
   /** Square being composed: shown on the map before anybody pays for it. */
@@ -339,12 +361,15 @@ export const S = {
 };
 let alarmed = '';
 const urgent = (w: WildDTO) =>
-  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}/${w.stars.map((s) => `${s.i}${Math.round(s.f[0] / 4)}${s.g.length}${s.e}${s.m}${s.b}`)}`;
-type Hook = 'draft' | 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}/${w.sights.map((s) => `${s.i}${s.at}${s.w.length > 0}`)}/${w.stars.map((s) => `${s.i}${Math.round(s.f[0] / 4)}${s.g.length}${s.e}${s.m}${s.b}`)}`;
+type Hook =
+  'draft' | 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news' | 'slow' | 'tag';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
-  hooks.set(h, [...(hooks.get(h) ?? []), f as (x?: unknown) => void]);
+  const g = f as (x?: unknown) => void;
+  hooks.set(h, [...(hooks.get(h) ?? []), g]);
+  return () => void hooks.set(h, hooks.get(h)?.filter((q) => q !== g) ?? []);
 };
 export const fire = (h: Hook, x?: unknown) =>
   hooks.get(h)?.forEach((f) => {
@@ -382,9 +407,9 @@ export const send = (m: ClientMsg) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify(m));
 };
 export const cmd = (c: Command) => send({ t: 'cmd', n: seq++, cmd: c });
-const asked = new Map<number, (ok: boolean) => void>();
+const asked = new Map<number, (ok: boolean, taken?: boolean) => void>();
 /** A command whose answer matters to the caller. The message itself is shown as for any other. */
-export const ask = (c: Command, then: (ok: boolean) => void) => {
+export const ask = (c: Command, then: (ok: boolean, taken?: boolean) => void) => {
   asked.set(seq, then);
   cmd(c);
 };
@@ -646,6 +671,7 @@ function receive(m: ServerMsg) {
       S.tree = bin(m.map.tree);
       S.road = bin(m.map.road);
       S.zone = bin(m.map.zone);
+      S.tall = bin(m.map.tall);
       S.owner = bin(m.map.owner);
       S.wall = bin(m.map.wall);
       S.flora = bin(m.map.flora);
@@ -737,6 +763,7 @@ function receive(m: ServerMsg) {
       for (let i = 0; i < m.cells.length; i += CELL) {
         const c = m.cells[i];
         S.h[c] = m.cells[i + 1];
+        if (S.tree[c] && !m.cells[i + 2] && S.bare.size < 400) S.bare.set(c, performance.now() / 1000);
         S.tree[c] = m.cells[i + 2];
         S.road[c] = m.cells[i + 3];
         S.zone[c] = m.cells[i + 4];
@@ -752,6 +779,7 @@ function receive(m: ServerMsg) {
         S.surf[c] = m.cells[i + 14];
         S.over[c] = m.cells[i + 15];
         S.flow[c] = m.cells[i + 16];
+        S.tall[c] = m.cells[i + 17];
       }
       if (m.digs) shaped(m.digs);
       for (const id of m.rm) {
@@ -796,12 +824,19 @@ function receive(m: ServerMsg) {
       }
       fire('news', m.items);
       break;
+    case 'slow':
+      fire('slow', m);
+      break;
     case 'ack':
-      asked.get(m.n)?.(m.ok);
+      asked.get(m.n)?.(m.ok, m.taken);
       asked.delete(m.n);
       // A brush held down repeats itself: its complaints do not.
       if ((!m.ok || m.msg) && !S.toasts.some((q) => q.text === m.msg)) toast(m.msg, !m.ok);
       return;
+    case 'tag':
+      if (m.a) tags.set(m.a.id, { a: m.a, at: performance.now() });
+      if (S.tag && m.a?.id === S.tag.id) fire('tag');
+      break;
     case 'agent':
       if (wanted !== 'agent') break;
       S.agent = m.a;
@@ -829,7 +864,15 @@ function receive(m: ServerMsg) {
     case 'demo':
       S.demo = m.d;
       break;
+    case 'growth':
+      S.growth = { city: m.city, lots: m.lots };
+      break;
     case 'layer':
+      // Sent on the same scale as the overlay, which goes up to 160 (see layer() in dto.ts).
+      if (m.id === 'value') {
+        S.worth = bin(m.data).map((v) => v / 1.6);
+        fire('tool');
+      }
       if (m.id === S.layerId) {
         S.layer = bin(m.data);
         fire('layer');
@@ -863,7 +906,7 @@ function receive(m: ServerMsg) {
       S.lapse = m.on;
       break;
     case 'chat':
-      S.chat = { id: m.id, wait: false, l: [...S.chat.l, { me: false, text: m.text }].slice(-12) };
+      S.chat = { id: m.id, wait: false, l: [...S.chat.l, { me: false, text: m.text, v: m.v }].slice(-12) };
       break;
     case 'places':
       S.places = m.places;
@@ -969,6 +1012,8 @@ export function setTool(t: Tool | null) {
     S.street = -1;
     S.panel = '';
   }
+  // How high one can go depends on what the ground is worth: read again each time the tool is taken.
+  if (t?.k === 'zone' && climbs(ZONES[t.zone])) send({ t: 'layer', id: 'value' });
   fire('tool');
   notify();
 }
@@ -978,6 +1023,19 @@ export function setLayer(id: string) {
   if (S.layerId) send({ t: 'layer', id: S.layerId });
   fire('layer');
   notify();
+}
+/** What is known of those the mouse has rested on, for a few seconds. */
+export const tags = new Map<number, { a: TagDTO; at: number }>();
+/** The mouse rests on somebody, or on nobody any more. */
+export function hoverOn(id: number, x: number, y: number) {
+  const was = S.tag;
+  if (!id && !was) return;
+  S.tag = id ? { id, x, y } : null;
+  if (id && (was?.id !== id || !tags.has(id)) && performance.now() - (tags.get(id)?.at ?? -1e9) > 4000) {
+    if (tags.size > 200) tags.clear();
+    send({ t: 'tag', id });
+  }
+  fire('tag');
 }
 export function openAgent(id: number) {
   wanted = 'agent';
@@ -1037,3 +1095,11 @@ setInterval(() => {
 }, 2500);
 
 export { TICKS_PER_DAY };
+
+/** The view tells how far it is with the building of the town. */
+export function waking(v: number) {
+  const to = v >= 1 ? 1 : Math.max(0, Math.floor(v * 25) / 25);
+  if (to === S.waking) return;
+  S.waking = to;
+  notify();
+}

@@ -24,7 +24,6 @@ import {
   OUTINGS,
   peril,
   type Rest,
-  ROAD_CAPACITY,
   ROAD_TIME,
   regimeAt,
   restOf,
@@ -44,13 +43,14 @@ import { prayers } from './creeds.ts';
 import { cycles, rackNear, rides } from './garage.ts';
 import { haven, heldBy } from './garrison.ts';
 import { awaited, betroth, eager, enjoyed } from './gatherings.ts';
-import { crash, crashRisk, streets } from './hazards.ts';
+import { crash, crashRisk, shaken, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
 import { lever } from './levers.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { marching, of } from './marches.ts';
 import { marvelsOf } from './marvels.ts';
+import { drawn, saw } from './onlookers.ts';
 import { goingOut, outingHour, party, pay, stay } from './outings.ts';
 import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
@@ -65,8 +65,11 @@ import { calling, invited } from './speech.ts';
 import { refuge } from './squats.ts';
 import { escort } from './stars.ts';
 import { away } from './strikes.ts';
+import { spend } from './till.ts';
 import { onTrail, trailCall } from './trails.ts';
 import { harden, shift } from './views.ts';
+import { booked, care, hasRoom, isWard } from './wards.ts';
+import { dread, haunted } from './witness.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
 /**
@@ -122,6 +125,8 @@ const TOGETHER = new Set<Act>(['leisure', 'social', 'shop', 'beach', 'worship', 
 
 /** A week of sales is made in the five or six days when the shop is open and its staff there. */
 const OPEN_WEEK = 1.25;
+/** Offices close two days in seven, and their graduates cost more: a day at the desk must bring in the rest. */
+const DESK_WEEK = 1.45;
 /** Days when a team stays at home: the place is shut, or it is the turn of this one to rest while others keep it open. */
 function resting(a: Agent, b: Building, day: number, rest: Rest): boolean {
   if (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ') return rest > 0;
@@ -135,8 +140,10 @@ function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building, far: n
   const n = Math.min(list.length, 7);
   for (let k = 0; k < n; k++) {
     const b = list.length <= 7 ? list[k] : w.rng.pick(list);
-    const d = from ? Math.abs(b.x - from.x) + Math.abs(b.y - from.y) : 0;
+    let d = from ? Math.abs(b.x - from.x) + Math.abs(b.y - from.y) : 0;
     if (!b.on || (ok && !ok(b, d))) continue;
+    // A place where something happened to them is further away than it looks; one they loved is closer.
+    if (scared) d -= dread(w, a, b) * 0.6;
     if (d < bd) {
       bd = d;
       best = b;
@@ -144,6 +151,10 @@ function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building, far: n
   }
   return best;
 }
+/** Whoever decides now carries the memory of a place (see `dread`). */
+let scared = false;
+/** What they go to whatever happened there. */
+const BOUND = new Set<Act>(['home', 'sleep', 'eat', 'dog', 'work', 'study', 'clinic', 'shelter', 'jail']);
 const tip = new Float64Array(OUT);
 const isNight = (h: number) => h >= 22 || h < 6;
 /** Breakfast, lunch, dinner: one is hungry at other hours too, but sits down at these. */
@@ -163,6 +174,7 @@ export function decide(w: World, a: Agent) {
     age = w.age(a),
     home = w.buildings.get(a.home) ?? refuge(w, a);
   const little = age < LITTLE;
+  scared = haunted(a);
   // The little ones stay with the parent who took them out, until that parent moves.
   if (little && home && a.at !== home.id && a.act !== 'study' && w.parentAt(a)) {
     go(w, a, a.act, w.buildings.get(a.at) ?? null, 0.5);
@@ -220,13 +232,15 @@ export function decide(w: World, a: Agent) {
     if (b) {
       // Everyone keeps the hours of their trade, give or take an hour.
       const start = SHIFTS[a.shift] + (a.id % 3) * 0.5 - 0.5,
-        off = a.shift !== 'night' && resting(a, b, cal.day, rest);
+        off = a.shift !== 'night' && resting(a, b, cal.day, rest),
+        // Half an hour to sweep up once the shutters are down, and home.
+        shut = b.type === 'com' && a.shift !== 'night' ? (hoursOf(b, rest)?.[1] ?? 48) + 0.5 : 48;
       if (!off && h >= start - 1 && h <= start + 3)
         offer(
           'work',
           72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0),
           workplace(w, a, b),
-          clamp(start + 8.5 - h, 4, 9),
+          Math.min(clamp(start + 8.5 - h, 4, 9), Math.max(1, shut - h)),
         );
     }
   }
@@ -330,7 +344,16 @@ export function decide(w: World, a: Agent) {
       const t = nearest(w, a, prayers(w, a));
       if (t) offer('worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2);
     }
-    if (a.friends.length || a.partner) {
+    const own = a.parents.length || a.kids.length ? relative(w, a, h) : null;
+    if (own && r.chance(cal.weekend ? 0.7 : 0.22))
+      // Sunday lunch at the parents', or an evening at a grown child's: weeks apart weigh more than any friend.
+      offer(
+        'social',
+        (gap(n.social) * (0.55 + a.tr.con * 0.004) + 9 + (cal.weekend ? 8 : 0)) * curfew * late,
+        w.buildings.get(own.home) ?? null,
+        r.range(2, 4),
+      );
+    else if (a.friends.length || a.partner) {
       // Nobody rings at the door of someone who is out, or about to leave: people call first.
       let fb: Building | undefined;
       for (let k = 0; k < 4 && !fb && a.friends.length; k++) {
@@ -344,8 +367,11 @@ export function decide(w: World, a: Agent) {
       if (place) offer('social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew * late, place, r.range(1, 3));
     }
     if (n.health < 60) {
-      const k = nearest(w, a, w.of(a.city, 'clinic'));
-      if (k) offer('clinic', gap(n.health) * 1.5 + 20, k, 1.5);
+      // Many a town has a hospital and no surgery.
+      const [near, big] = [w.of(a.city, 'clinic'), w.of(a.city, 'hospital')],
+        free = (b: Building) => hasRoom(w, b),
+        k = nearest(w, a, near, free) ?? nearest(w, a, big, free) ?? nearest(w, a, big) ?? nearest(w, a, near);
+      if (k) offer('clinic', gap(n.health) * 1.5 + 20, k, free(k) ? 1.5 : 3);
     }
     if (
       age >= 16 &&
@@ -362,6 +388,8 @@ export function decide(w: World, a: Agent) {
     }
     const day = w.gatherings.length ? awaited(w, a) : null;
     if (day) offer('gather', eager(day.g, a), w.buildings.get(day.g.b) ?? null, day.h);
+    const seen = w.sights.length ? drawn(w, a) : null;
+    if (seen) offer('gather', 70 + a.tr.soc * 0.2, seen.b, seen.h);
     const walk = w.marches.length ? marching(w, c, a) : 0;
     if (walk) {
       const hall = w.of(a.city, 'hall')[0];
@@ -424,6 +452,8 @@ export function decide(w: World, a: Agent) {
     const q = what[i],
       k = actIndex(q);
     score[i] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q] ?? 0) + (own[q] ?? 0);
+    // Once bitten: that square, that street, that bar, not tonight.
+    if (scared && where[i] && !BOUND.has(q)) score[i] += dread(w, a, where[i]!);
   }
   // Only the podium matters: no need to sort the rest.
   const one = best(-1, -1),
@@ -522,10 +552,19 @@ function receives(w: World, f: Agent, h: number) {
   const start = SHIFTS[f.shift] - 1.5;
   return h + 2 < start || h > start + 5;
 }
+/** Somebody of the family who lives elsewhere in town and is in: a parent, or a child who has left home. */
+function relative(w: World, a: Agent, h: number): Agent | null {
+  const near: Agent[] = [];
+  for (const id of [...a.parents, ...a.kids]) {
+    const f = w.agents.get(id);
+    if (f?.home && f.home !== a.home && f.city === a.city && w.buildings.has(f.home) && receives(w, f, h)) near.push(f);
+  }
+  return near.length ? w.rng.pick(near) : null;
+}
 /** The friend one is on the way to see stays in: at least until the guest has sat down for a while. */
 function expected(w: World, a: Agent, b: Building, h: number) {
   const until = w.tick + w.onTheWay(a.id) + H;
-  for (const [id] of a.friends) {
+  for (const id of [...a.parents, ...a.kids, ...a.friends.map((f) => f[0])]) {
     const f = w.agents.get(id);
     if (f?.home !== b.id || !receives(w, f, h)) continue;
     if (f.next < until) w.wake(f, until);
@@ -559,6 +598,9 @@ function family(w: World, a: Agent, act: Act, place: Building | null): Agent[] {
     return k && k.home === a.home && k.at === a.at && w.age(k) < LITTLE && k.act !== 'sleep' ? [k] : [];
   });
 }
+/** Cells beyond which a driver takes the car: with something or somebody to carry, and with empty hands. */
+const NEXT_DOOR = 9,
+  A_WALK = 18;
 /** Starts the trip (car, bus or on foot), then the activity. */
 export function go(w: World, a: Agent, act: Act, place: Building | null, hours: number, fromCell = -1) {
   // The beach is no building: people leave the road at its closest street, and come back to it.
@@ -570,6 +612,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
     guards = fromCell < 0 && place ? escort(w, a) : [];
   a.act = act;
   a.since = w.tick;
+  if (act === 'clinic' && place && place.id !== a.at) booked(place);
   let travel = 0;
   // Nothing waits outside for someone who is at home.
   if (a.at === a.home) {
@@ -587,23 +630,28 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         age = w.age(a);
       let len = path.length,
         jam = 0;
-      for (const i of path) if (i < CELLS) jam += w.traffic[i] / ROAD_CAPACITY[w.road[i]];
+      for (const i of path) if (i < CELLS) jam += w.traffic[i] / w.carries(i);
       jam /= len;
       const line = lineFor(w, from, to),
         bus = !!line || (w.cover.transit[from] > 0 && w.cover.transit[to] > 0),
         // Clean-air districts turn old engines away at either end of the trip.
         shut = local(w, from, 'lowEmission') || local(w, to, 'lowEmission');
+      const fair = fairWeather(w, c),
+        moto = rides(a, age),
+        cyclist = cycles(a, age),
+        // Nobody starts a car for the next street, except with children, shopping, bad legs or bad weather.
+        afar = kids.length || h || age > 68 || !fair ? NEXT_DOOR : A_WALK;
       const wantCar =
         a.car &&
-        len > 9 &&
+        len > afar &&
         age >= ADULT &&
+        !(shaken(w, a) && w.rng.chance(0.6)) &&
+        // Whoever likes cycling does, car or not.
+        !(cyclist && fair && !kids.length && len < 26 && w.rng.chance(0.6)) &&
         !((shut || c.policies.includes('lowEmission')) && w.rng.chance(0.5)) &&
         !(c.smog && c.policies.includes('altTraffic') && (a.id + w.day) % 2);
       // Bumper to bumper, or with nowhere to stop at the other end, the bus looks better.
-      const hard = Math.min(0.35, jam * 0.14) + (place && (w.seek.get(place.id) ?? 0) > 2 ? 0.15 : 0),
-        fair = fairWeather(w, c),
-        moto = rides(a, age),
-        cyclist = cycles(a, age);
+      const hard = Math.min(0.35, jam * 0.14) + (place && (w.seek.get(place.id) ?? 0) > 2 ? 0.15 : 0);
       const own = w.rides.get(a.id),
         away = fromCell < 0 && a.at !== a.home;
       let m: TripMode = away
@@ -664,7 +712,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       for (const i of path) {
         // Up on a viaduct nobody meets the streets below.
         const kind = i < CELLS ? w.road[i] : levelOver(w.over[i - CELLS]);
-        if (i < CELLS) jam += w.traffic[i] / ROAD_CAPACITY[kind];
+        if (i < CELLS) jam += w.traffic[i] / w.carries(i, kind);
         time += ROAD_TIME[kind];
         if (load && i < CELLS) w.traffic[i] += load;
       }
@@ -698,7 +746,9 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         crash(w, a, c, spot, rash);
         w.rides.delete(a.id);
         unpark(w, a);
+        // Out on the street, with a helper or waiting for one: no longer in the place they had just left.
         place = null;
+        a.at = 0;
         hours = 3;
         travel = Math.max(1, travel >> 1);
       }
@@ -779,7 +829,7 @@ export function complete(w: World, a: Agent) {
   switch (a.act) {
     case 'eat':
       n.food = clamp(n.food + 62);
-      a.money -= w.age(a) >= ADULT ? 5 : 0;
+      if (w.age(a) >= ADULT) spend(w, a, 5);
       break;
     case 'dog':
       n.fun = clamp(n.fun + 12);
@@ -816,8 +866,11 @@ export function complete(w: World, a: Agent) {
         const till = w.buildings.get(a.job);
         if (till && till.look === YARD && till.type === 'ind')
           till.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a) * dayWork(a, till);
-        else if (b && (b.type === 'ind' || b.type === 'com'))
-          b.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a) * (b.type === 'com' ? OPEN_WEEK : 1);
+        else if (b && (b.type === 'ind' || b.type === 'com' || b.type === 'off'))
+          b.cash +=
+            (26 + a.edu * 9 + a.tr.con * 0.12) *
+            zeal(a) *
+            (b.type === 'com' ? OPEN_WEEK : b.type === 'off' ? DESK_WEEK : 1);
       }
       break;
     case 'study':
@@ -843,6 +896,9 @@ export function complete(w: World, a: Agent) {
           pay(w, a, b);
           n.fun = clamp(n.fun + 14);
           n.social = clamp(n.social + 12);
+          // Some evenings are worth telling, and coming back for.
+          if (n.fun > 70 && r.chance(0.04))
+            remember(w, a, `Un moment inoubliable : ${BUILDINGS[b.type].name}`, 9, w.cellOf(b));
         }
         // Reading for pleasure still teaches something.
         if (b.type === 'library') a.tr.con = clamp(a.tr.con + 0.15);
@@ -881,14 +937,19 @@ export function complete(w: World, a: Agent) {
     case 'social':
       n.social = clamp(n.social + 60);
       n.fun = clamp(n.fun + 22);
-      meet(w, a, 1);
+      if (!reunion(w, a, b)) meet(w, a, 1);
       break;
     case 'clinic':
-      n.health = clamp(n.health + 38);
-      a.money -= 15;
+      if (b && isWard(b)) {
+        const well = care(w, b);
+        n.health = clamp(n.health + 38 * well);
+        if (well < 0.8) remember(w, a, 'Des heures sur un brancard, faute de lit', -9);
+      } else n.health = clamp(n.health + 38);
+      spend(w, a, 15);
       break;
     case 'protest':
-      c.buzz -= 0.6;
+      // One voice among many: a large town has more people in the square, not a worse mayor.
+      c.buzz -= 0.6 * Math.min(1, 300 / Math.max(1, c.pop));
       n.social = clamp(n.social + 10);
       meet(w, a, 0.6);
       if (a.tr.agr > 72 && r.chance(0.02)) {
@@ -901,7 +962,7 @@ export function complete(w: World, a: Agent) {
       }
       break;
     case 'gather':
-      enjoyed(w, a);
+      if (!saw(w, a)) enjoyed(w, a);
       meet(w, a, 0.9);
       break;
     case 'listen':
@@ -969,6 +1030,27 @@ function study(_w: World, a: Agent, c: City) {
     a.tr.con = clamp(a.tr.con + 0.08);
   }
   if (s === 'science') shift(a, 3, -0.1);
+}
+/** A family back round the same table: those who stayed are as glad as the one who came. */
+function reunion(w: World, a: Agent, b?: Building): boolean {
+  if (b?.type !== 'res' || b.id === a.home) return false;
+  const l = [...a.parents, ...a.kids].flatMap((id) => {
+    const f = w.agents.get(id);
+    return f && f.home === b.id && f.at === b.id ? [f] : [];
+  });
+  if (!l.length) return false;
+  for (const f of l) {
+    f.need.social = clamp(f.need.social + 30);
+    f.need.fun = clamp(f.need.fun + 12);
+    if (a.rum.length || f.rum.length) gossip(w, a, f);
+  }
+  a.need.social = clamp(a.need.social + 12);
+  const f = l[0];
+  if (w.age(f) >= CHILD && w.rng.chance(0.06)) {
+    remember(w, a, `Un repas en famille chez ${w.name(f)}`, 10);
+    remember(w, f, `Une visite de ${w.name(a)}`, 11);
+  }
+  return true;
 }
 /** Meets someone present in the same place: friendship, quarrel, and contagion of ideas. */
 function meet(w: World, a: Agent, p: number) {
@@ -1064,7 +1146,7 @@ function doCrime(w: World, a: Agent, c: City, b?: Building) {
   if (b?.res.length) {
     const v = w.agents.get(w.rng.pick(b.res));
     if (v) {
-      remember(w, v, 'Cambriolé·e pendant la nuit', -22);
+      remember(w, v, 'Cambriolé·e pendant la nuit', -22, i);
       shift(v, 1, 6);
     }
   }
@@ -1078,7 +1160,7 @@ export function arrest(w: World, a: Agent, c: City, why: string) {
     a.jail = w.day + Math.round((6 + a.record * 5) * (w.of(c.id, 'courthouse').some((b) => b.on) ? 1.3 : 1));
     c.prisoners++;
     mark(w, a, `Condamné·e à la prison pour ${why}`);
-    remember(w, a, `Condamné·e pour ${why}`, -30);
+    remember(w, a, `Condamné·e pour ${why}`, -30, w.buildings.get(a.at)?.road);
     if (w.rng.chance(0.35)) w.say(c.id, 'crime', `${w.name(a)} écroué·e pour ${why}`, { who: a.id });
   } else remember(w, a, `Arrêté·e puis relâché·e faute de place en prison`, 4);
 }

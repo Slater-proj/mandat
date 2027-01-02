@@ -50,7 +50,7 @@ const NONE: Bastion = { rooms: 0, stuff: 0, reach: 0 };
 const see = (floors: number) => Math.min(1.2, Math.round(Math.max(0, floors - 1) * 15) / 100);
 /** What a building offers to troops. `f`: floors, as drawn. */
 export function bastionOf(b: { type: BType; n: number; lv: number; f: number }): Bastion {
-  if (b.type === 'res' || b.type === 'com' || b.type === 'ind') {
+  if (b.type === 'res' || b.type === 'com' || b.type === 'off' || b.type === 'ind') {
     const wide = b.n > 1 ? 1 : 0;
     return b.type === 'ind'
       ? { rooms: Math.min(MAX_SQUADS, 2 + b.n), stuff: 0, reach: see(2) }

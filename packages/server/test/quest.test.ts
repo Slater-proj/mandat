@@ -75,7 +75,8 @@ describe('contenu des objectifs', () => {
     );
   });
   it('chaque monument se mérite, et chaque ambition a un but', () => {
-    const wonders = Object.entries(BUILDINGS).filter(([, d]) => d.cat === 'wonder');
+    // A prototype is no reward: a town draws as many as it finds materials.
+    const wonders = Object.entries(BUILDINGS).filter(([k, d]) => d.cat === 'wonder' && k !== 'proto');
     expect(wonders.length).toBe(Object.keys(GIFTS).length);
     for (const k of FEAT_KEYS) expect(featOf(k).aims.length > 0 || k === 'truth').toBe(true);
     for (const k of SCENARIO_KEYS) {

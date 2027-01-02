@@ -94,7 +94,7 @@ export function lookout(p: Plot) {
       k.add(g, col);
     };
   p.ground('#cfcabb');
-  p.park(0, 0.68, 1.42, 0.42).open();
+  p.park(0, 0.75, 1.42, 0.38).open();
   // Plinth of rough stone, floor, glass room between slim posts.
   turned(
     k,

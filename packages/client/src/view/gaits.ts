@@ -3,6 +3,15 @@
 /** What a figure does, told to the shader by its height compared with its width. */
 export const GAIT = { stand: 1, walk: 1.01, run: 1.02, cheer: 1.03 };
 /**
+ * How a leg swings with the phase of the step: back at an even pace while the foot is down, so that it stays where it was
+ * put, then forward through the air. Between -1 and 1. The shader of the animals reads the same two numbers.
+ */
+export const CREST = 0.998,
+  EVEN = 1 / Math.asin(CREST);
+export const swing = (q: number) => Math.asin(Math.sin(q) * CREST) * EVEN;
+/** Phase of the step gained over a distance, for a leg that reaches `reach` either side of its hip. */
+export const tread = (way: number, reach: number) => way / (Math.max(1e-4, reach) * CREST * EVEN);
+/**
  * One scale for everybody: a car is 4.4 m long and a person 1.75 m tall, on a cell of about fourteen metres. The simple
  * figure and the vehicles were modelled at other sizes; these factors bring them together.
  */

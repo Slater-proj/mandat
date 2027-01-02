@@ -472,7 +472,7 @@ function angkor(c: Carver) {
   for (let s = 0; s < 4; s++) {
     const [x, , z] = flat(0, 0, (s * Math.PI) / 2)(0, 0, 2.2),
       wide = s % 2 ? 0 : 1;
-    k.box(x, 0.012, z, wide ? 4.86 : 0.44, 0.016, wide ? 0.44 : 3.98, WATER, 0.1);
+    k.box(x, 0.012, z, wide ? 4.86 : 0.44, 0.016, wide ? 0.44 : 3.98, WATER);
   }
   k.box(0, 0.02, 1.95, 0.42, 0.05, 1, '#b0a999');
   for (const s of [-1, 1]) {
@@ -1296,10 +1296,10 @@ function taj(c: Carver) {
   // Garden: the long pool, its paths, rows of cypresses.
   k.box(0, 0.012, 1.22, 0.86, 0.02, 2.4, '#d9c4a0')
     .box(0, 0.03, 1.22, 0.34, 0.012, 2.3, '#efeadd')
-    .box(0, 0.036, 1.22, 0.27, 0.012, 2.24, WATER, 0.15);
+    .box(0, 0.036, 1.22, 0.27, 0.012, 2.24, WATER);
   k.box(0, 0.012, 1.22, 4.7, 0.018, 0.34, '#d9c4a0')
     .box(0, 0.03, 1.22, 0.62, 0.03, 0.62, '#efeadd')
-    .box(0, 0.052, 1.22, 0.4, 0.012, 0.4, WATER, 0.15);
+    .box(0, 0.052, 1.22, 0.4, 0.012, 0.4, WATER);
   for (let i = 0; i < 8; i++)
     for (const s of [-1, 1]) {
       const z = 0.28 + i * 0.29;

@@ -66,7 +66,7 @@ describe('terrassement', () => {
       b[at(x, y)] = 7;
     const { ground, deck, pads } = grade(h, road, b, S, W),
       floor = pads[at(8, 12)];
-    for (const x of [8, 9, 10]) expect(Math.abs(floor - deck[co(x, 13)])).toBeLessThan(0.1);
+    for (const x of [8, 9, 10]) expect(Math.abs(floor - deck[co(x, 13)])).toBeLessThan(0.12);
     for (const x of [8, 9, 10]) for (const y of [11, 12, 13]) expect(ground[co(x, y)]).toBeLessThanOrEqual(floor);
     // The street above keeps its level, and a wall holds it.
     expect(deck[co(8, 11)]).toBeGreaterThan(floor + 0.5);

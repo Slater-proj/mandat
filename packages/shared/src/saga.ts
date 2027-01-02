@@ -215,6 +215,20 @@ export const MISSIONS = {
 >;
 export type MissionId = keyof typeof MISSIONS;
 export const MISSION_IDS = Object.keys(MISSIONS) as MissionId[];
+/**
+ * What each thing in orbit earns in a day, in euros: rights of broadcast, forecasts, pictures of fields and forests, other
+ * people's satellites carried up, metals sold. A programme pays itself back in about five years.
+ */
+const PAY: Partial<Record<MissionId, number>> = {
+  sputnik: 130,
+  meteo: 260,
+  relay: 340,
+  watch: 210,
+  station: 520,
+  giant: 900,
+  moon: 380,
+};
+export const orbitPay = (m: MissionId) => PAY[m] ?? 0;
 /** Odds that a launch goes well: practice counts, and every failure teaches something. */
 export const launchOdds = (mind: number, flights: number, fails: number) =>
   Math.min(0.98, 0.79 + mind * 0.02 + flights * 0.02 + fails * 0.05);

@@ -33,6 +33,7 @@ import {
 } from '@mandat/shared';
 import { award, firmName, firmOf, offersFor, onAccident, onDone, staffOf } from './builders.ts';
 import { cutOff, priceNow } from './economy.ts';
+import { patch } from './matter.ts';
 import { no, ok, type Result } from './result.ts';
 import { send } from './trucks.ts';
 import { consume } from './works.ts';
@@ -363,6 +364,7 @@ export function settle(w: World, b: Building) {
 export function finish(w: World, b: Building, s: Site, forced: boolean) {
   b.site = undefined;
   if (s.k === 'mend') {
+    patch(w, b, b.hp < 75);
     b.wear = 0;
     b.hp = Math.max(b.hp, 100);
   }

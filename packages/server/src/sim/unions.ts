@@ -95,7 +95,7 @@ function weigh(w: World, c: City, k: DemandId): number {
       // What the tills hold for each employee.
       let cash = 0,
         n = 0;
-      for (const t of ['com', 'ind'] as const)
+      for (const t of ['com', 'ind', 'off'] as const)
         for (const b of w.of(c.id, t)) {
           cash += Math.max(0, b.cash);
           n += b.work.length;
@@ -120,7 +120,7 @@ const serving = (w: World, c: City) =>
 /** Wage under which a quarter of the private employees live. */
 function low(w: World, c: City): number {
   const l: number[] = [];
-  for (const t of ['com', 'ind'] as const)
+  for (const t of ['com', 'ind', 'off'] as const)
     for (const b of w.of(c.id, t))
       for (const id of b.work) {
         const a = w.agents.get(id);
@@ -323,7 +323,7 @@ function grant(w: World, c: City, k: DemandId): string {
       for (const b of w.of(c.id, 'police')) b.fund = 2;
       return '';
     case 'share':
-      for (const t of ['com', 'ind'] as const)
+      for (const t of ['com', 'ind', 'off'] as const)
         for (const b of w.of(c.id, t)) {
           const n = b.work.length,
             sum = n ? Math.max(0, b.cash) * 0.45 : 0;

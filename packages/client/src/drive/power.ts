@@ -24,6 +24,24 @@ export function grade(name: string, ms: number, mobile: boolean): Level {
   const l = ms > 70 ? 1 : ms > 22 ? 2 : 3;
   return Math.min(l, WEAK.test(name) ? 1 : 3, mobile ? 2 : 3) as Level;
 }
+const KEY = 'mandat.street';
+/** What this card turned out to hold in the street, the last times: the next walk starts there, without trying higher. */
+export function recall(card: string): Level {
+  try {
+    const q = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { card?: string; level?: number };
+    if (q.card === card && q.level !== undefined && q.level >= 1 && q.level <= 3) return q.level as Level;
+  } catch {
+    // A note nobody can read is no note.
+  }
+  return 3;
+}
+export function learn(card: string, level: Level) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ card, level }));
+  } catch {
+    // No room, or not allowed: the next walk finds out again.
+  }
+}
 let known: Power | null = null;
 /** Measured once: the picture of a busy fragment shader, then one pixel read back so that the card has to finish. */
 export function measure(mobile: boolean): Power {

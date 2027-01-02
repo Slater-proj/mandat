@@ -1,6 +1,7 @@
 /** Buildings added in 0.3, construction sites, animals and rescue vehicles. Same kit as models.ts. */
 
 import * as T from 'three';
+import { Carver } from './carve.ts';
 import { cop, finely, utility } from './fleet.ts';
 import { rod } from './forge.ts';
 import { engine, plough } from './lorries.ts';
@@ -54,9 +55,10 @@ export function place(k: Kit, type: string): boolean {
       k.tree(-0.85, -0.86, 1.5).tree(0.88, -0.88, 1.4, '#6fa04f');
       break;
     }
-    case 'vfarm':
+    case 'vfarm': {
       // Ten decks of hanging crops behind glass, a service core, solar roof with its water tank.
       base(k, 0.98, PAVE);
+      const leaves = new Carver(k);
       k.box(0, 0.02, -0.04, 0.56, 1.5, 0.56, '#dfe9ea').box(-0.2, 0.02, -0.29, 0.18, 1.62, 0.16, '#b9c4c6');
       for (let f = 0; f < 7; f++) {
         const y = 0.2 + f * 0.186;
@@ -69,12 +71,14 @@ export function place(k: Kit, type: string): boolean {
           put(0, 0.325, 0.66, 0.026, 0.044, 0.014, '#7c8a8d');
           for (let i = 0; i < 11; i++) {
             const n = (i * 7 + f * 5 + s * 3) % 5,
-              g = new T.SphereGeometry(0.5, 7, 4);
-            g.scale(0.074, 0.05 + n * 0.008, 0.06);
-            g.translate(-0.3 + i * 0.06, y + 0.05 + n * 0.003, 0.325 - (n % 2) * 0.008);
-            g.rotateY((s * Math.PI) / 2);
-            g.translate(0, 0, -0.04);
-            k.add(g, ['#6fb04f', '#86bd5c', '#5b9a4a', '#9cc765', '#79a848'][n]);
+              [u, v] = [-0.3 + i * 0.06, 0.325 - (n % 2) * 0.008];
+            leaves.tuft(
+              u * c + v * q,
+              y + 0.044 + n * 0.003,
+              -0.04 - u * q + v * c,
+              0.031 + n * 0.003,
+              ['#6fb04f', '#86bd5c', '#5b9a4a', '#9cc765', '#79a848'][n],
+            );
           }
           for (let i = 0; i < 4; i++) put(-0.255 + i * 0.17, 0.283, 0.01, 0.17, 0.008, 0.014, '#aab7ba');
         }
@@ -103,6 +107,7 @@ export function place(k: Kit, type: string): boolean {
         k.box(x, y, 0.37, 0.046, 0.03, 0.04, c).box(x, y + 0.03, 0.37, 0.04, 0.008, 0.034, '#7ab24f');
       k.tree(0.41, 0.42, 0.9).tree(-0.4, 0.42, 0.8);
       break;
+    }
     case 'lumber':
       base(k, 0.98, EARTH);
       k.box(-0.18, 0.02, -0.2, 0.5, 0.26, 0.42, '#8a5f3c').box(-0.18, 0.02, 0.012, 0.36, 0.2, 0.01, '#2c2520');

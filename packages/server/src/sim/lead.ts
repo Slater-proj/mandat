@@ -21,6 +21,7 @@ import {
   OPEN_AIR,
   PARAPETS,
   type Parapet,
+  TICKS_PER_DAY,
   UNITS,
   VETERANCY,
   vetOf,
@@ -98,14 +99,25 @@ export function veiled(w: World, u: { x: number; y: number }): boolean {
   if (l[0].until <= w.beat) l.shift();
   return l.some((q) => q.until > w.beat && Math.hypot(q.x - u.x, q.y - u.y) < WIDE);
 }
-/** Sandbags piled up by led engineers, one heap in a cell. They last as long as the server runs. */
-const heaps = new WeakMap<World, Map<number, Heap>>();
-type Heap = Pick<Parapet, 'x' | 'y' | 'a' | 'long' | 'wide'>;
+/** Sandbags piled up by led engineers, one heap in a cell. They outlive the fight, and the town clears them afterwards. */
+export interface Heap extends Pick<Parapet, 'x' | 'y' | 'a'> {
+  i: number;
+  until: number;
+}
 const BUILD = 40,
-  HEAPS = 24;
+  HEAPS = 24,
+  /** Days a heap stays once nobody fights any more. */
+  STAY = 20;
+const bare = (w: World, i: number) => !(w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.isWater(i));
+/** Every so often: sandbags go when something is built there, or long after the war. */
+export function heapsTick(w: World) {
+  if (!w.heaps.length) return;
+  if (w.wars.length) for (const h of w.heaps) h.until = w.tick + STAY * TICKS_PER_DAY;
+  w.heaps = w.heaps.filter((h) => h.until > w.tick && bare(w, h.i));
+}
 const heaped = (w: World, x: number, y: number) => {
-  for (const h of heaps.get(w)?.values() ?? []) if (gapTo(h, x, y) < HUG) return true;
-  return false;
+  const { long, wide } = PARAPETS.bags;
+  return w.heaps.some((h) => gapTo({ ...h, long, wide }, x, y) < HUG);
 };
 const ground = (w: World): Ground => ({
   at: w.at,
@@ -247,12 +259,9 @@ function pile(w: World, u: Unit, l: Lead, a: number): Result {
     Y = Math.floor(y),
     i = inMap(X, Y) ? idx(X, Y) : -1;
   if (u.k !== 'eng' || w.beat < l.build || u.sup > 0.6) return no('');
-  if (i < 0 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.isWater(i))
-    return no('Pas de place pour un muret ici');
-  const h = heaps.get(w) ?? new Map<number, Heap>();
-  heaps.set(w, h);
-  if (h.size >= HEAPS) h.delete(h.keys().next().value!);
-  h.set(i, { x, y, a, long: PARAPETS.bags.long, wide: PARAPETS.bags.wide });
+  if (i < 0 || !bare(w, i)) return no('Pas de place pour un muret ici');
+  w.heaps = w.heaps.filter((h) => h.i !== i).slice(1 - HEAPS);
+  w.heaps.push({ i, x, y, a, until: w.tick + STAY * TICKS_PER_DAY });
   l.build = w.beat + BUILD;
   return ok('');
 }

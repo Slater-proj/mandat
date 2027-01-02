@@ -11,6 +11,7 @@ import { NAMES } from '../view/pilot.ts';
 import type { View } from '../view/view.ts';
 import type { Cab, Thumb } from '../view/yard.ts';
 import { eur } from './bits.tsx';
+import { Talk } from './power.tsx';
 import { War } from './war.tsx';
 
 type Pad = Parameters<View['pilot']['press']>[0];
@@ -159,6 +160,7 @@ const WAYS: Record<string, [string, string]> = {
 };
 const TAPS: Partial<Record<Tap['id'], JSX.Element>> = {
   act: <I.Grab />,
+  dig: <I.Shovel />,
   arm: <I.Repeat />,
   spin: <I.Vibrate />,
   tool: <I.Wrench />,
@@ -374,6 +376,23 @@ export function Controls({ view }: { view: View }) {
             </small>
           )}
         </div>
+        {d.fleet.length > 1 && (
+          <nav class="fleet" aria-label="Engins du chantier">
+            {d.fleet.map((m) => (
+              <button
+                type="button"
+                key={m}
+                class={cab && m === d.machine ? 'on' : ''}
+                aria-pressed={!!cab && m === d.machine}
+                title={USES[m]}
+                onClick={() => p.ride(m)}
+              >
+                {!touch && MACHINES.indexOf(m) < 9 && <kbd>{MACHINES.indexOf(m) + 1}</kbd>}
+                {NAMES[m]}
+              </button>
+            ))}
+          </nav>
+        )}
         <div class="ends">
           <button type="button" class="btn" disabled={d.busy} onClick={() => p.finish(true)}>
             <I.Check size={18} />
@@ -386,28 +405,12 @@ export function Controls({ view }: { view: View }) {
           )}
         </div>
       </header>
-      {d.fleet.length > 1 && (
-        <nav class="fleet" aria-label="Engins du chantier">
-          {d.fleet.map((m) => (
-            <button
-              type="button"
-              key={m}
-              class={cab && m === d.machine ? 'on' : ''}
-              aria-pressed={!!cab && m === d.machine}
-              title={USES[m]}
-              onClick={() => p.ride(m)}
-            >
-              {!touch && MACHINES.indexOf(m) < 9 && <kbd>{MACHINES.indexOf(m) + 1}</kbd>}
-              {NAMES[m]}
-            </button>
-          ))}
-        </nav>
-      )}
       {d.prompt && !touch && (
         <p class="prompt" role="status">
           <kbd>{cap('KeyB')}</kbd> {d.prompt}
         </p>
       )}
+      {!yard && !war && <Offers view={view} touch={touch} />}
       {yard && plan && seat ? (
         <>
           {touch && (
@@ -448,9 +451,9 @@ export function Controls({ view }: { view: View }) {
                       class={`pad ${t.id === 'right' || (t.id === 'spin' && cab?.spin) ? 'hot' : ''}`}
                       key={t.id}
                       aria-label={t.label}
-                      onPointerDown={() => t.id === 'act' && yard.held.set('act', 1)}
-                      onPointerUp={() => t.id === 'act' && yard.held.delete('act')}
-                      onPointerCancel={() => yard.held.delete('act')}
+                      onPointerDown={() => (t.id === 'act' || t.id === 'dig') && yard.held.set(t.id, 1)}
+                      onPointerUp={() => yard.held.delete(t.id)}
+                      onPointerCancel={() => yard.held.delete(t.id)}
                       onContextMenu={(e) => e.preventDefault()}
                       onClick={() => yard.tap(t.id)}
                     >
@@ -519,6 +522,29 @@ export function Controls({ view }: { view: View }) {
         </ul>
       )}
     </section>
+  );
+}
+/** What can be done to whoever is there, or at the door, and the conversation under way. */
+function Offers({ view, touch }: { view: View; touch: boolean }) {
+  const l = view.pilot.street.offers();
+  return (
+    <>
+      {l.length > 0 && (
+        <nav class="offers" aria-label="Que faire ici">
+          {l.map((o, i) => (
+            <button type="button" key={o.text} onClick={o.run}>
+              {!touch && <kbd>{i + 1}</kbd>}
+              {o.text}
+            </button>
+          ))}
+        </nav>
+      )}
+      {S.agent && (
+        <aside class="card words">
+          <Talk key={S.agent.id} a={S.agent} />
+        </aside>
+      )}
+    </>
   );
 }
 /** Said before, not after: this mode asks for a real graphics card. */

@@ -23,6 +23,8 @@ const grown = (() => {
     c.money = 60_000;
     c.dirt = 0;
     c.policies = c.policies.filter((p) => !['press', 'freePress', 'transparency'].includes(p));
+    // Nor any article of its charter about the press: the tests add it when they need it.
+    c.charter.articles = c.charter.articles.filter((a) => a.id !== 'press');
     c.press = { l: [], dig: null, noise: 0 };
     return { w, c };
   };

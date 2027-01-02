@@ -29,15 +29,18 @@ export interface Wear {
   garb: Garb;
   /** 0 poor, 1 in between, 2 rich. */
   means: 0 | 1 | 2;
+  /** Two children or more at home: they need seats, and a boot. */
+  brood?: boolean;
 }
 /** Never zero: zero says that somebody is gone. */
 export const packWear = (q: Wear): number =>
-  1 | (+q.woman << 1) | (q.age << 2) | (GARBS.indexOf(q.garb) << 4) | (q.means << 8);
+  1 | (+q.woman << 1) | (q.age << 2) | (GARBS.indexOf(q.garb) << 4) | (q.means << 8) | (+!!q.brood << 10);
 export const wearOf = (n: number): Wear => ({
   woman: !!(n & 2),
   age: ((n >> 2) & 3) as AgeBand,
   garb: GARBS[(n >> 4) & 15] ?? 'plain',
   means: Math.min(2, (n >> 8) & 3) as 0 | 1 | 2,
+  brood: !!(n & 1024),
 });
 /** Clothes that stay at work, or on the way there. */
 export const ON_DUTY: ReadonlySet<Garb> = new Set<Garb>([
@@ -65,6 +68,7 @@ export const TRADE: Partial<Record<BType, Garb>> = {
   radar: 'soldier',
   sam: 'soldier',
   hall: 'suit',
+  off: 'suit',
   courthouse: 'suit',
   exchange: 'suit',
   farm: 'farmer',

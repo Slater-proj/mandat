@@ -12,6 +12,7 @@ import {
   CLASSES,
   CRAFT_IDS,
   CROOKS,
+  chargeable,
   cx,
   cy,
   type DebateDTO,
@@ -29,11 +30,14 @@ import {
   ORIGINS,
   type PersonLine,
   type PurseId,
+  protoName,
   RES_NAMES,
+  ROAD_CAPACITY,
   ROOTS,
   type RumourDTO,
   SHIFTS,
   type Stock,
+  type TagDTO,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   temper,
@@ -50,15 +54,17 @@ import { bathers, beachOf } from './sim/beach.ts';
 import { isAdult } from './sim/beasts.ts';
 import { mercy, resentment } from './sim/bonds.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
+import { appetite, BUNKER, burns, coalOf } from './sim/bunkers.ts';
 import { charterDTO } from './sim/charter.ts';
 import { supplyLayer } from './sim/city.ts';
 import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { creedsDTO } from './sim/creeds.ts';
 import { crisisDTO } from './sim/crises.ts';
+import { riseOf } from './sim/densify.ts';
 import { kindOf } from './sim/districts.ts';
 import { industryDTO, leasePrice } from './sim/economy.ts';
-import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
+import { buildingPrice, classOf, landPrice, settled } from './sim/estate.ts';
 import { patina, rescuePrice, workPrice } from './sim/evolve.ts';
 import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
@@ -72,10 +78,13 @@ import { goalProgress } from './sim/lives.ts';
 import { levelOf, officers, present } from './sim/marches.ts';
 import { pressDTO } from './sim/media.ts';
 import { helpFor } from './sim/meet.ts';
+import { tight } from './sim/narrow.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
 import { officeOf } from './sim/office.ts';
+import { blastDTO, sightsDTO } from './sim/onlookers.ts';
 import { parkingOf } from './sim/parking.ts';
+import { plantOf, sunOf } from './sim/plants.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
 import { marked } from './sim/ranger.ts';
@@ -88,11 +97,13 @@ import { slopesOf } from './sim/ski.ts';
 import { ear } from './sim/speech.ts';
 import { planesDTO } from './sim/squadron.ts';
 import { starsDTO } from './sim/stars.ts';
+import { takingsOf } from './sim/takings.ts';
 import { thought } from './sim/thoughts.ts';
 import { walksOf } from './sim/trails.ts';
 import { toll, unionsDTO } from './sim/unions.ts';
 import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
+import { bedsOf, isWard, patients } from './sim/wards.ts';
 import { runningCost, storage } from './sim/works.ts';
 import {
   type Agent,
@@ -131,6 +142,8 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   age: patina(b),
   ext: b.ext,
   gen: b.gen,
+  m: b.mat,
+  ...(b.rag && { rag: 1 as const }),
   look: b.look,
   till: b.why === 'En chantier' && !b.dead ? b.ready : 0,
   long: b.why === 'En chantier' && !b.dead ? siteTicks(b) : 0,
@@ -175,6 +188,7 @@ export const wildDTO = (w: World): WildDTO => ({
     s: q.at,
     u: q.until,
     d: q.done,
+    ...(q.from !== undefined && { f: q.from }),
   })),
   marches: w.marches.map((m) => ({
     i: m.id,
@@ -195,6 +209,7 @@ export const wildDTO = (w: World): WildDTO => ({
     h: [m.hurt, m.fallen, m.cars] as [number, number, number],
   })),
   stars: starsDTO(w),
+  sights: sightsDTO(w),
   gatherings: w.gatherings
     .filter((g) => w.tick >= g.at - TICKS_PER_DAY)
     .map((g) => ({
@@ -221,11 +236,13 @@ export const wildDTO = (w: World): WildDTO => ({
     v: s.answer,
   })),
   wrecks: w.wrecks.map((k) => k.i),
+  heaps: w.heaps.map((h) => [h.x, h.y, h.a]),
+  hulks: w.hulks.map((h) => ({ x: h.x, y: h.y, a: h.a, k: h.k, s: h.at })),
   flood: w.flood,
   dry: r(w.dry),
   snow: r(w.snowpack),
   ice: Math.round(w.ice * 100),
-  ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
+  ruins: w.ruins.map(({ day, ...q }) => ({ ...q, w: r(q.w), age: w.day - day })),
   hamlets: w.hamlets.map(({ since: _, ...h }) => ({ ...h, city: w.owner[idx(h.x, h.y)] - 1 })),
   lore: loreDTO(w),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
@@ -318,6 +335,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     mayorPlayer: c.player > 0,
     founded: c.founded,
     linked: c.linked,
+    matter: c.matter,
     swept: c.policies.includes('snowplows'),
     beach: sand && {
       x: cx(sand.road),
@@ -373,6 +391,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     schooled: c.schooled,
     cover: c.cover,
     power: c.power,
+    ...(sunOf(w, c) && { sun: sunOf(w, c) }),
     water: c.water,
     gas: c.gas,
     air: c.air,
@@ -380,7 +399,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     noise: r(c.noise),
     smog: c.smog,
     fete: c.fete,
-    demand: c.demand.map(r) as [number, number, number],
+    demand: c.demand.map(r) as [number, number, number, number],
     prison: [c.prisoners, c.prisonCap],
     mafia: { name: c.mafia.name, power: r(c.mafia.power) },
     gangs: c.gangs.map((g) => ({
@@ -474,6 +493,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     routes: w.routes.filter((q) => q.city === c.id).map(({ now: _n, live: _l, day: _d, ...q }) => q),
     vision: c.vision,
     gini: c.gini,
+    till: [Math.round((c.till.pay || 1) * 100), Math.round(c.till.aid * 100)],
     classes: c.classes,
     needs: needsDTO(c),
     heirlooms: c.heirlooms,
@@ -536,6 +556,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       tender: c.tender,
       files: c.files.map((f) => fileDTO(w, c, f)),
       projects: c.projects.map(projectDTO),
+      tight: tight(w, c),
       crises: c.crises.map((k) => crisisDTO(c, k)),
       deputy: { ...c.deputy, purse: plain(knack(w, c.deputy.agent), c.deputy.honesty < 30 && c.dirt > 20) },
       cooldowns: Object.fromEntries(
@@ -631,6 +652,23 @@ const line = (w: World, a: Agent): PersonLine => {
                         : 'sans-abri',
   };
 };
+/** What shows when the mouse rests on somebody. */
+export function tagDTO(w: World, a: Agent | undefined): TagDTO | null {
+  if (!a) return null;
+  const b = w.buildings.get(a.at);
+  return {
+    id: a.id,
+    name: w.name(a),
+    age: w.age(a),
+    job: line(w, a).job,
+    act: a.act,
+    at: a.at,
+    home: a.home,
+    place: b ? name(b) : 'Dehors',
+    jail: a.jail > 0,
+    shift: a.job ? `${SHIFTS[a.shift]} h` : '',
+  };
+}
 export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
   if (!a) return null;
   const nm = (id: number): [number, string] => {
@@ -690,7 +728,8 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
     origin: a.origin < 0 ? NATIVE : ORIGINS[a.origin].text,
     story: a.story,
     klass: CLASSES[classOf(w, a)],
-    owns: a.owns.length,
+    owns: a.owns.length + (settled(w, a) && !a.owns.includes(a.home) ? 1 : 0),
+    loan: r(a.loan ?? 0),
     rent: r(w.buildings.get(a.home)?.ask ?? 0),
     goal: a.goal ? GOALS_OF_LIFE[a.goal] : '',
     goalPct: r(goalProgress(w, a)),
@@ -704,6 +743,7 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
 }
 export const name = (b: Building) =>
   tradeOf(b.type, b.lv, b.g, b.look)?.name ??
+  (b.type === 'proto' && b.look ? protoName(b.look) : null) ??
   (b.type === 'res' ? RES_NAMES : null)?.[b.lv - 1] ??
   BUILDINGS[b.type].name;
 export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO | null {
@@ -733,12 +773,21 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     shut: b.shut,
     tunable: isTunable(b.type) && !b.dead && !b.firm,
     output: b.out,
+    plant: b.dead || b.ready > w.tick ? null : plantOf(w, b),
+    takings: b.dead ? [] : takingsOf(w, b),
+    coal: burns(b)
+      ? { n: Math.round(coalOf(b)), all: BUNKER, days: Math.round((coalOf(b) / appetite(b)) * 10) / 10 }
+      : null,
+    beds: isWard(b) && b.on && !b.dead ? { n: patients(b), all: bedsOf(w, b) } : null,
     upkeep: r(runningCost(b, w.cities[b.city])),
     ext: b.ext,
     gen: b.gen,
+    m: b.mat,
+    ...(b.rag && { rag: 1 as const }),
     wear: r(b.wear),
     ruined: b.dead > 0,
     look: b.look,
+    rise: riseOf(w, b),
     works: {
       extend: workPrice(w.cities[b.city], b, 'extend'),
       renew: workPrice(w.cities[b.city], b, 'renew'),
@@ -746,6 +795,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     },
     site: worksiteDTO(w, b),
     listing: listingDTO(w, b),
+    ...(chargeable(b.type, b.lv, b.n, b.f) && b.type !== 'hall' ? { blast: blastDTO(w, w.cities[b.city], b) } : {}),
     home: b.type === 'res' && b.res.length && !b.dead ? homeNeeds(w, b) : null,
     ...(b.type === 'hall' ? { office: officeOf(w, w.cities[b.city]) ?? undefined } : {}),
     residents: L(b.res),
@@ -798,5 +848,9 @@ export function layer(w: World, id: string): Uint8Array | null {
               : id === 'traffic'
                 ? w.traffic
                 : (w.cover as Record<string, Uint8Array>)[id];
-  return src ? Uint8Array.from(src, (v) => Math.min(255, id === 'traffic' ? v * 2.5 : Math.min(v * 1.6, 160))) : null;
+  if (!src) return null;
+  // Red is a full street, whatever the size of the town: a small street of a small town is full at 36.
+  if (id === 'traffic')
+    return Uint8Array.from(src, (v, i) => Math.min(255, (v * 2.5 * ROAD_CAPACITY[1]) / Math.max(1, w.carries(i, 1))));
+  return Uint8Array.from(src, (v) => Math.min(v * 1.6, 160));
 }

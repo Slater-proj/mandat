@@ -980,7 +980,7 @@ function mall(p: Plot) {
     }
   // Fountain in the middle of the aisle, benches, plants.
   k.cyl(0, 0.03, H.z, 0.11, 0.105, 0.026, '#eeece4', 28)
-    .cyl(0, 0.05, H.z, 0.094, 0.094, 0.004, '#4fb3d0', 28, 0.25)
+    .cyl(0, 0.05, H.z, 0.094, 0.094, 0.004, '#4fb3d0', 28)
     .cyl(0, 0.05, H.z, 0.016, 0.01, 0.05, '#eeece4', 14)
     .cyl(0, 0.1, H.z, 0.036, 0.044, 0.01, '#eeece4', 20);
   for (const x of [-1.2, -0.6, 0.6, 1.2]) {
@@ -1026,7 +1026,7 @@ function mall(p: Plot) {
   p.flat(0, f + 0.14, 3.7, 0.24, '#d9d4c6', 1);
   for (let i = 0; i < 6; i++) k.box(-0.13 + i * 0.052, 0.0285, f + 0.35, 0.026, 0.001, 0.16, '#f3f4f2');
   p.park(0.12, 0.98, 3.3, 1.5);
-  for (const z of [0.98]) for (let i = 0; i < 5; i++) p.lamp(-1.3 + i * 0.7, z, 0.42);
+  for (let i = 0; i < 5; i++) p.lamp(-1.3 + i * 0.7, 1.75, 0.42);
   p.row(1.88, 0.3, 1.88, 1.8, 5, 1.1);
 }
 export const VENUE_PLANS: Record<string, (p: Plot) => void> = { bowling, arcade, gym, cinema, range, pitch, mall };

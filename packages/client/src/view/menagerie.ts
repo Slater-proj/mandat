@@ -7,7 +7,7 @@ import { aside } from './squares.ts';
 
 import { ANIMALS, type Animal, BAND, idx, inMap, isGreen, MAP, WATER, type WildDTO, wariness } from '@mandat/shared';
 import { S } from '../state.ts';
-import { LENGTHS, lifelike } from './beasts.ts';
+import { LENGTHS, lifelike, tint } from './beasts.ts';
 import { paddocks } from './estates.ts';
 import { FOLK, furrow, GAIT, stroll, turned } from './gaits.ts';
 import { type Life, SEA } from './life.ts';
@@ -68,11 +68,6 @@ const h1 = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
-/** A tint of its own for each animal: the shader also reads it as its number, so that no two move in step. */
-const tint = (n: number, k = 0.16) =>
-  (Math.round(255 * (1 - k * h1(n))) << 16) |
-  (Math.round(255 * (1 - k * h1(n + 1))) << 8) |
-  Math.round(255 * (1 - k * h1(n + 2)));
 const KEYS = [
   'rabbit',
   'deer',
@@ -109,6 +104,8 @@ const KEYS = [
 const DOGS = [0xc98f5a, 0x3b3430, 0xefe6d8, 0x8a6a4a, 0xb8b2a8, 0x6b4a34, 0xd9b07a],
   CATS = [0x3a3634, 0xd08a45, 0x8f8a84, 0xf0ebe2, 0x6f5a48],
   HENS = [0xb5672f, 0xf3efe6, 0x4a3a34, 0xd9a55a],
+  /** Bay, chestnut, dark bay, brown, nearly black. */
+  HORSES = [0xffffff, 0xffe2c2, 0xb8a89c, 0x8e8078, 0x57504c, 0xe8dccf],
   GOATS = [0xf0ebe0, 0x8a6a4c, 0x5a4a40, 0xc9b190];
 /** The dog of somebody: its model, its size and its coat, for life. */
 const breed = (id: number): ['dog' | 'basset', number, number] => [
@@ -148,6 +145,7 @@ export class Menagerie {
     gait: number,
     c: number,
     rz = 0,
+    who = -1,
   ) {
     // On the ground among the houses, animals go around what is built, or stay out of the picture.
     if (this.v.zoom < 40 && y - this.v.yAt(x, z) < 0.12) {
@@ -155,7 +153,7 @@ export class Menagerie {
       if (!p) return;
       [x, z] = p;
     }
-    this.o.put(k, this.n[k]++, x, y, z, a, s, c, 0, rz, gait);
+    this.o.put(k, this.n[k]++, x, y, z, a, s, c, 0, rz, gait, who);
   }
   private ground = (x: number, z: number) => Math.max(SEA, this.v.yAt(x, z));
   clear() {
@@ -295,8 +293,13 @@ export class Menagerie {
       if (b.mode && dt) {
         const want = turned(Math.atan2(b.tx - b.x, b.tz - b.z) - b.a);
         b.a += Math.max(-1, Math.min(1, want * 2)) * Math.min(1, dt * (b.mode === 2 ? 6 : 3));
-        // It goes where it looks: no crab walk.
-        const v = (b.mode === 2 ? run : walk) * Math.max(0.15, Math.cos(want)) * dt,
+        // It goes where it looks: no crab walk. Left behind by its herd, it makes up the distance on the clock of the town.
+        const late = b.mode === 2 && !man && away > room * 1.8 ? this.v.roam / Math.max(1, this.v.beat) : 1,
+          // Never past the spot it is going to, or it would circle around it.
+          v = Math.min(
+            (b.mode === 2 ? run : walk) * late * Math.max(0.15, Math.cos(want)) * dt,
+            Math.max(0.02, Math.hypot(b.tx - b.x, b.tz - b.z)),
+          ),
           x = b.x + Math.sin(b.a) * v,
           z = b.z + Math.cos(b.a) * v;
         if (this.free(x, z, b.mode === 2, swims) || !this.free(b.x, b.z, true, swims)) [b.x, b.z] = [x, z];
@@ -322,8 +325,10 @@ export class Menagerie {
         b.a,
         size,
         !moving || afloat ? GAIT.stand : b.mode === 2 ? GAIT.run : GAIT.walk,
-        // Horses come in every coat, from grey to black.
-        tint(id, h.k === 'horse' ? 0.62 : 0.16),
+        // Horses come in every coat, each its own for life.
+        tint(id, 0.16, h.k === 'horse' ? HORSES[Math.floor(h1(id * 5.7) * HORSES.length)] : 0xffffff),
+        0,
+        id,
       );
     }
   }
@@ -477,6 +482,8 @@ export class Menagerie {
       lifelike('dog') * 1.35 * this.v.larger,
       p.on && this.v.beat ? GAIT.walk : GAIT.stand,
       0xf4efe4 - (id % 3),
+      0,
+      id * 4 + 1,
     );
   }
   /** Dogs, pigeons of the squares, cattle in their paddock, and the farmer at work. */
@@ -498,6 +505,8 @@ export class Menagerie {
         L[i + 4] * lifelike(k) * size * this.v.larger,
         live ? GAIT.walk : GAIT.stand,
         coat,
+        0,
+        id * 4 + 2,
       );
     }
     for (let i = 0; i < this.flocks.length; i += 3)
@@ -517,6 +526,8 @@ export class Menagerie {
           lifelike('cat') * this.v.larger,
           p.on && live ? GAIT.walk : GAIT.stand,
           CATS[Math.floor(h1(b.id * 9.7) * CATS.length)] + (b.id % 5),
+          0,
+          b.id,
         );
       }
     }
@@ -553,6 +564,8 @@ export class Menagerie {
         lifelike(kind) * size * this.v.larger,
         p.on && live ? GAIT.run : GAIT.stand,
         coat,
+        0,
+        b.id * 4 + 3,
       );
     }
     if (night > 0.6) return;
@@ -590,6 +603,8 @@ export class Menagerie {
           0.62 * big,
           p.on && live ? GAIT.walk : GAIT.stand,
           0x8d95a3 + i * 259,
+          0,
+          id,
         );
     }
   }
@@ -624,6 +639,8 @@ export class Menagerie {
             (0.9 + h1(id + 1) * 0.2) * size * lifelike(k),
             p.on && live ? GAIT.walk : GAIT.stand,
             k === 'goat' ? GOATS[id % 4] : k === 'cow' && b.id % 2 ? 0xc98f62 + i * 257 : tint(id, 0.08),
+            0,
+            id,
           );
         }
         // Hens scratch about in a corner of the meadow, close to one another.
@@ -641,6 +658,8 @@ export class Menagerie {
               size * lifelike('hen'),
               p.on && live ? GAIT.walk : GAIT.stand,
               HENS[id % HENS.length],
+              0,
+              id,
             );
           }
       }

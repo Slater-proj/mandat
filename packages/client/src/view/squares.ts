@@ -192,7 +192,7 @@ function basin(k: Kit, x: number, z: number, r: number, h: number, y = G) {
     STONE,
     48,
   );
-  k.cyl(x, y + h * 0.62, z, r - 0.024, r - 0.024, 0.003, WATER, 40, 0.12);
+  k.cyl(x, y + h * 0.62, z, r - 0.024, r - 0.024, 0.003, WATER, 40);
 }
 /** Steps, then a moulded block: everything in bronze or stone stands on one. Returns the height of its top. */
 function pedestal(k: Kit, w: number, d: number, h: number, c = PALE) {
@@ -355,8 +355,8 @@ export function centrepiece(k: Kit, what: number, r: number, l: { bloom: number;
         STONE,
         36,
       );
-      k.cyl(0, G + 0.1165 * big, 0, 0.068 * big, 0.068 * big, 0.002, WATER, 28, 0.12);
-      k.cyl(0, G + 0.1768 * big, 0, 0.035 * big, 0.035 * big, 0.002, WATER, 20, 0.12);
+      k.cyl(0, G + 0.1165 * big, 0, 0.068 * big, 0.068 * big, 0.002, WATER, 28);
+      k.cyl(0, G + 0.1768 * big, 0, 0.035 * big, 0.035 * big, 0.002, WATER, 20);
       break;
     }
     case 1: {

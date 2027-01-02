@@ -173,6 +173,43 @@ export function bike(rest = false) {
   }
   return rest ? leaning(reduced(k), 0.13) : reduced(k);
 }
+/** An electric scooter: a deck one stands on, two small wheels, a stem that folds. `rest`: on its stand. */
+export function kick(rest = false) {
+  const k = new Kit(),
+    R = 0.11,
+    [front, back] = [0.46, -0.42],
+    head: P = [0, 0.27, 0.385],
+    top: P = [0, 1.06, 0.3];
+  for (const z of [front, back]) {
+    ring(k, 0, R, z, R - 0.026, 0.026, BLACK);
+    pin(k, 0, z, R, 0.062, 0.034, DARK, 14);
+    pin(k, 0, z, R, 0.014, 0.1, STEEL, 8);
+  }
+  // Deck: the battery underneath, a rough mat on top, its edge in the colour of the owner.
+  soft(k, 0, 0.1, 0.0, 0.15, 0.062, 0.6, DARK, 0.018);
+  soft(k, 0, 0.142, 0.0, 0.17, 0.018, 0.62, PAINTED, 0.008);
+  k.box(0, 0.16, 0.0, 0.13, 0.004, 0.54, BLACK);
+  for (const s of [-1, 1]) {
+    tube(k, [s * 0.035, 0.13, -0.28], [s * 0.045, R, back], 0.014, PAINTED, 0.01, 6);
+    tube(k, [s * 0.03, 0.25, 0.4], [s * 0.045, R, front], 0.014, DARK, 0.011, 6);
+    // Bar, grips, brake lever.
+    tube(k, top, [s * 0.13, 1.065, 0.3], 0.013, DARK);
+    tube(k, [s * 0.13, 1.065, 0.3], [s * 0.245, 1.06, 0.285], 0.018, BLACK);
+    tube(k, [s * 0.12, 1.055, 0.33], [s * 0.2, 1.045, 0.335], 0.006, STEEL, 0.006, 4);
+  }
+  // From the deck up to the head, then the stem with the ring it folds at.
+  tube(k, [0, 0.13, 0.27], head, 0.026, PAINTED, 0.024);
+  tube(k, [0, 0.2, 0.41], [0, 0.34, 0.375], 0.024, DARK);
+  tube(k, [0, 0.34, 0.375], top, 0.019, PAINTED, 0.017);
+  tube(k, [0, 0.36, 0.373], [0, 0.42, 0.367], 0.027, STEEL);
+  soft(k, 0, 1.055, 0.305, 0.07, 0.035, 0.06, BLACK, 0.01);
+  k.box(0, 0.92, 0.335, 0.036, 0.036, 0.02, '#fff3c4', 0.45).box(0, 0.2, -0.545, 0.05, 0.026, 0.012, '#e0352b', 0.8);
+  // Mudguards.
+  ring(k, 0, R, back, R + 0.014, 0.008, DARK, 3.4, [1.2, 1.7, 0]);
+  ring(k, 0, R, front, R + 0.014, 0.008, DARK, 3.4, [0.5, 1.5, 0]);
+  if (rest) tube(k, [-0.06, 0.1, 0.1], [-0.15, 0.012, 0.06], 0.009, STEEL);
+  return rest ? leaning(reduced(k), 0.09) : reduced(k);
+}
 /** A roadster, in the colour of its owner. `rest`: on its side stand. */
 export function moto(rest = false) {
   const k = new Kit(),

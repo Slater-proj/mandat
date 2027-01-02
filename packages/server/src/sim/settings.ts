@@ -20,6 +20,7 @@ const FRONTS: Partial<Record<BType, number>> = {
   univ: 10,
   mall: 9,
   com: 5,
+  off: 4,
   res: 1.5,
 };
 /** Buildings around a plot, up to `far` cells from its edge, each with its distance. */

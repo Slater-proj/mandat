@@ -3,6 +3,7 @@
  * with their glazing, brick chimneys, heaps of coal. Drawn once with care, used by every trade. Front towards +z.
  */
 import type { Raw } from './build.ts';
+import { DOOR } from './measures.ts';
 import { letters } from './venues.ts';
 
 type C = string;
@@ -48,11 +49,32 @@ export function gate(k: Raw, x: number, z: number, w: number, h: number, c: C, h
 }
 /** A door for people: two steps, a frame, a pane, a small canopy. */
 export function wicket(k: Raw, x: number, z: number, c: C) {
-  k.box(x, 0.02, z + 0.014, 0.07, 0.008, 0.028, '#c4beb0').box(x, 0.028, z + 0.005, 0.056, 0.112, 0.01, PALE);
-  k.box(x, 0.028, z + 0.009, 0.044, 0.104, 0.006, c).box(x, 0.088, z + 0.0125, 0.026, 0.032, 0.002, '#7f9aa8', {
+  k.box(x, 0.02, z + 0.014, DOOR.w + 0.024, 0.008, 0.028, '#c4beb0').box(
+    x,
+    0.028,
+    z + 0.005,
+    DOOR.w + 0.012,
+    DOOR.h + 0.006,
+    0.01,
+    PALE,
+  );
+  k.box(x, 0.028, z + 0.009, DOOR.w, DOOR.h, 0.006, c).box(x, 0.112, z + 0.0125, 0.034, 0.042, 0.002, '#7f9aa8', {
     glow: 0.3,
   });
-  k.box(x + 0.015, 0.074, z + 0.0135, 0.003, 0.012, 0.004, PALE).box(x, 0.148, z + 0.022, 0.08, 0.005, 0.044, IRON);
+  k.box(x + DOOR.w / 2 - 0.009, 0.096, z + 0.0135, 0.003, 0.012, 0.004, PALE).box(
+    x,
+    0.194,
+    z + 0.022,
+    0.1,
+    0.005,
+    0.05,
+    IRON,
+  );
+}
+/** A French window on a balcony: its frame and two glazed leaves down to the floor. */
+export function sill(k: Raw, x: number, y: number, z: number, c: C) {
+  k.box(x, y, z + 0.002, 0.088, DOOR.h, 0.005, c);
+  for (const q of [-1, 1]) k.box(x + q * 0.019, y + 0.012, z + 0.003, 0.033, DOOR.h - 0.022, 0.006, '#5d7484');
 }
 /** A gable roof with some thickness: it overhangs, has a ridge cap, gutters, their pipes, and a ventilator if long. */
 export function pitched(
@@ -346,24 +368,24 @@ export function blind(k: Raw, x: number, y: number, z: number, w: number, c: C, 
 /** The way into flats or offices: glazed leaves in a frame, a step, a canopy on two rods. `z`: face of the wall. */
 export function porch(k: Raw, x: number, z: number, w: number, c: C, wide = 0.1) {
   k.box(x, 0.02, z + 0.02, wide + 0.05, 0.007, 0.04, '#c4beb0');
-  k.box(x, 0.027, z + 0.004, wide + 0.016, 0.126, 0.008, '#3a4148');
+  k.box(x, 0.027, z + 0.004, wide + 0.016, DOOR.h + 0.012, 0.008, '#3a4148');
   for (const s of [-1, 1]) {
-    k.box(x + (s * wide) / 4, 0.032, z + 0.0085, wide / 2 - 0.006, 0.112, 0.002, '#8fb0bd', { glow: 0.4 });
-    k.box(x + s * 0.007, 0.075, z + 0.012, 0.003, 0.034, 0.004, '#dfe4e6');
+    k.box(x + (s * wide) / 4, 0.032, z + 0.0085, wide / 2 - 0.006, DOOR.h, 0.002, '#8fb0bd', { glow: 0.4 });
+    k.box(x + s * 0.007, 0.09, z + 0.012, 0.003, 0.034, 0.004, '#dfe4e6');
     // Rods from the wall to the edge of the canopy.
     const X = x + s * w * 0.42;
     k.face(
       [
-        [X - 0.0018, 0.166, z + 0.085],
-        [X + 0.0018, 0.166, z + 0.085],
-        [X + 0.0018, 0.2, z],
-        [X - 0.0018, 0.2, z],
+        [X - 0.0018, 0.202, z + 0.085],
+        [X + 0.0018, 0.202, z + 0.085],
+        [X + 0.0018, 0.226, z],
+        [X - 0.0018, 0.226, z],
       ],
       '#8b979d',
     );
   }
-  k.box(x, 0.158, z + 0.05, w, 0.008, 0.1, c).box(x, 0.156, z + 0.1, w, 0.013, 0.004, c);
-  k.box(x, 0.1565, z + 0.05, 0.03, 0.002, 0.016, '#fff0c8', { glow: 0.9 });
+  k.box(x, 0.194, z + 0.05, w, 0.008, 0.1, c).box(x, 0.192, z + 0.1, w, 0.013, 0.004, c);
+  k.box(x, 0.1925, z + 0.05, 0.03, 0.002, 0.016, '#fff0c8', { glow: 0.9 });
 }
 
 /**

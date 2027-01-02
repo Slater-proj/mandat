@@ -14,7 +14,7 @@ export const heading = (way: number) => [Math.PI / 2, -Math.PI / 2, 0, Math.PI][
 
 // --- Traffic lights ----------------------------------------------------------------------------------
 export type Light = 'green' | 'amber' | 'red';
-const PHASE = 7;
+const PHASE = 12;
 /** Colour shown to one axis (0 along x, 1 along z) of a junction. Both are red for a moment between two phases. */
 export function light(i: number, axis: number, sec: number): Light {
   const p = sec / PHASE + (i % 7) * 0.4,
@@ -134,6 +134,18 @@ export function inLine(n: number, k: number) {
     a: back ? Math.PI / 2 : -Math.PI / 2,
   };
 }
+/** Rows on the square of a town hall. */
+const ROWS = 7;
+/** A place on the square in front of a town hall, from the middle outwards, or null once it is full. */
+export function square(n: number, k: number): { x: number; z: number } | null {
+  const step = 0.082,
+    cols = Math.floor((k * 0.86) / step),
+    row = Math.floor(n / cols),
+    c = n % cols,
+    z = k / 2 - 0.06 - ((row * 3) % ROWS) * step;
+  if (row >= ROWS) return null;
+  return { x: (c % 2 ? 1 : -1) * Math.ceil(c / 2) * step + (row % 2 ? step / 2 : 0), z };
+}
 /**
  * Places of a gathering in front of a building `k` cells wide: rows facing it, shoulder to shoulder, no deeper than the
  * street. A large one spreads along the street instead of piling up.
@@ -202,4 +214,27 @@ export function dodge(
     }
   }
   return { go, to };
+}
+
+/** A stretch of street with room for one car abreast, and somebody who lets one side through after the other. */
+export interface Narrow {
+  x: number;
+  z: number;
+  half: number;
+  /** Side let through: 0 towards the south or the east, 1 the other way, -1 nobody while it empties. */
+  side: 0 | 1 | -1;
+}
+export const headed = (v: { dx: number; dz: number }): 0 | 1 => (v.dx + v.dz > 0 ? 0 : 1);
+/** Where a vehicle is seen from such a stretch: still before it, in it, or neither. `f`: distance to its middle. */
+export function abreast(v: Rolling, o: Narrow): { f: number; at: 'before' | 'in' | '' } {
+  const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,
+    aside = Math.abs((o.z - v.z) * v.dx - (o.x - v.x) * v.dz);
+  if (aside > 0.45 || f < -o.half - v.len / 2 || f > o.half + 2.6) return { f, at: '' };
+  return { f, at: f > o.half + v.len / 2 + 0.05 ? 'before' : 'in' };
+}
+/** Speed allowed in front of it: those who are not called wait where the others have room to come out. */
+export function told(v: Rolling, o: Narrow): number {
+  const { f, at } = abreast(v, o);
+  if (at !== 'before' || o.side === headed(v)) return 9;
+  return Math.max(0, f - o.half - v.len / 2 - GIVE) * 3;
 }

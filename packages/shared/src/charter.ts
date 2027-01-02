@@ -157,7 +157,7 @@ export const ARTICLES = {
     text: 'La ville garde toujours de quoi vivre deux jours, et n’emprunte qu’à la mesure de ses recettes.',
     good: ['Emprunts un tiers moins chers', 'Une réserve qui dort, prête pour les mauvais jours'],
     bad: [
-      'Deux jours de dépenses restent bloqués : pas de chantier avec cette somme, sauf énergie et eau',
+      'Deux jours de dépenses restent bloqués : pas de chantier avec cette somme, sauf eau, énergie, services et sécurité',
       'On ne peut emprunter que la moitié de l’habituel',
     ],
     vec: { liberty: 26, security: 6, social: -24 },

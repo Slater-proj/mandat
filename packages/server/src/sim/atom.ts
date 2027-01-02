@@ -12,6 +12,7 @@ import { no, ok, type Result } from './commands.ts';
 import { abyss } from './crater.ts';
 import { rel } from './crises.ts';
 import { grudge } from './heritage.ts';
+import { loseCars } from './hulks.ts';
 import { has } from './levers.ts';
 import { flown } from './orbit.ts';
 import { remember } from './people.ts';
@@ -138,8 +139,9 @@ export function detonate(w: World, x: number, y: number, by: number) {
   for (const b of [...w.buildings.values()]) {
     const d = d2(mid(b), { x, y });
     if (d > reach || !w.buildings.has(b.id)) continue;
+    loseCars(w, b, d < core ? 0.95 : 0.7 * (1 - (d - core) / (reach - core)), 'burnt');
     if (b.type === 'hall') b.hp = 8;
-    else if (d < core) w.wreck(b);
+    else if (d < core) w.wreck(b, 'soufflé par la bombe');
     else {
       hurt(w, b, 130 * (1 - (d - core) / (reach - core)), by);
       if (w.buildings.has(b.id) && w.rng.chance(0.35)) b.fire = Math.max(1, b.fire);

@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run lint
@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       matrix: { shard: [1, 2, 3, 4] }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test -- --shard=${{ matrix.shard }}/4
@@ -42,8 +42,8 @@ jobs:
       fail-fast: false
       matrix: { seed: [3, 7, 42] }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run sim -- --years 5 --every 5 --seed ${{ matrix.seed }} --check
@@ -65,15 +65,15 @@ jobs:
           - { run: solid, cmd: npm run e2e -- solide }
           - { run: gestures, cmd: npm run gestes }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm i --no-save --no-audit --no-fund playwright@1.63.0
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run build
       - run: ${{ matrix.cmd }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: screenshots-${{ matrix.run }}
@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: docker build -t mandat .
       - name: The container answers on a small machine without a graphics card, stops cleanly and saves
         run: |
@@ -116,8 +116,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - name: The launcher installs, builds, starts, answers and saves
         shell: cmd
@@ -135,7 +135,7 @@ jobs:
           call mandat.bat --check
           if errorlevel 1 exit /b 1
           rmdir /s /q data
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: mandat-windows
           path: portable

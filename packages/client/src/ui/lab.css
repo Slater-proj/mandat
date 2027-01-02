@@ -309,3 +309,72 @@
     font-size: 0.68rem;
   }
 }
+/* What walls are made of. */
+.walls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+.walls li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.walls li.on {
+  outline: 2px solid var(--accent, #1e4fa3);
+}
+.walls li.far {
+  opacity: 0.6;
+}
+.walls i {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 7px;
+  background: #b9b7af;
+}
+.walls small {
+  display: block;
+}
+.walls .w-0 {
+  background:
+    repeating-linear-gradient(90deg, #0003 0 2px, #0000 2px 8px),
+    linear-gradient(100deg, #7a5a3c 45%, #8f969a 45% 72%, #8a4a2c 72%);
+}
+.walls .w-1 {
+  background:
+    repeating-linear-gradient(0deg, #6b5a4055 0 1px, #0000 1px 11px),
+    repeating-linear-gradient(90deg, #6b5a4055 0 1px, #cdbd9d 1px 17px);
+}
+.walls .w-3 {
+  background:
+    repeating-linear-gradient(0deg, #59646c 0 2px, #0000 2px 12px),
+    repeating-linear-gradient(90deg, #59646c 0 2px, #9fc0d2 2px 12px);
+}
+.walls .w-timber {
+  background: repeating-linear-gradient(90deg, #6d4a2c 0 1px, #c9a57c 1px 6px);
+}
+.walls .w-solar {
+  background:
+    repeating-linear-gradient(0deg, #6b7f93 0 1px, #0000 1px 15px),
+    repeating-linear-gradient(90deg, #6b7f93 0 1px, #1b3557 1px 11px);
+}
+.walls .w-living {
+  background:
+    radial-gradient(circle at 30% 30%, #9cbb63 0 18%, #0000 40%),
+    radial-gradient(circle at 75% 65%, #3c6132 0 20%, #0000 45%), #5f7d4a;
+}
+.walls .w-ceramic {
+  background:
+    radial-gradient(circle at 50% 0, #eef1ee 58%, #a9b8bb 62%, #0000 64%) 0 0 / 12px 10px,
+    #dfe8ea;
+}
+.walls .w-aura {
+  background: linear-gradient(120deg, #e6dff0, #c9e6ea 45%, #fff 50%, #c9e6ea 55%, #dcebdf);
+}

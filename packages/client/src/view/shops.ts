@@ -61,11 +61,11 @@ function shell(k: Raw, L: Look, wall: C, w: number, d: number, floors: number, f
   return z + d / 2;
 }
 /** Large hall for the shops of a city: tall windows below, plain walls above. */
-function hall(k: Raw, w: number, d: number, h: number, wall: C, front: C, flat = true) {
-  k.box(0, 0.02, -0.06, w, h, d, wall, { top: '#c9c6bd' });
-  k.box(0, 0.02, -0.06 + d / 2 + 0.008, w * 0.92, 0.19, 0.016, front, { win: { k: 3, u: 5, v: 1 } });
-  if (flat) k.rim(0, 0.02 + h, -0.06, w, d, front, 0.03, 0.02);
-  return -0.06 + d / 2 + 0.016;
+function hall(k: Raw, w: number, d: number, h: number, wall: C, front: C, flat = true, at = -0.06) {
+  k.box(0, 0.02, at, w, h, d, wall, { top: '#c9c6bd' });
+  k.box(0, 0.02, at + d / 2 + 0.008, w * 0.92, 0.19, 0.016, front, { win: { k: 3, u: 5, v: 1 } });
+  if (flat) k.rim(0, 0.02 + h, at, w, d, front, 0.03, 0.02);
+  return at + d / 2 + 0.016;
 }
 // --- Corner shops -----------------------------------------------------------------
 const CORNER: Record<string, Draw> = {
@@ -206,15 +206,16 @@ const CORNER: Record<string, Draw> = {
 // --- Shops of the high street ---------------------------------------------------------
 const STREET: Record<string, Draw> = {
   Supermarché(k, _L, s) {
-    const z = hall(k, 0.88, 0.6, 0.27, '#e9ebe6', '#3a4650');
+    // Set back by the length of a car: customers park between the street and the windows.
+    const z = hall(k, 0.88, 0.5, 0.27, '#e9ebe6', '#3a4650', true, -0.21);
     // The pylon with the name of the chain, and glazed doors at its foot.
     k.box(-0.24, 0.02, z + 0.02, 0.26, 0.36, 0.06, s).box(-0.24, 0.38, z + 0.02, 0.27, 0.01, 0.07, '#e9ebe6');
     k.box(-0.24, 0.275, z + 0.053, 0.22, 0.07, 0.006, '#ffffff', { glow: 0.5 });
     write(k, 'MARGO', [-0.24, 0.29, z + 0.056], 0.042, s, { glow: 0 });
     porch(k, -0.24, z + 0.05, 0.22, '#e9ebe6', 0.14);
     k.box(0.14, 0.22, z + 0.05, 0.56, 0.012, 0.1, s);
-    for (const x of [-0.22, 0.12, 0.3]) k.vent(x, 0.29, -0.16);
-    k.drive(0.14, 0.17, 0.62, '#8b9094', [-0.09, 0.063, 0.216, 0.37]);
+    for (const x of [-0.22, 0.12, 0.3]) k.vent(x, 0.29, -0.24);
+    k.drive(0.14, 0.165, 0.66, '#8b9094', [-0.09, 0.063, 0.216, 0.37]);
     for (let i = 0; i < 5; i++) k.box(-0.166 + i * 0.153, 0.026, 0.33, 0.006, 0.001, 0.28, '#f3f4f2');
     // Trolleys in their shelter.
     k.thing('trolleys', -0.42, 0.33);
@@ -440,7 +441,8 @@ const STREET: Record<string, Draw> = {
     k.box(0, 0.36, 0, 0.46, 0.075, 0.24, '#dff0f2', { win: { k: 2, u: 6, v: 1 } });
     pitched(k, 0, 0.435, 0, 0.48, 0.06, 0.25, '#7f919e', '#dff0f2');
     write(k, 'HALLES', [0, 0.2895, 0.43], 0.036, '#f0e6c8', { glow: 0.6 });
-    for (let i = 0; i < 6; i++)
+    // The middle of the back row stays open: customers walk through from one street to the other.
+    for (const i of [0, 1, 2, 3, 5])
       k.thing('stall', -0.29 + (i % 3) * 0.29, i < 3 ? 0.2 : -0.2, undefined, i < 3 ? 0 : Math.PI, 0.02, 0.92);
   },
   'Club de jazz'(k) {

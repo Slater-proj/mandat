@@ -1,16 +1,4 @@
-import {
-  CELLS,
-  cx,
-  cy,
-  fair,
-  idx,
-  levelOver,
-  MAP,
-  nextNode,
-  onResize,
-  ROAD_CAPACITY,
-  TICKS_PER_HOUR,
-} from '@mandat/shared';
+import { CELLS, cx, cy, fair, idx, levelOver, MAP, nextNode, onResize, TICKS_PER_HOUR } from '@mandat/shared';
 import type { World } from './world.ts';
 
 /** Wear from which drivers avoid a street. Tracks are above it too. */
@@ -122,7 +110,7 @@ export class RoadNet {
     const { road, traffic, crowd } = this.w;
     let moved = false;
     for (let i = 0; i < CELLS; i++) {
-      const r = road[i] ? traffic[i] / ROAD_CAPACITY[road[i]] : 0,
+      const r = road[i] ? traffic[i] / this.w.carries(i) : 0,
         // People change their ways when a street has clearly changed, not for a car more or less.
         k = crowd[i],
         v =

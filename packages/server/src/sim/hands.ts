@@ -24,6 +24,7 @@ import {
   taken,
 } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
+import { led } from './deeds.ts';
 import { bulldoze, clear } from './edit.ts';
 import { mown } from './gardens.ts';
 import { clamp } from './rng.ts';
@@ -213,11 +214,8 @@ const doing = (w: World, b: Building, job: boolean): Act => {
 const DOOR = 7;
 /** Gives a resident their life back where the player left them: they push the nearest door and go on with their day. */
 export function release(w: World, p: Player, q: Extract<Command, { k: 'leave' }>): Result {
-  const a = w.agents.get(q.id);
-  if (!a) return no('Cette personne n’est plus là');
-  if (p.mode !== 'god' && a.city !== (p.city >= 0 ? p.city : p.home))
-    return no('Cette personne vit dans une autre ville');
-  if (a.jail) return no('Cette personne est en prison');
+  const a = led(w, p, q.id);
+  if (typeof a === 'string') return no(a);
   let best: Building | null = null,
     bd = Infinity;
   for (let y = -DOOR; y <= DOOR; y++)

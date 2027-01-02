@@ -353,15 +353,16 @@ function riviera(p: Plot) {
   for (let i = 0; i < 3; i++) parasol(k, -0.92 + i * 0.3, 0.6, cloth);
   // Beach huts, each its own colour.
   for (let i = 0; i < 8; i++) {
-    const x = -1.32 + i * 0.12;
+    const x = 0.44 + i * 0.12;
     k.box(x, 0.02, -1.02, 0.09, 0.12, 0.1, i % 2 ? '#ffffff' : BRIGHT[(i + v) % 6])
       .gable(x, 0.14, -1.02, 0.1, 0.05, 0.12, i % 2 ? BRIGHT[(i + v) % 6] : '#ffffff')
       .box(x, 0.02, -0.968, 0.045, 0.09, 0.004, '#fbf7ee');
   }
-  p.park(0.72, -1.1, 1.3, 0.5);
-  for (let i = 0; i < 7; i++) palm(p, -1.32 + i * 0.44, 1.18, 0.42 + (i % 3) * 0.05);
-  for (const x of [-1.35, 1.38]) palm(p, x, 0.02, 0.5);
-  for (let i = 0; i < 5; i++) k.bench(-1.1 + i * 0.55, 0.84, Math.PI);
+  // The car park lies behind the hotel: its lane runs down the side of the plot, past the pool and the tower.
+  p.park(-0.55, -1.1, 1.4, 0.5).mouth(-1.26, 0.26, -1.3);
+  for (let i = 0; i < 7; i++) palm(p, -1.0 + i * 0.39, 1.18, 0.42 + (i % 3) * 0.05);
+  palm(p, 1.38, 0.02, 0.5);
+  for (let i = 0; i < 5; i++) k.bench(-0.92 + i * 0.5, 0.84, Math.PI);
 }
 /** Valley station: cabins turn in the hall, whichever way the summit lies; tickets, skis to rent, and a hot chocolate. */
 function ski(p: Plot) {
@@ -541,7 +542,7 @@ function ski(p: Plot) {
       '#7fb3cf',
     );
   for (let i = 0; i < 4; i++) {
-    const x = 0.36 + i * 0.16;
+    const x = 0.8 + i * 0.13;
     rod(k, [x, 0.02, 1.02], [x, 0.42, 1.02], 0.0045, '#e9e4d8', 0.003, 8);
     const wave = (q: number, y: number): P3 => [x + q * 0.017, y - q * 0.003, 1.02 + Math.sin(q * 1.3 + y * 4) * 0.006];
     flap(
@@ -551,7 +552,8 @@ function ski(p: Plot) {
       0.2,
     );
   }
-  p.park(-0.1, -1.08, 2.3, 0.62);
+  // Between the hall and the building beside it, to the cars behind.
+  p.park(-0.1, -1.08, 2.3, 0.62).mouth(0.585, 0.25, -1.28);
   for (const [x, z] of [
     [-1.34, 0.66],
     [1.36, 0.62],
@@ -1097,7 +1099,7 @@ export const LEISURE: Record<string, (p: Plot) => void> = {
 export const STROLL: Record<string, [number, number, number, number]> = {
   fair: [0.3, 0.95, 0.75, 0.42],
   ski: [-0.2, 0.78, 0.6, 0.16],
-  riviera: [0, 0.98, 1.2, 0.14],
+  riviera: [0.12, 0.98, 1.05, 0.14],
   zoo: [0, -0.12, 1.65, 0.1],
   pool: [0, 0.8, 0.8, 0.1],
   sports: [0, 0.42, 0.85, 0.36],

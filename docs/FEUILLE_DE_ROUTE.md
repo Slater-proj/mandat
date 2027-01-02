@@ -232,13 +232,22 @@ Demandé après la 1.8. Les lignes non cochées sont faites en partie, ou resten
 - [x] Routes de montagne en lacets, pente limitée comme en vrai ; tunnel au-delà
 - [x] Pont de pierre à chaque ruisseau franchi ; un lit bouché déborde, forme un lac, et l'eau trouve un autre chemin
 - [x] Bruit et onde de choc des fusées : habitants mécontents trop près du pas de tir, explosions rares
-- [ ] Vue chantier : rendu et physique de la terre au niveau des meilleurs jeux du genre (*Groundwork*, *Dirt Town*)
+- [x] Vue chantier : rendu et physique de la terre au niveau des meilleurs jeux du genre (*Groundwork*, *Dirt Town*)
 
 ### Éditeurs et langue (demandé le 25 décembre)
 - [x] Éditeur de routes : clair, tolérant, aperçu du prix et du tracé avant de valider
 - [ ] Éditeur de terrain : mêmes gestes, mêmes aperçus, annulation
 - [ ] Recherche et développement : un arbre lisible, ce que chaque étape débloque, ce qu'elle coûte et qui y travaille
 - [x] Jeu en anglais : tous les textes traduits quand la langue choisie est l'anglais
+
+### Tout se tient (demandé le 2 janvier)
+- [x] Mode chantier : engins modelés dans Blender, terre qui se creuse et se porte comme en vrai, une touche par passe complète
+- [x] Terrassement : le sol est mis à niveau avant de bâtir, avec son prix dans le devis ; plus de bloc de roche ni de pont étiré
+- [x] Chaque bâtiment a sa place : petite hydraulique au bord de sa rivière, port sur l'eau, rien dans un lit de rivière
+- [x] Secours : un garage contient ses véhicules, un véhicule sorti manque dans la cour
+- [x] Circulation : foules sur la place, feux plus longs, alerte « rue saturée » au bon seuil, files qui se vident seules
+- [x] Une seule horloge : en accéléré, trajets, trains, bateaux et hardes suivent la ville
+- [x] Bords de la carte : routes et voies continuent avec leur vrai type, trains et voitures arrivent de loin
 
 ## Après la 1.7 (proposé)
 Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stratégie (liste E). Dans chaque liste, le plus utile d'abord.
@@ -270,7 +279,7 @@ Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stra
 - [ ] C6 **Notifications** (6.3) et **traduction anglaise** (6.5).
 
 ### Innover
-- [ ] D1 **Remonter le temps** : revoir en accéléré l'histoire de sa ville, depuis le premier chemin.
+- [x] D1 **Remonter le temps** : revoir en accéléré l'histoire de sa ville, depuis le premier chemin.
 - [ ] D2 **Suivre une vie** : un habitant de la naissance à la mort, raconté comme un feuilleton à partir de faits réels.
 - [ ] D3 **Le journal du monde** : au retour du joueur, les trois histoires qui comptent, avec leurs lieux.
 - [ ] D4 **Villes échangées** : exporter la sienne et l'installer comme voisine dans la partie d'un ami.

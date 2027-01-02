@@ -46,7 +46,8 @@ const WALLS = ['#b9a892', '#a8664a', '#c9c4b6', '#8f8a80', '#d8c7a4', '#9aa1a3']
     const x = Math.sin(n * 91.7) * 43758.5453;
     return x - Math.floor(x);
   },
-  zoned = (b: { type: string; n: number }) => b.n < 2 && (b.type === 'res' || b.type === 'com' || b.type === 'ind');
+  zoned = (b: { type: string; n: number }) =>
+    b.n < 2 && (b.type === 'res' || b.type === 'com' || b.type === 'off' || b.type === 'ind');
 /** What is left: a scorched slab, stumps of walls, tilted beams, broken stones. */
 function rubble(k: Kit, q: RuinDTO, y: number) {
   const L = q.n / 2,

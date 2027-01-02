@@ -58,8 +58,14 @@ const env = {
 if (['civique', 'histoire', 'economie', 'mains', 'solide'].includes(what))
   console.log(
     execFileSync(
-      'npx',
-      ['tsx', 'packages/server/src/tools/scene.ts', data, ...(what === 'economie' ? ['--sky'] : [])],
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'packages/server/src/tools/scene.ts',
+        data,
+        ...(what === 'economie' ? ['--sky'] : what === 'histoire' ? ['--calm'] : []),
+      ],
       {
         encoding: 'utf8',
         timeout: 90000,
@@ -95,6 +101,8 @@ let browser;
 try {
   await until(() => logs.includes('ouvert'), 'démarrage');
   browser = await chromium.launch({
+    // CHANNEL=chrome drives the browser already installed instead of the one Playwright downloads.
+    channel: process.env.CHANNEL || undefined,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   /** An error with the places it went through: a message alone says nothing of a bundle. */
@@ -159,11 +167,18 @@ try {
       }
       return out.join(', ');
     });
+  /**
+   * Software rendering is slow: half resolution is enough to check a journey. The game sets its own resolution from the
+   * density of the screen, again and again: that is what has to be halved.
+   */
+  const half = () => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.5 });
   const visit = async (o) => {
     const c = await browser.newContext({ locale: 'fr-FR', ...o });
     c.setDefaultTimeout(PATIENCE);
-    if (!process.argv.includes('--beau'))
+    if (!process.argv.includes('--beau')) {
       await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"look":0}'));
+      await c.addInitScript(half);
+    }
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(whence(e)));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -174,8 +189,6 @@ try {
     // The map size is asked before the game itself is loaded (see boot.ts).
     await p.waitForFunction(() => window.mandat);
     await p.evaluate(steady);
-    // Software rendering is slow: half resolution is enough to check a journey.
-    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     return p;
   };
   /**
@@ -502,7 +515,6 @@ try {
   if (what === 'mains') {
     // Realistic scenery on a processor alone: a small picture, and patience for the captures.
     const p = await visit({ viewport: { width: 720, height: 440 } });
-    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
@@ -640,6 +652,7 @@ try {
     const p = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1180, height: 700 } });
     p.on('pageerror', (e) => errors.push(whence(e)));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    if (!process.argv.includes('--beau')) await p.addInitScript(half);
     await p.addInitScript(
       (o) => localStorage.setItem('mandat.opts', o),
       process.argv.includes('--beau') ? '{"dayNight":false}' : '{"shadows":false,"look":0,"dayNight":false}',
@@ -650,7 +663,6 @@ try {
     ok(await p.locator('.game .on:has-text("Campagne")').count(), 'l’accueil propose la campagne');
     await p.click('.game button:has-text("Défi")');
     await shot(p, '36-choix-partie');
-    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
@@ -798,7 +810,21 @@ try {
               return j ? `m${j.m} ${at(j.f)} > ${at(j.t)} L${(j.L ?? 0).toFixed(1)}` : '';
             };
           return {
-            clashes: view.audit(9),
+            clashes: view.audit(9).map((c) => {
+              const id = +(c.a.match(/^person (-?\d+)$/)?.[1] ?? NaN),
+                j = S.trips.get(id),
+                n = S.crowd.findIndex((v, i) => i % 3 === 0 && v === id),
+                b = n < 0 ? null : S.buildings.get(S.crowd[n + 1]);
+              // What somebody was doing there tells which rule put them in the way.
+              return {
+                ...c,
+                doing: j
+                  ? `trip m${j.m} e${j.e?.toFixed?.(2)} age${j.age?.toFixed?.(1)} rest${j.rest}`
+                  : b
+                    ? `crowd ${b.type}${b.id} n${b.n} at ${b.x},${b.y} act ${S.crowd[n + 2]}`
+                    : '-',
+              };
+            }),
             bodies: [...view.contact.here()].length,
             hulls: view.hard.reduce((s, m) => s + m.count, 0),
             // Who drives there, and what they wait for.
@@ -873,7 +899,24 @@ try {
       'aucun débordement horizontal sur mobile',
     );
     await ph.tap('.sheet .x');
+    // The layers are one tap away, and stay on once their panel is closed.
+    await ph.tap('.nav button:has-text("Calques")');
+    await ph.tap('.pop .chips button:has-text("Police")');
+    await ph.tap('.pop .x');
+    ok((await ph.locator('.lit').textContent()).includes('Police'), 'le calque reste allumé, panneau fermé');
+    await shot(ph, '21-mobile-calque');
+    await ph.tap('.lit .x');
+    ok(
+      await ph.evaluate(() =>
+        [...document.querySelectorAll('.nav > button, .top button')].every((b) => {
+          const r = b.getBoundingClientRect();
+          return !r.width || (r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5);
+        }),
+      ),
+      'aucun bouton hors de l’écran du téléphone',
+    );
     if (await ph.locator('.cats').count()) {
+      await ph.tap('.hammer');
       await ph.tap('.cats button:has-text("Voies")');
       await ph.waitForTimeout(400);
     }
@@ -883,14 +926,21 @@ try {
   ok(!errors.length, `aucune erreur dans la console ${errors.slice(0, 3).join(' | ')}`);
   const day = cli('status').match(/jour (\d+)/)[1];
   srv.kill('SIGTERM');
-  await until(() => srv.exitCode !== null, 'arrêt');
+  await until(() => srv.exitCode !== null || srv.signalCode !== null, 'arrêt');
+  // Windows has no polite signal: the process is simply gone, and nothing can be said of the save.
   ok(
-    fs.existsSync(path.join(data, 'world.json.gz')) && logs.includes('Monde sauvegardé'),
+    process.platform === 'win32' ||
+      (fs.existsSync(path.join(data, 'world.json.gz')) && logs.includes('Monde sauvegardé')),
     `arrêt propre et sauvegarde (jour ${day})`,
   );
   console.log('Parcours complet réussi.');
 } catch (e) {
   console.error(e);
+  // Shown on the page of the run itself: reading the whole log asks for an account with rights on the repository.
+  if (process.env.GITHUB_ACTIONS)
+    console.log(
+      `::error title=${what}::${`${e.message}`.slice(0, 1500).replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`,
+    );
   // What the player was looking at: the log alone must be enough to understand a failure in CI.
   for (const c of browser?.contexts() ?? [])
     for (const p of c.pages()) {

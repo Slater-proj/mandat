@@ -166,8 +166,16 @@ export class Body {
     g.translate(A.x + d.x / 2, A.y + d.y / 2, A.z + d.z / 2);
     return this.add(k, g, c);
   }
-  /** A side view (z, y) pulled out over the width `w`, centred on x. */
-  slab(k: Stuff, pts: [number, number][], w: number, c: string, x = 0, soft = 0.006) {
+  /** A side view (z, y) pulled out over the width `w`, centred on x. `reach`: half width it may have at a point. */
+  slab(
+    k: Stuff,
+    pts: [number, number][],
+    w: number,
+    c: string,
+    x = 0,
+    soft = 0.006,
+    reach?: (z: number, y: number) => number,
+  ) {
     const s = new T.Shape(pts.map(([z, y]) => new T.Vector2(-z, y))),
       g = new T.ExtrudeGeometry(s, {
         depth: Math.max(1e-4, w - soft * 2),
@@ -180,6 +188,13 @@ export class Body {
       });
     g.translate(0, 0, -(w - soft * 2) / 2);
     g.rotateY(Math.PI / 2);
+    if (reach) {
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const n = Math.max(0, reach(p.getZ(i), p.getY(i)));
+        p.setX(i, Math.min(n, Math.max(-n, p.getX(i))));
+      }
+    }
     g.translate(x, 0, 0);
     return this.add(k, g, c);
   }

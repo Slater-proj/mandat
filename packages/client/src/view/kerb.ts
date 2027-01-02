@@ -25,12 +25,15 @@ import { inside, type Journey, keyOf, kindOf } from './journeys.ts';
 
 export { keyOf, kindOf, ownerOf } from './journeys.ts';
 
-import { BAYS, wayIn } from './lots.ts';
+import { drives, LORRY, lanes } from './lanes.ts';
+import { BAYS, tailRoom, wayIn } from './lots.ts';
 import type { Yard } from './models.ts';
 import { facing } from './traffic.ts';
 
 /** Place and heading of a vehicle at rest. */
 export interface Stand {
+  /** In a yard: too tight for a lorry. */
+  light?: true;
   x: number;
   z: number;
   a: number;
@@ -40,6 +43,8 @@ export interface Stand {
   shed?: { id: number; x: number; z: number; a: number };
   /** Corners of the way from the street to this place, when one does not simply pull up along the kerb. */
   via?: [number, number][];
+  /** How far its tail may swing past the bay when it backs out, in cells. */
+  tail?: number;
   /** Round the corner from the front door: for the neighbours who face that street, whose way does not cut the corner. */
   side?: true;
 }
@@ -100,7 +105,11 @@ function onStairs(b: BuildingDTO, x: number, z: number, near: number) {
   return false;
 }
 /** Height of a plot above the street, at a place of the plot. Set by whoever knows the ground. */
-export const relief = { drop: (_b: BuildingDTO, _x: number, _z: number): number => 0 };
+export const relief = {
+  drop: (_b: BuildingDTO, _x: number, _z: number): number => 0,
+  /** Level of the yard, where its own vehicles stand. */
+  floor: (_b: BuildingDTO): number => 0,
+};
 /** Do the steps up to the door run along the wall here? See access.ts. */
 function onSteps(b: BuildingDTO, along: number) {
   const f = flight(b.type, b.n, (x, z) => relief.drop(b, x, z));
@@ -114,10 +123,27 @@ function tramway(): Set<number> {
   if (laid.of !== S.lines) laid = { of: S.lines, cells: new Set(S.lines.flatMap((l) => (l.k === 'tram' ? l.p : []))) };
   return laid.cells;
 }
+/** Way in of a ramp: as wide as a gate for one car. */
+const SLOPE = 0.22;
+/** Every gap in the front of a building that vehicles go through: middle and width. */
+function gaps(b: BuildingDTO): [number, number][] {
+  const y = yards.get(b.id);
+  return [
+    ...(y?.mouth ? [[y.mouth[0], y.mouth[1]] as [number, number]] : []),
+    ...(y?.under ? [[y.under[0], SLOPE] as [number, number]] : []),
+  ];
+}
+/** The ramp down to the car park of a building, when a street runs past it. */
+function slope(b: BuildingDTO): [number, number, number] | null {
+  const u = yards.get(b.id)?.under;
+  if (!u) return null;
+  const [x, z] = placed(b, u[0], b.n / 2 + 0.5);
+  return flat(Math.floor(x), Math.floor(z)) ? [u[0], SLOPE, u[1]] : null;
+}
 /** Places along the kerbs of a building: only where the street runs straight past it, never on a crossing. */
 export function carPlaces(b: BuildingDTO): Stand[] {
-  const out: Stand[] = [];
-  const gate = yards.get(b.id)?.mouth;
+  const out: Stand[] = [],
+    shut = gaps(b);
   for (const f of sides(b)) {
     const [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))];
     for (let j = 0; j < b.n / LONG; j++) {
@@ -131,7 +157,7 @@ export function carPlaces(b: BuildingDTO): Stand[] {
       if (!flat(X + u, Z + v) || !flat(X - u, Z - v) || flat(X + v, Z + u) || flat(X - v, Z - u)) continue;
       if (onStairs(b, x, z, 0.8) || tramway().has(idx(X, Z))) continue;
       // Nobody parks across a gate.
-      if (gate && f === facing(b, b.n) && Math.abs(along - gate[0]) < gate[1] / 2 + 0.2) continue;
+      if (f === facing(b, b.n) && shut.some(([u, w]) => Math.abs(along - u) < w / 2 + 0.2)) continue;
       // One drives on the right: the kerb is on the right hand too.
       out.push({ x, z, a: f - Math.PI / 2, ...(f !== facing(b, b.n) && { side: true as const }) });
     }
@@ -148,10 +174,11 @@ export function bayPlaces(b: BuildingDTO): Stand[] {
     z: b.y + b.n / 2 - q.x * s + q.z * c,
     a: f + (i % 3 ? 0 : Math.PI),
     y: q.y,
+    tail: tailRoom(b.type, q),
   }));
 }
 /** From the plot of a building to the map. */
-function placed(b: BuildingDTO, x: number, z: number): [number, number] {
+export function placed(b: BuildingDTO, x: number, z: number): [number, number] {
   const f = facing(b, b.n),
     [s, c] = [Math.sin(f), Math.cos(f)];
   return [b.x + b.n / 2 + x * c + z * s, b.y + b.n / 2 - x * s + z * c];
@@ -166,6 +193,26 @@ export function gateway(b: BuildingDTO): Yard | undefined {
     [X, Z] = [Math.floor(x), Math.floor(z)];
   return inMap(X, Z) && S.road[idx(X, Z)] ? y : undefined;
 }
+/** Does the street turn here? */
+function elbow(x: number, z: number) {
+  const [X, Z] = [Math.floor(x), Math.floor(z)];
+  return inMap(X, Z) && !!S.road[idx(X, Z)] && (flat(X - 1, Z) || flat(X + 1, Z)) && (flat(X, Z - 1) || flat(X, Z + 1));
+}
+/** Does a plot open on this corner of a street? Whoever turns in there needs all of it: no lamp post on the pavement. */
+export function opened(x: number, z: number): boolean {
+  for (const [u, v] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const q = inMap(x + u, z + v) ? S.buildings.get(S.at[idx(x + u, z + v)]) : undefined;
+    if (!q) continue;
+    const f = facing(q, q.n);
+    if (Math.round(Math.sin(f)) === -u && Math.round(Math.cos(f)) === -v) return true;
+  }
+  return false;
+}
 /** Does something that stands here, in the street, bar the way in and out of a yard or a garage? */
 export function bars(x: number, z: number): boolean {
   for (const [a, b] of [
@@ -176,15 +223,25 @@ export function bars(x: number, z: number): boolean {
   ]) {
     const [X, Z] = [Math.floor(x + a), Math.floor(z + b)],
       q = inMap(X, Z) ? S.buildings.get(S.at[idx(X, Z)]) : undefined,
-      m = q && gateway(q)?.mouth;
-    if (!m) continue;
+      m = q && gateway(q)?.mouth,
+      r = q && slope(q);
+    if (r) {
+      const [u, v] = placed(q, r[0], q.n / 2 + 0.1);
+      if (Math.hypot(u - x, v - z) < r[1] / 2 + 0.06) return true;
+    }
+    if (!m) {
+      // At the elbow of a street, whoever pulls up at a door in the corner cuts it short.
+      const g = q && elbow(x, z) && gateOf(q);
+      if (g && Math.hypot(g.x - x, g.z - z) < 0.45) return true;
+      continue;
+    }
     const [u, v] = placed(q, m[0], q.n / 2 + 0.1);
     if (Math.hypot(u - x, v - z) < m[1] / 2 + 0.06) return true;
     // Some bays open on the street beside the gate.
     for (const p of yardPlaces(q)) {
       const [X0, Z0] = p.via?.[0] ?? [p.x, p.z],
         [X1, Z1] = p.via?.[1] ?? [p.x, p.z];
-      if (apart({ x, z }, [X0, Z0], [X1, Z1]) < 0.12) return true;
+      if (apart({ x, z }, [X0, Z0], [X1, Z1]) < 0.18) return true;
     }
   }
   return false;
@@ -193,24 +250,25 @@ export function bars(x: number, z: number): boolean {
 export function yardPlaces(b: BuildingDTO): Stand[] {
   const y = gateway(b);
   if (!y?.mouth) return [];
-  const f = facing(b, b.n);
-  return y.bays.map(([X, Z, a]) => {
-    const [px, pz] = placed(b, X, Z),
-      aisle = Z + 0.3,
-      // Some places open on the street itself: one turns straight into them.
-      x = Math.abs(X - y.mouth![0]) < y.mouth![1] / 2 ? X : y.mouth![0];
-    return {
-      x: px,
-      z: pz,
-      a: f + a,
-      y: 0.03,
-      via: [
-        placed(b, x, b.n / 2 + 0.24),
-        placed(b, x, Math.max(aisle, y.mouth![2])),
-        placed(b, x, aisle),
-        placed(b, X, aisle),
-      ],
-    };
+  const f = facing(b, b.n),
+    q = y.ways ? null : (y.plan?.() ?? null),
+    ways = (y.ways ??= lanes(y, q, b.n / 2)),
+    heavy = (y.heavy ??= ways.map((w, k) => !!w && drives(q, w, y.bays[k], b.n / 2, LORRY)));
+  return y.bays.flatMap(([X, Z, a], k) => {
+    const way = ways[k];
+    // Walled in: nobody parks where no car can go.
+    if (!way) return [];
+    const [x, z] = placed(b, X, Z);
+    return [
+      {
+        x,
+        z,
+        a: f + a,
+        y: 0.03,
+        via: way.map(([u, v]) => placed(b, u, v)),
+        ...(!heavy[k] && { light: true as const }),
+      },
+    ];
   });
 }
 /** Width of a gate a lorry goes through, and room it needs beyond to stand clear of the street. */
@@ -229,11 +287,16 @@ export function roomy(b: BuildingDTO): boolean {
  */
 export function gateOf(b: BuildingDTO, lorry = false): Stand {
   const yard = gateway(b),
-    m = yard?.wall || (lorry && !roomy(b)) ? null : yard?.mouth;
+    // Cars go under the building when they can; lorries keep to the yard.
+    m = (!lorry && slope(b)) || (yard?.wall || (lorry && !roomy(b)) ? null : yard?.mouth);
   if (!m) {
     const d = doorOf(b),
-      out = 0.55 - SIDE;
-    return { x: d.x + Math.sin(d.a) * out, z: d.z + Math.cos(d.a) * out, a: d.a - Math.PI / 2 };
+      out = 0.55 - SIDE,
+      [s, c] = [Math.sin(d.a), Math.cos(d.a)],
+      // A door between two cells, with a street that starts in front of one of them only: one pulls up on that side.
+      runs = (u: number) => flat(Math.floor(d.x + s * 0.55 + c * u), Math.floor(d.z + c * 0.55 - s * u)),
+      on = runs(0.3) === runs(-0.3) ? 0 : runs(0.3) ? 0.5 : -0.5;
+    return { x: d.x + s * out + c * on, z: d.z + c * out - s * on, a: d.a - Math.PI / 2 };
   }
   const [x, z] = placed(b, m[0], m[2] - 0.15),
     a = facing(b, b.n),
@@ -251,17 +314,28 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
     f = facing(b, b.n),
     [s, c] = [Math.sin(f), Math.cos(f)],
     m = Math.floor((b.n - 0.1) / RACK),
-    gate = yards.get(b.id)?.mouth;
+    open = gaps(b),
+    /** Does a street run past this spot of the front? */
+    runs = (u: number) =>
+      flat(
+        Math.floor(b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5)),
+        Math.floor(b.y + b.n / 2 - s * u + c * (b.n / 2 + 0.5)),
+      ),
+    some = Array.from({ length: b.n }, (_, k) => k + 0.5 - b.n / 2).some(runs);
   for (let j = 0; j < m; j++) {
     const along = (j + 0.5 - m / 2) * RACK,
       off = b.n / 2 + WALL;
     // Not in front of the door, nor where vehicles come out.
-    if (Math.abs(along) < 0.13 || (gate && Math.abs(along - gate[0]) < gate[1] / 2 + 0.1)) continue;
+    if (Math.abs(along) < 0.13 || open.some(([u, w]) => Math.abs(along - u) < w / 2 + 0.1)) continue;
+    // Nor in the yard of a neighbour, where the street only passes a part of the front.
+    if (some && !runs(along)) continue;
     const x = b.x + b.n / 2 + c * along + s * off,
       z = b.y + b.n / 2 - s * along + c * off;
     if (onStairs(b, x, z, 0.95) || onSteps(b, along)) continue;
     // Over the kerb where no car can be parked, then along the pavement, past those who already lean there.
-    const gap = Math.round(along / LONG) * LONG,
+    // At the bottom of a dead end nobody parks, and the neighbour's fence is right there: straight across.
+    const edge = Math.round(along / LONG) * LONG,
+      gap = edge + (+runs(edge + 0.25) - +runs(edge - 0.25)) * 0.2,
       way = along < gap ? -1 : 1,
       at = (u: number, v: number): [number, number] => [
         b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5 - v),
@@ -311,7 +385,7 @@ function reach(start: number, n: number): Map<number, number> {
   return from;
 }
 /** Every cell of a route given by its corners, bridges excepted. */
-function cells(p: number[]): number[] {
+export function cells(p: number[]): number[] {
   const l = [p[0]];
   for (let k = 1; k < p.length; k++) {
     const [dx, dy] = [cx(p[k]) - cx(p[k - 1]), cy(p[k]) - cy(p[k - 1])],
@@ -438,7 +512,12 @@ export class Kerb {
   ground(id: number, y: Yard | null) {
     const was = yards.get(id);
     if (!was && !y) return;
-    if (was && y && JSON.stringify(was) === JSON.stringify(y)) return;
+    const drawn = (q: Yard) => JSON.stringify([q.mouth, q.bays, q.wall, q.shutter, q.under]);
+    if (was && y && drawn(was) === drawn(y)) {
+      // The same yard, whose picture was made again: nobody moves, unless a wall came closer (see `recheck`).
+      if (was !== y) yards.set(id, was.sig === y.sig ? { ...y, ways: was.ways, heavy: was.heavy } : y);
+      return;
+    }
     if (y) yards.set(id, y);
     else yards.delete(id);
     this.gates++;
@@ -484,7 +563,7 @@ export class Kerb {
   }
   reset() {
     this.redrawn.clear();
-    for (const m of [this.berths, this.taken, this.places, this.leaving, this.indoors]) m.clear();
+    for (const m of [this.berths, this.taken, this.places, this.leaving, this.indoors, this.unsure]) m.clear();
   }
   /** Lorries (5) share the bays of cars. */
   private row = (b: number, kind: number) => b * 2 + (kind === 1 || kind === 5 ? 0 : 1);
@@ -492,6 +571,12 @@ export class Kerb {
     const r = this.row(b, kind);
     let l = this.places.get(r);
     if (!l || this.redrawn.has(r)) {
+      // The walls around are still being drawn: no need to measure them again at every picture.
+      const lately = this.unsure.get(r);
+      if (lately && performance.now() - lately.at < 400) {
+        this.vague = true;
+        return lately.l;
+      }
       const was = l,
         q = S.buildings.get(b);
       this.vague = false;
@@ -506,19 +591,25 @@ export class Kerb {
       if (!this.vague) {
         this.places.set(r, l);
         this.redrawn.delete(r);
+        this.unsure.delete(r);
         if (was) this.renew(r, was, l);
-      } else if (was) return was;
+      } else {
+        this.unsure.set(r, { l: was ?? l, at: performance.now() });
+        if (was) return was;
+      }
     }
     return l;
   }
   /** Is this place, in a yard or along the kerb, one for such a vehicle? */
   private suits(b: number, kind: number, p: Stand): boolean {
     const q = S.buildings.get(b);
-    return kind !== 5 || p.y === undefined || (!!q && !BAYS[q.type] && roomy(q));
+    return kind !== 5 || p.y === undefined || (!!q && !BAYS[q.type] && roomy(q) && !p.light);
   }
   /** Every place of a building for such a vehicle, taken or not: for the check of view/audit.ts. */
   every = (b: number, kind: number): readonly Stand[] => this.at(b, kind).filter((p) => this.suits(b, kind, p));
   private vague = false;
+  /** Places looked for while some wall could not be seen yet, and when. */
+  private unsure = new Map<number, { l: Stand[]; at: number }>();
   /** Changes with every gate that opens, moves or goes away: lamp posts keep clear of them. */
   gates = 0;
   /** Without the places where a wall, a parapet or a sign stands in the way: from wheel to wheel, handlebar included. */
@@ -608,7 +699,7 @@ export class Kerb {
     // Bicycles: the next wall. Cars: the garage of the place, when it has one.
     if (kind === 3 || kind === 4) return this.around(b, kind);
     const yard = gateway(b);
-    if (yard?.mouth && !yard.wall && (kind !== 5 || roomy(b))) return null;
+    if ((kind !== 5 && slope(b)) || (yard?.mouth && !yard.wall && (kind !== 5 || roomy(b)))) return null;
     const f = facing(b, b.n),
       [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))],
       // The kerb runs along (c, -s); `line` is what all its places share.

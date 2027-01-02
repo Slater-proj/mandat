@@ -205,6 +205,27 @@ export const OPENS = 70;
 export const SHUTS = 52;
 /** Share of people served from which a need is no longer worth a word. */
 export const ENOUGH = 75;
+/**
+ * Inhabitants from which a large place for leisure can fill its seats and pay for itself. Below, nobody asks for one and
+ * no mayor of the game builds one: a village wants a pitch, not a stadium. A player remains free to be ambitious.
+ */
+export const CROWD: Partial<Record<BType, number>> = {
+  gym: 350,
+  pool: 450,
+  cinema: 600,
+  arch: 600,
+  glasshouse: 600,
+  bowling: 800,
+  museum: 800,
+  range: 800,
+  arcade: 900,
+  wheel: 900,
+  stadium: 1200,
+  mall: 1200,
+  zoo: 1500,
+  fair: 1800,
+};
+export const filled = (t: BType, pop: number) => pop >= (CROWD[t] ?? 0);
 /** Days a new need takes to weigh its full weight: time to answer it. */
 export const NOTICE = 12;
 /** Goods bought by an adult of each class, per day. */

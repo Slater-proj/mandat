@@ -23,13 +23,14 @@ import {
   TICKS_PER_DAY,
   UNIT_KINDS,
 } from '@mandat/shared';
-import { FastForward, Send } from 'lucide-preact';
+import { FastForward, Film, Send } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, notify, S, seenCity, send, setPanel, talk } from '../state.ts';
 import { LOOK } from '../view/build.ts';
 import type { View } from '../view/view.ts';
 import { Bar, Chart, days, eur, nf, plural, Sec, Sheet, since } from './bits.tsx';
 import { Lines, Plan } from './command.tsx';
+import { watch } from './growth.tsx';
 import { Atom, Era } from './saga.tsx';
 
 const today = () => Math.floor(S.tick / TICKS_PER_DAY),
@@ -171,7 +172,7 @@ export function Defense({ c, view }: { c: CityDTO; view: View }) {
               </tr>
             </tbody>
           </table>
-          <p class="muted">Tenir la mairie ennemie quatre jours l’emporte.</p>
+          <p class="muted">Tenir la mairie ennemie dix heures de suite l’emporte.</p>
           <div class="row">
             <button type="button" class="btn ghost" onClick={() => view.look(foe.x + 2, foe.y + 2, 28)}>
               Voir l’ennemi
@@ -281,6 +282,9 @@ export function Chroniques({ c }: { c: CityDTO }) {
       .sort((x, y) => y[1] - x[1]);
   return (
     <>
+      <button type="button" class="btn" onClick={() => watch(c.id)}>
+        <Film size={18} aria-hidden="true" /> Revoir la ville grandir
+      </button>
       <Era c={c} />
       <Sec t="Population, année après année">
         <Chart xs={a.map((q) => q.y)} ys={a.map((q) => q.pop)} fmt={nf} label={String} />
@@ -451,6 +455,9 @@ export function Talk({ a }: { a: AgentDTO }) {
             // What the player wrote is theirs, except a question picked from the list.
             <li key={i} class={m.me ? 'me' : ''} translate={!m.me || a.asks.includes(m.text)}>
               {m.text}
+              {!!m.v && Math.abs(m.v) > 1 && (
+                <small class={m.v > 0 ? 'good' : 'bad'}>{m.v > 0 ? `Confiance +${m.v}` : `Confiance −${-m.v}`}</small>
+              )}
             </li>
           ))}
           {wait && <li class="wait">réfléchit…</li>}
@@ -466,7 +473,7 @@ export function Talk({ a }: { a: AgentDTO }) {
         <input
           aria-label="Votre message"
           maxLength={240}
-          placeholder="Votre question"
+          placeholder="Une question, une promesse, un argument…"
           value={t}
           onInput={(e) => setT(e.currentTarget.value)}
         />

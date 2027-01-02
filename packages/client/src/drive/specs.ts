@@ -151,7 +151,8 @@ export const SPECS: Record<Machine, Spec> = {
       back: false,
       slew: 1.15,
       torque: 66000,
-      rams: { boom: { oil: 21, fast: 0.42 }, stick: { oil: 9.4, fast: 0.72 }, bucket: { oil: 4.6, fast: 1.15 } },
+      // 120 kN at the teeth from the stick, 145 from the bucket.
+      rams: { boom: { oil: 21, fast: 0.44 }, stick: { oil: 14.5, fast: 0.62 }, bucket: { oil: 6, fast: 1.2 } },
     },
     cab: [0.93, 1.12, 0.62],
   },
@@ -206,7 +207,7 @@ export const SPECS: Record<Machine, Spec> = {
       tall: 1.15,
       cap: 3,
       mass: 2300,
-      lift: [-0.83, 0.78],
+      lift: [-0.88, 0.78],
       rams: { lift: { oil: 13, fast: 0.32 }, curl: { oil: 7.5, fast: 0.75 } },
     },
     cab: [0, 1.5, -0.35],
@@ -235,7 +236,7 @@ export const SPECS: Record<Machine, Spec> = {
       tall: 0.9,
       cap: 1.1,
       mass: 780,
-      lift: [-0.67, 0.88],
+      lift: [-0.73, 0.88],
       rams: { lift: { oil: 4.6, fast: 0.42 }, curl: { oil: 2.6, fast: 0.95 } },
     },
     arm: {
@@ -254,7 +255,8 @@ export const SPECS: Record<Machine, Spec> = {
       back: true,
       slew: 0.9,
       torque: 15500,
-      rams: { boom: { oil: 3.2, fast: 0.62 }, stick: { oil: 1.9, fast: 0.95 }, bucket: { oil: 1.15, fast: 1.5 } },
+      // 32 kN at the teeth from the stick, 55 from the bucket, as on a real one.
+      rams: { boom: { oil: 4.6, fast: 0.6 }, stick: { oil: 3.6, fast: 0.8 }, bucket: { oil: 2, fast: 1.45 } },
     },
     cab: [0, 1.12, -0.55],
   },

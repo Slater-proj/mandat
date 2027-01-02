@@ -5,6 +5,7 @@ import {
   branchOf,
   type CityDTO,
   calendar,
+  coatOf,
   eraHue,
   eraName,
   FIELD_KEYS,
@@ -15,6 +16,9 @@ import {
   horizon,
   LAB_FUNDS,
   labCost,
+  MATTERS,
+  matterKnown,
+  matterOf,
   needsOf,
   openTech,
   PLACES,
@@ -92,6 +96,43 @@ const COLS = 1 + Math.max(...Object.values(PLACES).map((p) => p[0])),
   ROWS = 1 + Math.max(...Object.values(PLACES).map((p) => p[1]));
 const at = (id: string) => ({ x: PLACES[id][0] * (W + GX), y: PLACES[id][1] * (H + GY) + (branchOf(id) + 1) * TOP });
 
+/** Every material a town can build with, from boards to those it has just invented; the one of the day stands out. */
+function Walls({ c, done }: { c: CityDTO; done: string[] }) {
+  const best = matterKnown(done),
+    // The far ones: what is known, and the next one to come.
+    far = best < MATTERS.length - 1 ? [] : [best, best + 1].filter((n) => n >= MATTERS.length),
+    l = [...MATTERS.keys(), ...far];
+  return (
+    <>
+      {c.matter < best && (
+        <p class="short">
+          La ville sait faire mieux, mais n’a plus de quoi : il lui faut des ateliers au travail et une route ouverte.
+        </p>
+      )}
+      <ul class="walls">
+        {l.map((n) => {
+          const m = matterOf(n),
+            { coat, hue } = coatOf(n);
+          return (
+            <li key={n} class={n === c.matter ? 'on' : n > best ? 'far' : ''} title={m.note}>
+              <i class={`w-${coat ?? n}`} style={hue ? { filter: `hue-rotate(${Math.round(hue * 360)}deg)` } : {}} />
+              <span>
+                <b>{m.name}</b>
+                <small>
+                  {n > best
+                    ? m.by
+                      ? `Avec « ${techOf(m.by)!.name} »`
+                      : 'Avec une découverte en architecture'
+                    : m.note}
+                </small>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
 export function Lab({ c }: { c: CityDTO }) {
   const [sel, setSel] = useState(''),
     [tips, setTips] = useState(false);
@@ -255,6 +296,8 @@ export function Lab({ c }: { c: CityDTO }) {
               </div>
             ))}
           </div>
+          <h3>Ce que la ville sait bâtir</h3>
+          <Walls c={c} done={t.done} />
           <h3>Au-delà</h3>
           {doors.length ? (
             <>

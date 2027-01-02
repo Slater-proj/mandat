@@ -3,10 +3,12 @@
  * and every arrival a reason to choose this city over another. Waves of newcomers start with events far away.
  */
 import { ADULT, type MoveReason, RETIRE, TOXIC } from '@mandat/shared';
+import { appeal, budgetOf } from './estate.ts';
 import { fedUp } from './needs.ts';
-import { household, mark, moveCity, remember, removeAgent } from './people.ts';
+import { household, mark, moveCity, remember, removeAgent, setHome } from './people.ts';
 import { atWar } from './war.ts';
-import type { Agent, City, Flows, World } from './world.ts';
+import { abandon } from './works.ts';
+import type { Agent, Building, City, Flows, World } from './world.ts';
 
 export const blankFlows = (): Flows => ({ in: {}, out: {}, born: 0, died: 0, years: 0 });
 export const note = (c: City, way: 'in' | 'out', why: MoveReason, n: number) => {
@@ -19,6 +21,15 @@ export function turnYear(c: City) {
 }
 
 // --- Between cities ---------------------------------------------------------------------------
+/** What a street can be left for, and from how much on. */
+const FOUL = 32,
+  UNSAFE = 24,
+  LOUD = 27;
+type Street = 'air' | 'crime' | 'calm';
+const ofStreet = (why: MoveReason): why is Street => why === 'air' || why === 'crime' || why === 'calm';
+/** How bad a place is, for one of these reasons. */
+const bad = (w: World, i: number, why: Street) =>
+  why === 'air' ? w.pollution[i] : why === 'crime' ? w.danger[i] : Math.max(w.noise[i], w.nuisance[i]);
 /** What pushes someone out today, or null. Most people stay where they are. */
 function push(w: World, c: City, a: Agent): MoveReason | null {
   const h = w.buildings.get(a.home),
@@ -27,11 +38,11 @@ function push(w: World, c: City, a: Agent): MoveReason | null {
   if (w.tick < c.alert || (atWar(w, c.id) && c.shelter < 30 && a.mood < 55)) return 'war';
   if (!h) return 'housing';
   if (w.flooded.has(i) || w.fallout[i] > TOXIC) return 'disaster';
-  if (w.pollution[i] > 46 && a.need.health < 70) return 'air';
-  if (w.danger[i] > 60 && a.mood < 50) return 'crime';
+  if (w.pollution[i] > FOUL) return 'air';
+  if (w.danger[i] > UNSAFE && a.mood < 65) return 'crime';
   if (age < 25 && a.edu === 2 && !a.job && !w.of(c.id, 'univ').some((b) => b.on)) return 'study';
   if (age >= ADULT && age < RETIRE && !a.job && a.money < 250) return 'work';
-  if (age >= RETIRE && (c.noise > 38 || c.pollution > 26)) return 'calm';
+  if (bad(w, i, 'calm') > LOUD || (age >= RETIRE && (c.noise > 38 || c.pollution > 26))) return 'calm';
   // Family far away calls in the end.
   if (age >= RETIRE && !a.partner && a.kids.some((k) => (w.agents.get(k)?.city ?? c.id) !== c.id)) return 'family';
   // Those who studied or do not believe a word of it any more leave a hard regime first.
@@ -50,7 +61,7 @@ const RESOLVE: Record<MoveReason, number> = {
   work: 0.025,
   air: 0.02,
   crime: 0.02,
-  calm: 0.004,
+  calm: 0.014,
   family: 0.006,
   mood: 0.02,
   freedom: 0.03,
@@ -75,11 +86,11 @@ function pull(w: World, c: City, o: City, a: Agent, why: MoveReason): number {
     case 'work':
       return jobs(o) > 0.06 && jobs(o) > jobs(c) ? 2 + jobs(o) * 10 + base : -1;
     case 'air':
-      return o.pollution < c.pollution - 6 ? 2 + base : -1;
+      return o.pollution < c.pollution - 3 ? 2 + base : -1;
     case 'calm':
-      return o.noise + o.pollution < (c.noise + c.pollution) * 0.75 ? 2 + base : -1;
+      return o.noise + o.pollution < (c.noise + c.pollution) * 0.9 ? 2 + base : -1;
     case 'crime':
-      return o.crime < c.crime - 5 ? 2 + base : -1;
+      return o.crime < c.crime - 3 ? 2 + base : -1;
     case 'freedom':
       return o.rule < c.rule - 15 ? 3 + base : -1;
     case 'taxes':
@@ -107,7 +118,43 @@ const FAREWELL: Partial<Record<MoveReason, string>> = {
   taxes: 'Fuit les impôts',
   needs: 'Part vivre mieux ailleurs',
 };
+const ELSEWHERE: Record<Street, string> = {
+  air: 'A déménagé là où l’air est respirable',
+  crime: 'A déménagé dans une rue plus sûre',
+  calm: 'A déménagé loin du bruit',
+};
+/** A home of the same town where what drives them out is hardly felt. Friends, school and work stay close. */
+function refuge(w: World, c: City, a: Agent, why: Street, need: number): Building | null {
+  const now = bad(w, w.cellOf(w.buildings.get(a.home)!), why),
+    means = budgetOf(w, a) * 1.4;
+  let best: Building | null = null,
+    top = -1e9;
+  for (const b of w.of(c.id, 'res')) {
+    if (!b.on || b.ask > means || w.cap(b) - b.res.length < need || bad(w, w.cellOf(b), why) > now * 0.55) continue;
+    const s = appeal(w, a, b);
+    if (s > top) [top, best] = [s, b];
+  }
+  return best;
+}
+/** Nobody wants to live there any more: an empty house in a street people flee is left to the weather. */
+function blight(w: World, c: City) {
+  for (const b of w.of(c.id, 'res')) {
+    if (b.res.length || !b.on || b.listed || b.site || w.day - b.born < 16) continue;
+    const i = w.cellOf(b),
+      why = (['air', 'crime', 'calm'] as const).find((q) => bad(w, i, q) > { air: FOUL, crime: UNSAFE, calm: LOUD }[q]);
+    if (!why || !w.rng.chance(0.05)) continue;
+    abandon(w, b);
+    if (w.rng.chance(0.3))
+      w.say(
+        c.id,
+        'city',
+        `Une maison abandonnée à ${c.name} : ${{ air: 'l’air y est irrespirable', crime: 'la rue fait trop peur', calm: 'personne n’y dort' }[why]}`,
+        { x: b.x, y: b.y },
+      );
+  }
+}
 export function departures(w: World, c: City) {
+  blight(w, c);
   const r = w.rng,
     told: Partial<Record<MoveReason, number>> = {},
     // Without a visa, wanting to leave is not enough.
@@ -124,6 +171,12 @@ export function departures(w: World, c: City) {
     const fam = why === 'study' && !a.partner ? [a] : household(w, a);
     // An office keeps the whole family in town.
     if (fam.some((f) => f.id === c.mayorAgent || f.id === c.deputy.agent)) continue;
+    const near = ofStreet(why) && a.home ? refuge(w, c, a, why, fam.length) : null;
+    if (near) {
+      for (const f of fam) setHome(w, f, near);
+      remember(w, a, ELSEWHERE[why as Street], 12);
+      continue;
+    }
     const to = w.cities
       .map((o) => ({ o, v: pull(w, c, o, a, why) }))
       .filter((q) => q.v > 0)
@@ -146,7 +199,7 @@ export function departures(w: World, c: City) {
           { who: a.id },
         );
     } else if (
-      (why === 'mood' || why === 'housing' || why === 'war' || why === 'freedom' || why === 'needs') &&
+      (why === 'mood' || why === 'housing' || why === 'war' || why === 'freedom' || why === 'needs' || ofStreet(why)) &&
       r.chance(0.4)
     ) {
       note(c, 'out', why, fam.length);

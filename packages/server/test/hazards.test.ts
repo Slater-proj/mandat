@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { directorDaily, pace } from '../src/sim/director.ts';
 import { createWorld } from '../src/sim/engine.ts';
 import { firesHourly, ignite } from '../src/sim/fire.ts';
-import { crash, douse, igniteTree, quake, spreadWater } from '../src/sim/hazards.ts';
+import { crash, douse, floodHourly, igniteTree, quake, spreadWater } from '../src/sim/hazards.ts';
 import { abandon, derelictDaily, restore } from '../src/sim/works.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
@@ -97,6 +97,45 @@ describe('catastrophes', () => {
     expect(hurt + n - w.buildings.size).toBeGreaterThan(3);
     expect(w.fx.some((f) => f.k === 'quake')).toBe(true);
   });
+  it('un fort séisme sous la ville fait des ruines, et les secours sont appelés pour les ensevelis', () => {
+    let ruins = 0,
+      calls = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const { w, c } = withPlayer(42);
+      run(w, 30);
+      w.rng.state = seed * 7919;
+      w.calls = [];
+      const n = w.buildings.size;
+      quake(w, c.x, c.y, 1);
+      ruins += n - w.buildings.size + [...w.buildings.values()].filter((b) => b.dead).length;
+      calls += w.calls.filter((q) => q.k === 'trapped').length;
+      expect(w.buildings.has(w.of(c.id, 'hall')[0].id)).toBe(true);
+    }
+    expect(ruins).toBeGreaterThan(6);
+    expect(calls).toBeGreaterThan(0);
+  });
+  it('une maison finit par céder sous l’eau, pas un port', () => {
+    const { w, c } = withPlayer(42);
+    run(w, 30);
+    const home = w.of(c.id, 'res').find((b) => b.ready <= w.tick)!,
+      port = w.addBuilding(c.id, 'port', c.x + 20, c.y + 20);
+    port.ready = 0;
+    w.flooded = new Set([...w.footprint(home.x, home.y, home.n), ...w.footprint(port.x, port.y, port.n)]);
+    w.flood = 1;
+    home.hp = 100;
+    const was = port.hp;
+    let h = 0;
+    // The level would settle again by itself: only the water around these two matters here.
+    const wet = w.flooded;
+    for (; h < 24 * 6 && w.buildings.has(home.id) && !home.dead; h++) {
+      w.flood = 1;
+      w.flooded = wet;
+      floodHourly(w);
+    }
+    expect(h).toBeGreaterThan(24);
+    expect(h).toBeLessThan(24 * 6);
+    expect(port.hp).toBe(was);
+  });
   it('la crue suit le relief et se retire', () => {
     const { w } = withPlayer(42);
     spreadWater(w, 1);
@@ -172,5 +211,20 @@ describe('catastrophes', () => {
     w.news = [];
     for (let i = 0; i < 40; i++) directorDaily(w);
     expect(pace(w)).toBeCloseTo(calm, 0);
+  });
+});
+describe('ce qui brûle', () => {
+  it('ni un château d’eau en acier, ni un blockhaus, ni un terrain de sport', () => {
+    const w = createWorld(7),
+      b = [...w.buildings.values()].find((q) => q.type === 'hall')!;
+    for (const t of ['water', 'bunker', 'pitch'] as const) {
+      const is = b.type;
+      b.type = t;
+      ignite(w, b);
+      expect(b.fire).toBe(0);
+      b.type = is;
+    }
+    ignite(w, b);
+    expect(b.fire).toBe(1);
   });
 });

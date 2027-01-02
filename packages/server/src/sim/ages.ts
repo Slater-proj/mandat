@@ -18,9 +18,11 @@ import {
   type FallWhy,
   MAP,
   orbital,
+  SALVAGE,
 } from '@mandat/shared';
 import { unitsOf } from './battle.ts';
 import { subdue } from './bonds.ts';
+import { attractiveness, GHOST } from './city.ts';
 import { fame, mayorOf } from './crafts.ts';
 import { rel } from './crises.ts';
 import { blankCity, found } from './engine.ts';
@@ -355,6 +357,8 @@ export function resettle(w: World, c: City, name: string, player = 0) {
     for (const k of CRAFT_IDS) c.crafts[k] = Math.round(know[k] * 0.25);
   }
   c.since = w.day;
+  // The first roofs are made of what the ruins still give.
+  if (old) c.matter = SALVAGE;
   found(w, c, name, player);
   if (!old) return;
   // The best preserved houses are opened up first.
@@ -371,6 +375,8 @@ export function resettle(w: World, c: City, name: string, player = 0) {
     y: c.y,
   });
 }
+/** A handful of people in the ruins of a real town, who would rather be anywhere else. */
+const dying = (c: City) => c.peak >= GHOST * 2 && c.pop < Math.min(90, c.peak * 0.15) && attractiveness(c) < 42;
 const settles = (o: City) => o.pop > 300 && o.money > 8000 && belligerence(o) > 1.2;
 const RENEW = ['Nouvelle-', 'Haute-', 'Belle-', 'Sainte-'];
 export function agesDaily(w: World) {
@@ -402,8 +408,19 @@ export function agesDaily(w: World) {
       witnesses(w, c);
     }
     // A hamlet that never grew ends when its last inhabitant does. A player's empty site is only waiting for its first.
-    c.lean = (c.peak >= 60 ? c.pop < 9 : !c.pop && !c.player) ? c.lean + 1 : 0;
-    if (c.lean >= 12) fall(w, c, w.fallout[c.y * MAP + c.x] > 40 ? 'burnt' : 'emptied');
+    c.lean = (c.peak >= 60 ? c.pop < 9 || dying(c) : !c.pop && !c.player) ? c.lean + 1 : 0;
+    // A mayor of flesh and blood hears about it in time to do something.
+    const last = c.player && c.pop >= 9 ? 24 : 12;
+    if (c.pop && c.lean === last / 2)
+      w.say(
+        c.id,
+        'city',
+        `${c.name} se vide. Si la vie n’y redevient pas supportable, les dernières familles partiront`,
+        {
+          big: true,
+        },
+      );
+    if (c.lean >= last) fall(w, c, w.fallout[c.y * MAP + c.x] > 40 ? 'burnt' : 'emptied');
   }
   // Conquered cities remember their name.
   for (const q of w.lost) {

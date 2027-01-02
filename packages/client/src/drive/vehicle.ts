@@ -337,6 +337,7 @@ export class Vehicle implements Host {
   // --- One step ---
   step(soil: Soil, q: Orders, dt: number, blocked: Blocked) {
     if (!this.born) this.settleAt(soil, this.x0 * METRES, this.z0 * METRES, this.a0);
+    if (q.dig) q = this.digs(q);
     this.orders = q;
     let busy = false;
     for (const k in q) if (q[k]) busy = true;
@@ -358,7 +359,7 @@ export class Vehicle implements Host {
     this.ground(soil);
     this.walls(blocked, dt);
     this.stones(soil, dt);
-    this.arm?.order(this.arming || this.kind === 'shovel' ? q : {}, this.lifted());
+    this.arm?.order(this.arming || this.kind === 'shovel' ? q : {}, this.body.m * 9.81);
     this.front?.order(this.arming ? {} : q);
     this.bed?.order(q.tip ?? 0);
     this.trailer?.bed.order(q.tip ?? 0);
@@ -449,6 +450,16 @@ export class Vehicle implements Host {
     this.hoist();
     this.haul();
   }
+  /** One key does the work of both hands: see `Arm.plan` and `Front.plan`. */
+  private digs(q: Orders): Orders {
+    const { dig, ...own } = q;
+    if (this.arm && (this.arming || this.kind === 'shovel')) {
+      // Nobody digs with a backhoe before its feet are down.
+      if (this.props.length && this.legs < 0.95) return { ...own, legs: 1 };
+      return q;
+    }
+    return this.front ? { ...own, ...this.front.plan(q, this.speed) } : own;
+  }
   private catch = foot([0, -0.25, 0], 3e5, 2e4, null);
   private moving() {
     const b = this.body;
@@ -460,16 +471,6 @@ export class Vehicle implements Host {
         (v) => Math.abs(v ?? 0) > 0.005,
       )
     );
-  }
-  /** How far the machine is tipped from the plane of the ground under it, in radians. */
-  private lifted() {
-    const n = lie(
-      this.soles.map(({ o }) => {
-        const p = this.body.at(o.l);
-        return [p[0], o.g[0] + o.g[1] * (p[0] - o.g[3]) + o.g[2] * (p[2] - o.g[4]), p[2]];
-      }),
-    );
-    return Math.acos(clamp(dot(n, this.body.y), -1, 1));
   }
   /** Weighs the machine as it stands now: a bucket out at arm's length moves the balance. */
   private balance() {
@@ -749,6 +750,13 @@ export class Vehicle implements Host {
   /** Where its tools are, in metres of the site. */
   reach(): V3[] {
     return this.tips().map((p) => this.body.at(p));
+  }
+  /** The boom from its foot to the tip of the tool, in metres. Nothing for a machine without one. */
+  limbs(): V3[] {
+    const a = this.arm;
+    if (!a) return [];
+    const { elbow, wrist, tip } = a.joints();
+    return [[a.s.pz, a.s.py] as [number, number], elbow, wrist, tip].map((p) => this.body.at(a.local(p)));
   }
   /** What reaches out of the machine, seen from it: joints and lip of its tools. */
   private tips(): V3[] {

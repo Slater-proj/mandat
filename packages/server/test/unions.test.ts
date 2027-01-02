@@ -2,7 +2,7 @@ import { DEMAND_KEYS, DEMANDS, MARCH_AT, TICKS_PER_DAY, TICKS_PER_HOUR, UNIONS }
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import { step } from '../src/sim/engine.ts';
-import { levelOf, most, notice, present, respond } from '../src/sim/marches.ts';
+import { levelOf, marchesDaily, most, notice, present, respond } from '../src/sim/marches.ts';
 import { setJob } from '../src/sim/people.ts';
 import { rise } from '../src/sim/riot.ts';
 import { away, hands, striking } from '../src/sim/strikes.ts';
@@ -40,6 +40,46 @@ function strike(u: 0 | 1 | 2 = 1, k: (typeof DEMAND_KEYS)[number] = 'wages') {
 }
 const morning = (day: number) => day * TICKS_PER_DAY + (MARCH_AT + 1) * TICKS_PER_HOUR;
 
+it('personne ne défile pour des loisirs que la ville n’a pas encore demandés', () => {
+  const causes = (asked: boolean) => {
+    const { w, c } = grown(),
+      l = new Set<string>();
+    if (asked) c.needs.since.fun = 0;
+    else delete c.needs.since.fun;
+    c.pop = Math.max(c.pop, 120);
+    w.cover.leisure.fill(0);
+    c.cover.leisure = 0;
+    // Work for all in a safe, clean and honest town: idleness, fear, smoke and scandals always come before boredom.
+    w.danger.fill(0);
+    w.pollution.fill(0);
+    Object.assign(c, {
+      crime: 0,
+      pollution: 0,
+      traffic: 0,
+      scandals: 0,
+      employed: c.adults,
+      money: 1e5,
+      bankruptDays: 0,
+    });
+    c.mafia.power = 0;
+    c.taxes.income = 8;
+    for (const a of w.people(c.id)) {
+      a.trust = 5;
+      a.need.fun = 0;
+      a.need.health = 100;
+    }
+    for (let k = 0; k < 400; k++) {
+      w.tick += TICKS_PER_DAY;
+      c.cool.march = 0;
+      w.marches = [];
+      marchesDaily(w, c);
+      for (const m of w.marches) l.add(m.cause);
+    }
+    return l;
+  };
+  expect(causes(false).has('culture')).toBe(false);
+  expect(causes(true).has('culture')).toBe(true);
+});
 describe('syndicats', () => {
   it('rassemblent des gens différents : propriétaires, employés, agents de la ville', () => {
     const { w, c } = grown(),

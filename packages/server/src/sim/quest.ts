@@ -425,7 +425,9 @@ const SETUP: Partial<Record<ScenarioId, (w: World, c: City) => void>> = {
 /** Nature strikes the city of the endurance challenge, a little harder each time. */
 function blow(w: World, c: City, nth: number) {
   const r = w.rng,
-    hit = r.pick([...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'ind')].filter((b) => !b.dead));
+    hit = r.pick(
+      [...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'off'), ...w.of(c.id, 'ind')].filter((b) => !b.dead),
+    );
   if (!hit) return;
   if (nth % 4 === 3)
     quake(w, clamp(hit.x + r.int(-9, 9), 3, MAP - 4), clamp(hit.y + r.int(-9, 9), 3, MAP - 4), 0.3 + nth * 0.03);

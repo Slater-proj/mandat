@@ -18,6 +18,7 @@ import {
 } from '@mandat/shared';
 import {
   atWar,
+  campaign,
   cell,
   d2,
   enemyOf,
@@ -202,9 +203,11 @@ export const placeName = (b: Building) =>
       : 'une maison'
     : b.type === 'com'
       ? 'un commerce'
-      : b.type === 'ind'
-        ? 'un atelier'
-        : `un bâtiment (${BUILDINGS[b.type].name.toLowerCase()})`;
+      : b.type === 'off'
+        ? 'des bureaux'
+        : b.type === 'ind'
+          ? 'un atelier'
+          : `un bâtiment (${BUILDINGS[b.type].name.toLowerCase()})`;
 /** Close enough to the door. */
 const DOOR = 1.15;
 /** A squad on its way in. True while it still has something to do about it, false once inside or when it must give up. */
@@ -438,7 +441,7 @@ export function quarters(w: World, k: War, c: City) {
       guns > 0.25 ? 0.2 : 0.4,
       (b) => b.city === c.id,
     );
-  if (!away && w.day - k.start >= 1)
+  if (!away && campaign(w, k) >= 1)
     fill(
       ff,
       NEAR,

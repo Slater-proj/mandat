@@ -12,6 +12,7 @@ import {
   cx,
   cy,
   ENOUGH,
+  filled,
   isMarvel,
   NEED_IDS,
   NEEDS_OF_LIFE,
@@ -361,6 +362,7 @@ export function thirst(c: City): [number, number] {
 /** How much more a mayor wants a building because of the needs it answers, in buildings. */
 export function crave(w: World, c: City, t: BType): number {
   let v = 0;
+  if (!filled(t, c.pop)) return 0;
   for (const k of NEED_IDS) {
     const d = NEEDS_OF_LIFE[k],
       met = c.needs.met[k];

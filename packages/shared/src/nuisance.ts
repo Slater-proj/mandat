@@ -20,6 +20,7 @@ export const NUISANCE: Partial<Record<BType, Nuisance>> = {
   prison: n(11, 54, 'la prison', 'sentiment d’insécurité'),
   coal: n(10, 48, 'la centrale thermique', 'fumées et poussière'),
   gasplant: n(7, 28, 'la centrale à gaz', 'bruit et fumées'),
+  wind: n(5, 16, 'l’éolienne', 'souffle des pales, ombre qui tourne, vue gâchée'),
   gasworks: n(8, 34, 'le terminal gazier', 'crainte d’une explosion'),
   refinery: n(11, 56, 'la raffinerie', 'odeurs, torchères'),
   steelworks: n(10, 48, 'l’aciérie', 'vacarme et poussière'),

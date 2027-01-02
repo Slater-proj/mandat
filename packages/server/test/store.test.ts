@@ -31,6 +31,17 @@ describe('sauvegardes', () => {
     expect(fs.readdirSync(dir).some((f) => f.includes('illisible'))).toBe(true);
     expect(logs.join()).toContain('Reprise depuis');
   });
+  it('la dernière bonne sauvegarde est gardée avant une panne, cinq au plus', async () => {
+    await store.save(createWorld(6));
+    const f = await store.keepAside();
+    expect(f).toContain('avant-panne-');
+    expect(fs.readFileSync(path.join(dir, 'backups', f!))).toEqual(fs.readFileSync(main));
+    for (let i = 1; i < 8; i++) fs.copyFileSync(main, path.join(dir, 'backups', `avant-panne-2020-01-0${i}.json.gz`));
+    const last = await store.keepAside();
+    const l = (await store.listBackups()).filter((q) => q.startsWith('avant-panne-'));
+    expect(l).toHaveLength(5);
+    expect(l).toContain(last);
+  });
   it('sans aucune copie lisible, le serveur s’arrête plutôt que de repartir de zéro', async () => {
     fs.writeFileSync(main, 'rien');
     for (const f of await store.listBackups()) fs.writeFileSync(path.join(dir, 'backups', f), 'rien');

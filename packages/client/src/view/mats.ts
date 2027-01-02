@@ -39,6 +39,14 @@ export const MATS: Record<string, number> = {
   '#dcd8cd': 8,
   '#b0a999': 5,
   '#c9c4b6': 5,
+  // Water of pools, ponds, basins and fountains: these blues are kept for it.
+  '#4f9fc0': 11,
+  '#5fb3d0': 11,
+  '#5cb7d6': 11,
+  '#61b9d8': 11,
+  '#4fb0d4': 11,
+  '#4fb3d0': 11,
+  '#4f7f94': 11,
   // Marble, tiles and steel of the marvels, then the rocks they are cut from.
   '#93cbb6': 12,
   '#7ab29d': 12,

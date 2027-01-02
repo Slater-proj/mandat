@@ -27,7 +27,7 @@ import type { Bulk } from '../drive/bulk.ts';
 import { Car, KMH, type Streets, Walker } from '../drive/car.ts';
 import { Pads } from '../drive/input.ts';
 import { Motor } from '../drive/motor.ts';
-import { type Level, measure, type Power } from '../drive/power.ts';
+import { type Level, learn, measure, type Power, recall } from '../drive/power.ts';
 import { METRES } from '../drive/scale.ts';
 import { FINE, NODES, SITE, Soil } from '../drive/soil.ts';
 import { MACHINES, type Machine } from '../drive/specs.ts';
@@ -44,6 +44,7 @@ import { ASTRIDE, type Pose, pose, SEATED } from './poses.ts';
 import type { Puppets } from './puppets.ts';
 import { Saloon } from './saloon.ts';
 import type { Site } from './site.ts';
+import { Street } from './street.ts';
 import type { View } from './view.ts';
 import { type Cab, type Thumb, Yard } from './yard.ts';
 
@@ -170,6 +171,16 @@ export class Pilot {
   private motor: Motor | null = null;
   private tally = 0;
   private told = 0;
+  /** Those around, and what one can do to them. */
+  readonly street = new Street(
+    () => {
+      const o = this.walker ?? this.car;
+      return { id: this.who, x: o?.x ?? 0, z: o?.z ?? 0, a: o?.a ?? 0 };
+    },
+    (x, z) => this.v.solids.solid(x, z),
+    () => this.close(),
+    () => this.finish(true),
+  );
   constructor(private v: View) {
     this.dust = new Dust(v.scene);
     addEventListener('keydown', (e) => {
@@ -196,6 +207,7 @@ export class Pilot {
       if (this.yard?.codes.has(e.code)) return e.preventDefault();
       if (k) this.held.set(k, 1);
       else if (e.code === 'KeyV' || e.code === 'KeyC') this.swap();
+      else if (/^Digit[1-9]$/.test(e.code) && this.who) this.street.take(+e.code[5] - 1);
       else if (/^Digit[1-9]$/.test(e.code)) this.ride(MACHINES[+e.code[5] - 1]);
       else if (e.code === 'KeyF') this.step();
       else if (e.code === 'KeyH') this.motor?.horn(S.opts.volume);
@@ -306,15 +318,27 @@ export class Pilot {
     if (this.level < 2 || fps > 23) return false;
     this.since = performance.now();
     this.level = (this.level - 1) as Level;
+    learn(measure(mobile).name, this.level);
     this.v.dress(this.level);
     toast('Votre machine peine : j’allège le décor');
     return true;
+  }
+  private easy = 0;
+  /** Smooth for half a minute: the next walk may try one step higher. Never this one, a new picture takes seconds. */
+  swift(fps: number) {
+    this.easy = fps > 50 ? this.easy + 1 : 0;
+    if (this.easy < 30) return;
+    this.easy = Number.NEGATIVE_INFINITY;
+    const card = measure(mobile).name;
+    if (this.level < 3 && recall(card) === this.level) learn(card, (this.level + 1) as Level);
   }
   /** Checks once that this computer can take it, and says so honestly when it cannot. */
   private enter(run: () => string): string {
     const p = measure(mobile),
       deep = S.opts.deep ?? -1;
-    this.level = (deep >= 0 ? deep : p.level) as Level;
+    // What the card can do, and no more than what the player has asked for on the map.
+    this.level = (deep >= 0 ? deep : Math.min(p.level, S.opts.look + 1, recall(p.name))) as Level;
+    this.easy = 0;
     if (p.level || deep >= 0 || this.warned) return run();
     this.gate = {
       power: p,
@@ -480,9 +504,18 @@ export class Pilot {
     });
   }
   /** Where the headlights of the player shine from, and which way. */
-  beam(): { x: number; y: number; z: number; a: number } | null {
+  beam(): { x: number; y: number; z: number; a: number; works?: boolean } | null {
     const m = this.yard?.me.d;
-    if (m) return m.lights ? { x: this.yard!.x0 + m.x, y: m.y + 0.16, z: this.yard!.z0 + m.z, a: m.a + m.bow } : null;
+    if (m)
+      return m.lights
+        ? {
+            x: this.yard!.x0 + m.x,
+            y: m.y,
+            z: this.yard!.z0 + m.z,
+            a: m.a + m.bow + (m.kind === 'shovel' ? (m.arm?.yaw ?? 0) : 0),
+            works: true,
+          }
+        : null;
     return this.car && this.dash?.kind !== 'foot' ? this.car : null;
   }
   /** Scanned bodies are there, or on their way: the simple hands are not needed. */
@@ -587,17 +620,22 @@ export class Pilot {
       z = Math.round(this.v.target.z),
       me = (S.me?.city ?? -1) + 1,
       free = (X: number, Z: number) => {
-        let n = 0;
+        let n = 0,
+          [low, high] = [1e9, -1e9];
         for (let b = 1 - SITE / 2; b < SITE / 2 - 1; b++)
           for (let a = 1 - SITE / 2; a < SITE / 2 - 1; a++) {
             const i = inMap(X + a, Z + b) ? idx(X + a, Z + b) : -1;
             if (i < 0 || S.at[i] || S.road[i] || S.rail[i] || S.wall[i] || !(isGod() || S.owner[i] === me)) continue;
-            if (this.v.yAt(X + a + 0.5, Z + b + 0.5) > SEA) n++;
+            const y = this.v.yAt(X + a + 0.5, Z + b + 0.5);
+            if (y <= SEA) continue;
+            // Nobody opens a site in the middle of a wood when there is a field next to it.
+            n += S.tree[i] ? 0.2 : 1;
+            if (Math.abs(a) < 3 && Math.abs(b) < 3) [low, high] = [Math.min(low, y), Math.max(high, y)];
           }
-        return n;
+        return high - low > HS * 2.5 ? n * 0.6 : n;
       };
     // An empty field a little further beats a garden between two houses.
-    for (const enough of [0.62, 0.4])
+    for (const enough of [0.6, 0.45, 0.3, 0.12])
       for (let r = 0; r <= 40; r += 3)
         for (let k = 0; k < Math.max(1, r * 2); k++) {
           const a = (k / Math.max(1, r * 2)) * Math.PI * 2,
@@ -949,6 +987,8 @@ export class Pilot {
     if (this.who) S.trips.delete(this.who);
     this.site = this.yard = this.soil = this.car = this.walker = this.motor = this.war = null;
     this.who = 0;
+    this.street.clear();
+    S.agent = null;
     this.dash = null;
     this.v.hands(false);
     this.v.look(p.x, p.z, 15);
@@ -1035,6 +1075,7 @@ export class Pilot {
       // Walls, hedges and trunks as they are drawn; water up to the knees at most.
       solid: (x, z) =>
         v.solids.solid(x, z) ||
+        v.solids.wet(x, z) ||
         (!S.road[idx(Math.floor(x), Math.floor(z))] &&
           !S.at[idx(Math.floor(x), Math.floor(z))] &&
           v.yAt(x, z) < SEA - 0.08),
@@ -1079,6 +1120,7 @@ export class Pilot {
         return this.close();
       }
       if (this.yard) {
+        this.yard.dim(uni.night.value > 0.3);
         this.yard.run(1 / 60);
         this.knocks();
         if (this.yard.bike?.on) {
@@ -1183,6 +1225,8 @@ export class Pilot {
         notify();
       }
     } else {
+      this.street.step(dt, this.v.people, d.kind === 'foot');
+      if (this.car && d.kind === 'car') this.street.run(this.car);
       const c = this.car,
         v = d.kind === 'car' && c ? Math.abs(c.v) : (this.walker?.v ?? 0);
       if (c) this.saloon?.update(c, dt, d.kind === 'car' && (tip || (go < 0 && c.v > 0.02)));

@@ -2,29 +2,36 @@
  * Calls for help: every accident, fire, assault or faint opens one, with the services it needs and a delay after which
  * it is too late. Crews are the people who work in the closest house; they drive there, do their job, and come back.
  */
+
 import {
   type CallKind,
   CELLS,
   callDef,
+  comers,
   cx,
   cy,
   faultOf,
+  fleetOf,
   HOUSES,
   idx,
   inMap,
-  ROAD_CAPACITY,
+  SERVICE_NAMES,
   type Service,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
-  UNITS_OF,
 } from '@mandat/shared';
+import { atWar } from './battle.ts';
 import { repaired } from './faults.ts';
 import { arrest } from './mind.ts';
+import { narrowNews } from './narrow.ts';
+import { gawk } from './onlookers.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { emptied } from './squats.ts';
 import { hands } from './strikes.ts';
+import { booked, care, hasRoom } from './wards.ts';
+import { startle } from './witness.ts';
 import type { Agent, Building, Call, City, Crew, World } from './world.ts';
 
 const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance', works: 'van' } as const;
@@ -36,8 +43,41 @@ const SERVICE_OF: Partial<Record<Crew['k'], Service>> = {
 };
 /** The houses decide alone after this delay when the mayor asked to go first. */
 const PATIENCE = 2 * TICKS_PER_HOUR;
-/** Neighbouring towns help with fires up to this far. */
+/** Neighbouring towns help up to this far. */
 const REACH = 48;
+/** Calls serious enough for a neighbour to send somebody, and what the town that called pays for it. */
+const GRAVE = new Set<CallKind>(['crash', 'trapped', 'work', 'shooting', 'drown', 'malaise', 'slope']),
+  FEE = 150;
+/** Houses of other towns that can spare a vehicle: friends, with somebody left at home. */
+function spare(w: World, q: Call, s: Service): Building[] {
+  if (!GRAVE.has(q.k) || s === 'works') return [];
+  return w.cities
+    .filter(
+      (o) =>
+        o.founded &&
+        o.id !== q.city &&
+        !atWar(w, o.id, q.city) &&
+        (o.relations[q.city] ?? 50) > 25 &&
+        !(o.player && o.duty[s] === 2),
+    )
+    .flatMap((o) => HOUSES[s].flatMap((t) => w.of(o.id, t)))
+    .filter((b) => ready(w, b) > 1 && (s !== 'health' || hasRoom(w, b)));
+}
+/** A neighbour has sent somebody: it is paid for, and remembered. */
+function thanked(w: World, q: Call, s: Service, o: City) {
+  const c = w.cities[q.city],
+    first = !w.calls.some((k) => k.city === q.city && k.from === o.id);
+  q.from = o.id;
+  c.money -= FEE;
+  o.money += FEE;
+  for (const [a, b] of [
+    [c, o],
+    [o, c],
+  ])
+    a.relations[b.id] = clamp((a.relations[b.id] ?? 50) + 1.5);
+  if (first && c.pop > 40)
+    w.say(c.id, 'city', `${SERVICE_NAMES[s].name} de ${o.name} en renfort à ${c.name}`, { x: cx(q.i), y: cy(q.i) });
+}
 
 /** Opens a call, unless there is already one for the same thing. Returns it, or null when nobody could reach the place. */
 export function call(
@@ -63,17 +103,19 @@ export function call(
     mine: false,
   };
   w.calls.push(q);
+  startle(w, c, k, i, { b: at.b, who: at.who, by: at.by });
+  if (k === 'fire' || k === 'crash' || (k === 'trapped' && !at.b)) gawk(w, c, k, i, at.b);
   return q;
 }
 const crewOf = (w: World, q: Call, s: Service) => w.crews.find((k) => k.call === q.id && k.k === VEHICLE[s] && !k.back);
 /** Vehicles still in the garage of a house. Without staff nobody drives them. */
 export const ready = (w: World, b: Building) =>
   b.on && b.road >= 0 && !b.dead && b.work.length
-    ? Math.max(0, Math.min(UNITS_OF[b.type] ?? 0, hands(w, b)) - w.crews.filter((k) => k.base === b.id).length)
+    ? Math.max(0, Math.min(fleetOf(b), hands(w, b)) - w.crews.filter((k) => k.base === b.id).length)
     : 0;
 /** Sends one vehicle of a service to a call, from a given house or from the closest one. */
 export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | 'none' | 'far' {
-  if (!callDef(q.k).need.includes(s) || q.done.includes(s) || crewOf(w, q, s)) return 'none';
+  if (!comers(q.k).includes(s) || q.done.includes(s) || crewOf(w, q, s)) return 'none';
   const X = cx(q.i),
     Y = cy(q.i),
     far = (b: Building) => Math.hypot(b.x - X, b.y - Y),
@@ -87,7 +129,14 @@ export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | '
       : own.some((b) => ready(w, b)) || s !== 'fire'
         ? own
         : w.cities.flatMap((c) => w.of(c.id, 'fire')).filter((b) => far(b) < REACH),
-    l = all.filter((b) => HOUSES[s].includes(b.type) && ready(w, b)).sort((a, b) => far(a) - far(b));
+    // Nobody left at home, or no bed: the neighbours are asked.
+    short = !from && (s === 'health' ? !own.some((b) => ready(w, b) && hasRoom(w, b)) : !all.some((b) => ready(w, b))),
+    more = short ? spare(w, q, s).filter((b) => far(b) < REACH) : [],
+    // An ambulance goes back to where there is a bed.
+    crammed = (b: Building) => (s === 'health' && !hasRoom(w, b) ? 1 : 0),
+    l = [...more, ...all]
+      .filter((b) => HOUSES[s].includes(b.type) && ready(w, b))
+      .sort((a, b) => crammed(a) - crammed(b) || far(a) - far(b));
   if (!l.length) return 'none';
   for (const b of l.slice(0, 3)) {
     const path = w.roads.path(b.road, q.i);
@@ -109,6 +158,7 @@ export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | '
       left: Math.max(1, Math.round(callDef(q.k).work * TICKS_PER_HOUR)),
       staff: (here.length ? here : b.work).slice(0, 2),
     });
+    if (b.city !== q.city) thanked(w, q, s, w.cities[b.city]);
     return 'ok';
   }
   return 'far';
@@ -131,7 +181,8 @@ export function admit(w: World, k: Crew) {
   if (!a || !b || a.act !== 'clinic' || a.at) return;
   a.at = b.id;
   a.since = w.tick;
-  w.wake(a, w.tick + Math.round((2 + (100 - a.need.health) * 0.06) * TICKS_PER_HOUR));
+  booked(b);
+  w.wake(a, w.tick + Math.round(((2 + (100 - a.need.health) * 0.06) / care(w, b)) * TICKS_PER_HOUR));
 }
 /** The crew has finished on the spot. */
 export function serve(w: World, k: Crew) {
@@ -148,6 +199,13 @@ export function serve(w: World, k: Crew) {
       remember(w, a, 'Secouru·e à temps par une ambulance', 8);
       board(w, k, a);
     }
+  }
+  if (s === 'fire' && q.k === 'crash') {
+    const a = w.agents.get(q.who),
+      k = w.wrecks.find((o) => o.i === q.i);
+    // Freed from the metal before it is too late, and the lane is swept sooner.
+    if (a) a.need.health = clamp(a.need.health + 10 * (1 - late * 0.6), 8);
+    if (k) k.until = Math.min(k.until, w.tick + TICKS_PER_HOUR);
   }
   if (q.k === 'squat') emptied(w, q.b);
   if (q.k === 'jam') untangle(w, q.i);
@@ -177,16 +235,16 @@ export function callsTick(w: World) {
         if (w.crews.some((k) => k.call === q.id)) over.push([q, true]);
         return false;
       }
-    } else if (d.need.every((s) => q.done.includes(s))) {
+    } else if (d.need.every((s) => q.done.includes(s)) && !d.aid?.some((s) => crewOf(w, q, s) && !q.done.includes(s))) {
       over.push([q, true]);
       return false;
-    } else if (w.tick > q.until && !d.need.some((s) => crewOf(w, q, s)?.busy)) {
+    } else if (w.tick > q.until && !comers(q.k).some((s) => crewOf(w, q, s)?.busy)) {
       over.push([q, false]);
       return false;
     }
     // Finding the way costs something: a call that nobody can answer is only looked at again from time to time.
     if ((w.tick + q.id) % 3) return true;
-    for (const s of d.need) {
+    for (const s of comers(q.k)) {
       const duty = c.player ? c.duty[s] : 0;
       if (duty === 0 || (duty === 1 && w.tick - q.at >= PATIENCE)) sendTo(w, q, s);
     }
@@ -194,6 +252,8 @@ export function callsTick(w: World) {
   });
   for (const [q, well] of over) closed(w, w.cities[q.city], q, well);
 }
+/** A town where everybody hears of a rescue. */
+const HEARD = 250;
 function closed(w: World, c: City, q: Call, well: boolean) {
   const d = callDef(q.k),
     n = c.sos;
@@ -202,13 +262,14 @@ function closed(w: World, c: City, q: Call, well: boolean) {
     n.done++;
     n.wait += ((w.tick - q.at) / TICKS_PER_HOUR - n.wait) * (n.done < 5 ? 0.5 : 0.12);
     // People notice a mayor who looks after things personally.
-    c.boost += q.mine ? 0.35 : 0.12;
+    // In a large town there are many, and each one touches fewer of them.
+    c.boost += (q.mine ? 0.35 : 0.12) * Math.min(1, HEARD / Math.max(1, c.pop));
     const k = w.wrecks.find((o) => o.i === q.i);
     if (k) k.until = Math.min(k.until, w.tick + TICKS_PER_HOUR);
     return;
   }
   n.lost++;
-  c.boost -= c.pop > 60 ? 0.4 : 0.1;
+  c.boost -= c.pop > 60 ? 0.4 * Math.min(1, (HEARD * 2) / c.pop) : 0.1;
   w.danger[q.i] = Math.min(100, w.danger[q.i] + 12);
   const a = w.agents.get(q.who);
   if (a && d.need.includes('health') && !q.done.includes('health')) {
@@ -236,7 +297,7 @@ function jams(w: World) {
   for (let i = 0; i < CELLS; i++) {
     if (!w.road[i] || !w.owner[i]) continue;
     const c = w.owner[i] - 1,
-      load = w.traffic[i] / ROAD_CAPACITY[w.road[i]] / smart[c];
+      load = w.traffic[i] / w.carries(i) / smart[c];
     if (load > (most[c] ?? CLOGGED)) [at[c], most[c]] = [i, load];
   }
   for (const c of w.cities)
@@ -255,6 +316,7 @@ export function callsHourly(w: World) {
   const r = w.rng,
     h = Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
   if (h >= 7 && h < 21) jams(w);
+  if (h === 9) for (const c of w.cities) if (c.founded) narrowNews(w, c);
   for (const c of w.cities) {
     if (!c.founded || c.pop < 30 || w.calls.filter((q) => q.city === c.id && q.k !== 'fire').length > 1 + c.pop / 200)
       continue;

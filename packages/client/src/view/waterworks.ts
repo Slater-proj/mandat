@@ -42,7 +42,7 @@ export function ladder(k: Kit, x: number, z: number, y0: number, y1: number, a =
     }
 }
 /** Open basin: a wall one can lean on, water, a channel around it, and the bridge that turns to scrape the bottom. */
-export function basin(k: Kit, x: number, z: number, r: number) {
+export function basin(k: Kit, x: number, z: number, r: number, water = '#4fb0d4') {
   turned(
     k,
     x,
@@ -58,7 +58,7 @@ export function basin(k: Kit, x: number, z: number, r: number) {
     CONCRETE,
     40,
   );
-  k.cyl(x, 0.03, z, r - 0.03, r - 0.03, 0.045, '#4fb0d4', 40, -11).cyl(x, 0.03, z, 0.02, 0.02, 0.1, DARK, 14);
+  k.cyl(x, 0.03, z, r - 0.03, r - 0.03, 0.045, water, 40, -11).cyl(x, 0.03, z, 0.02, 0.02, 0.1, DARK, 14);
   // The teeth of the weir, then the bridge on its wheels.
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;

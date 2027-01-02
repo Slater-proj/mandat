@@ -10,13 +10,51 @@ export const ease = (v: number) => {
   const u = clamp(v);
   return u * u * (3 - 2 * u);
 };
-/** Side of the plot these places are given for: older sites are smaller, and the whole of theirs shrinks with them. */
-export const SPAN = 8;
-/** Places on the plot, the street towards +z: pads of the giant and of the others, landing, test stand, tower. */
-export const GIANT = [1.5, -1.5] as const;
-export const LIGHT = [-1, 0.95] as const;
-export const LANDING = [2.8, 1.5] as const;
-export const BENCH = [-3.15, 0.55] as const;
+type At = readonly [x: number, z: number];
+/** Places on the plot, the street towards +z. */
+export interface Layout {
+  /** Side of the plot these places are given for. */
+  span: number;
+  /** Pads of the giant and of the others, landing, test stand. */
+  giant: At;
+  light: At;
+  landing: At;
+  bench: At;
+  /** Hall where rockets are stacked, cold tanks, water of the big pad, mission control, and the way in. */
+  hall: At;
+  farm: At;
+  water: At;
+  desk: At;
+  gate: number;
+}
+/** Sites of before 1.9 are smaller still: the whole of theirs shrinks with them. */
+const CLOSE: Layout = {
+    span: 8,
+    giant: [1.5, -1.5],
+    light: [-1, 0.95],
+    landing: [2.8, 1.5],
+    bench: [-3.15, 0.55],
+    hall: [-2.62, -2.72],
+    farm: [3.3, -2.45],
+    water: [-0.55, -3.42],
+    desk: [-2.5, 2.2],
+    gate: 0.4,
+  },
+  // From one pad to the other the same way as before: the first stage comes home along it.
+  WIDE: Layout = {
+    span: 12,
+    giant: [2.75, -2.6],
+    light: [-0.7, 1.3],
+    landing: [3.1, 1.85],
+    bench: [-4.9, 0.5],
+    hall: [-4.45, -4.3],
+    farm: [5.2, -2.7],
+    water: [0.3, -5.2],
+    desk: [-4.1, 3.6],
+    gate: 0.85,
+  };
+export const layoutOf = (n: number) => (n >= WIDE.span ? WIDE : CLOSE);
+export const { light: LIGHT, landing: LANDING } = CLOSE;
 /** From the axis of the giant to the middle of its tower. */
 export const TOWER = -1.3;
 /** Top of the landing slab. */

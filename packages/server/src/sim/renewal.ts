@@ -4,10 +4,11 @@
  */
 import { BUILDINGS, LOFT } from '@mandat/shared';
 import { apply } from './commands.ts';
-import { buildingPrice, buy } from './estate.ts';
+import { buildingPrice, buy, settled } from './estate.ts';
 import { decay, rescuePrice } from './evolve.ts';
 import { household, mark, remember, setHome } from './people.ts';
 import { no, ok, type Result } from './result.ts';
+import { spend } from './till.ts';
 import { restore } from './works.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -47,7 +48,7 @@ function takers(w: World, c: City, ruins: Building[]) {
     if (!o || o.city !== c.id || o.way || o.jail) continue;
     const works = rescuePrice(b);
     if (o.money < works * 1.4 || !r.chance(0.04)) continue;
-    o.money -= works;
+    spend(w, o, works);
     restore(w, b);
     remember(w, o, 'A sauvé sa vieille maison de la ruine', 14);
     return;
@@ -66,7 +67,7 @@ function takers(w: World, c: City, ruins: Building[]) {
     a = restorer(w, c, price + works);
   if (!a) return;
   buy(w, a, b, price);
-  a.money -= works;
+  spend(w, a, works);
   const loft = b.type === 'ind';
   if (loft) {
     b.type = 'res';
@@ -93,7 +94,7 @@ function programme(w: World, c: City, ruins: Building[]) {
   if (!w.rng.chance(0.12)) return;
   const worst = ruins.reduce((p, q) => (decay(q) > decay(p) ? q : p)),
     best = ruins.reduce((p, q) => (decay(q) < decay(p) ? q : p)),
-    zoned = ['res', 'com', 'ind'].indexOf(best.type),
+    zoned = ['res', 'com', 'ind', 'off'].indexOf(best.type),
     wanted = zoned < 0 || c.demand[zoned] > 8;
   if (wanted && decay(best) < 0.75 && c.money > 2500 + rescuePrice(best) * 2)
     apply(w, c, { k: 'improve', id: best.id, do: 'repair' });
@@ -104,7 +105,7 @@ function programme(w: World, c: City, ruins: Building[]) {
 function moveIn(w: World, b: Building) {
   const a = w.agents.get(b.owner);
   if (!a || a.city !== b.city || a.way || a.jail || a.home === b.id) return;
-  if (a.owns.includes(a.home)) return;
+  if (settled(w, a)) return;
   const fam = household(w, a);
   if (fam.length > w.cap(b)) return;
   for (const f of fam) setHome(w, f, b);

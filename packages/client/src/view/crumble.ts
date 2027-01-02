@@ -3,12 +3,12 @@
  * graphics card then moves each of them from its place to the heap, from a single clock. Nothing is computed per frame.
  */
 import * as T from 'three';
+import { GRAVITY } from '../drive/scale.ts';
+import { loose } from './snug.ts';
 
-/** How it comes down: charges at the foot, a digger eating it from one side, or a shell that takes out one corner. */
+/** How it comes down, with the same pull as everywhere else (a house in a second, a tower in four or five): charges at the foot, a digger eating it from one side, or a shell that takes out one corner. */
 export type Way = 'blast' | 'digger' | 'struck';
 const WAY = { blast: 0, digger: 1, struck: 2 };
-/** Gravity in cells per second squared: tuned so that a tower takes a little under two seconds, as in reality. */
-export const GRAVITY = 2.4;
 /** Cuts made in the walls of a building, at most: a detailed model comes with many small pieces of its own. */
 const COARSE = 7000;
 
@@ -51,7 +51,7 @@ transformed.y = max(transformed.y, 0.012 - uGone * 0.6);`;
 
 /** Cuts triangles until no side is longer than the given length, keeping colours and windows in place. */
 export function shatter(g: T.BufferGeometry, seed: number, least = 0.16, MOST = COARSE): T.BufferGeometry {
-  const src = g.index ? g.toNonIndexed() : g,
+  const src = g.index ? loose(g) : g,
     names = ['position', 'normal', 'color', 'glow', 'win'].filter((n) => src.attributes[n]),
     sizes = names.map((n) => src.attributes[n].itemSize),
     wide = sizes.reduce((a, b) => a + b, 0),
@@ -77,35 +77,37 @@ export function shatter(g: T.BufferGeometry, seed: number, least = 0.16, MOST = 
     tri.push(v);
   }
   const most = Math.max(least, Math.sqrt((area / (MOST * 0.45)) * 2.4)),
-    out: number[][] = [],
-    enough = tri.length + MOST;
-  while (tri.length) {
-    const v = tri.pop()!;
-    let far = 0,
-      at = 0;
-    for (let k = 0; k < 3; k++) {
-      const a = v[k],
-        b = v[(k + 1) % 3],
-        d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-      if (d > far) {
-        far = d;
-        at = k;
+    enough = tri.length + MOST,
+    span = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+    longest = (v: number[][]) => Math.max(span(v[0], v[1]), span(v[1], v[2]), span(v[2], v[0]));
+  // The largest pieces are cut first, pass after pass: whatever the budget, no wall is left whole among crumbs.
+  let whole = tri,
+    limit = whole.reduce((m, v) => Math.max(m, longest(v)), most);
+  while (limit > most && whole.length < enough) {
+    limit = Math.max(most, limit / 1.5);
+    const todo = whole,
+      kept: number[][][] = [];
+    while (todo.length) {
+      const v = todo.pop()!,
+        d = [span(v[0], v[1]), span(v[1], v[2]), span(v[2], v[0])],
+        at = d.indexOf(Math.max(...d));
+      if (d[at] <= limit || kept.length + todo.length >= enough) {
+        kept.push(v);
+        continue;
       }
+      const a = v[at],
+        b = v[(at + 1) % 3],
+        c = v[(at + 2) % 3],
+        m = a.map((x, k) => (x + b[k]) / 2);
+      todo.push([a, m, c], [m, b, c]);
     }
-    if (far <= most || out.length / 3 + tri.length > enough) {
-      out.push(...v);
-      continue;
-    }
-    const a = v[at],
-      b = v[(at + 1) % 3],
-      c = v[(at + 2) % 3],
-      m = a.map((x, k) => (x + b[k]) / 2);
-    tri.push([a, m, c], [m, b, c]);
+    whole = kept;
   }
+  const out = whole.flat();
   const n = out.length,
     aC = new Float32Array(n * 3),
     aR = new Float32Array(n * 4),
-    cube = most * 1.15,
+    cube = limit * 1.15,
     h = (x: number, y: number, z: number, k: number) => {
       const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + k * 57.3 + seed) * 43758.5453;
       return s - Math.floor(s);

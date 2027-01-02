@@ -18,6 +18,7 @@ import {
 import { classOf } from './estate.ts';
 import { feeling } from './feelings.ts';
 import { badNeighbour } from './nuisance.ts';
+import { pitches } from './persuade.ts';
 import { that, told } from './rumours.ts';
 import { thought } from './thoughts.ts';
 import { atWar } from './war.ts';
@@ -544,5 +545,7 @@ export function asks(w: World, a: Agent): string[] {
   if (a.job) l.push('Et le travail ?');
   else l.push('Que faites-vous de vos journées ?');
   l.push('Comment est votre quartier ?', 'Quelles sont vos idées ?', 'Votre meilleur souvenir ?', 'Et l’avenir ?');
-  return [...new Set(l)].slice(0, 6);
+  // Something to say, and not only to ask: what this person would like to hear.
+  const say = c.player > 0 && w.age(a) >= 16 ? pitches(w, a) : [];
+  return [...say, ...new Set(l)].slice(0, 7);
 }

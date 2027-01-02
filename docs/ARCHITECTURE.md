@@ -36,7 +36,7 @@ Chaque ville possède un réseau 22 → 16 → 14 (606 poids). Entrées : besoin
 - `view/grade.ts` : terrassement calculé à l'affichage. Route plate en travers et régulière en long, plateforme sous chaque bâtiment, talus sur trois cases, tablier de pont séparé du fond. Le relief simulé, lui, reste en paliers.
 - `view/build.ts` : bâtiments fusionnés par îlots de 16 × 16 ; seuls les îlots touchés sont refaits.
 - `view/look.ts` : sol, eau, feuillages, puis finition (occlusion ambiante, nuages, lueurs). Le bruit est une texture précalculée.
-- `view/view.ts` : briques, tuiles, bardage et fenêtres dessinés par le shader ; passants animés par le shader.
+- `view/surface.ts` : briques, tuiles, bardage et fenêtres dessinés par le shader ; passants animés par le shader.
 - Économies : ombres une image sur trois, arbres par secteurs et simplifiés au loin, finition coupée d'office si l'appareil passe sous 24 images par seconde.
 
 ## Déplacements
@@ -46,7 +46,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 `governor.ts` regarde les mêmes indicateurs que le joueur, puis agit par `apply()`. Priorités : liaison extérieure, réseaux, équipements manquants, nouvel îlot, impôts, ordonnances selon ses convictions, marchés.
 
 ## Monde vivant (0.3)
-- `estate.ts` : chaque logement affiche un loyer qui baisse s'il reste vide et monte s'il est plein ; les ménages cherchent le meilleur logement qu'ils peuvent payer.
+- `estate.ts` : chaque logement affiche un loyer qui baisse s'il reste vide et monte s'il est plein ; les ménages cherchent le meilleur logement qu'ils peuvent payer. Même en pénurie, les loyers s'arrêtent à ce que les gens gagnent (`strain`).
 - `works.ts`, `treaties.ts` : production, stocks et accords. Un accord livre chaque jour ce que le vendeur a réellement en surplus.
 - `nature.ts`, `hazards.ts` : graines, friches, hardes, feux par case, crues et séismes.
 - `director.ts` : espace les crises après un drame et les rapproche après un long calme. Les guerres suivent la même retenue.
@@ -116,6 +116,13 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `hamlets.ts` : les villages. Où l'un d'eux peut tenir se calcule dans `shared/src/hamlets.ts`, que le client utilise aussi pour montrer le plan avant de cliquer ; la route, la facture, la fondation et la croissance sont ici.
 - `powers.ts` : les puissances de l'extérieur. Elles n'ont pas de territoire, seulement des relations, des commandes et des exigences.
 - `wrath.ts` : un seul grand phénomène à la fois, tiré selon la saison. Les dégâts dépendent de la mairie : chaque mesure réduit une perte précise.
+- `meteor.ts` : la météorite. Où elle tombe (jamais sous une mairie), qui la dévie, et ce que le choc fait au sol, aux murs, aux forêts et aux trajets en cours. Dessin dans `view/meteor.ts`.
+- `aftermath.ts` : les suites d'une décision. `outcry()` prépare un cortège pour le lendemain, `contested()` mesure le rejet d'une ordonnance, `raise()` ouvre un vrai chantier sur un terrain libre trouvé par `landFor()`. Les crises et les commandes passent par là.
+- `persuade.ts` : ce qu'une phrase du joueur change chez un habitant. `weigh()` compare la phrase à sa vie et à ses idées, `speak()` applique l'effet, `leaning()` le fait compter dans le vote. Un modèle local peut reformuler la réaction, jamais la décider.
+- `moves.ts` : on quitte une rue pour l'air, le bruit ou l'insécurité, d'abord vers un autre logement de la ville (`refuge()`), sinon vers une autre ville. `blight()` abandonne les maisons vides de ces rues.
+- `plants.ts` : ce que donne chaque centrale à cet instant. Le réseau et la fiche du bâtiment lisent la même fonction.
+- `shared/headrace.ts` : la petite hydraulique. Le serveur y compte les mégawatts, le client y lit le tracé de la conduite (`view/penstock.ts`).
+- `narrow.ts` : les axes trop petits pour leurs voitures, regroupés par rue. Lecture seule.
 - Rendu du ciel : `view/gale.ts` (trombe calculée pixel par pixel dans un volume, ouragan en nappes superposées, foudre), `view/mist.ts` (brume selon l'altitude), `view/streams.ts` (torrents posés sur la pente). Tout passe par la carte graphique du joueur, le serveur ne donne que la position. La foudre et les secousses se coupent si le système demande moins d'animations.
 - `concrete.ts` : part de sol scellé et biodiversité, une fois par jour. `hemmed()` compte les cases bétonnées autour d'un point : une graine n'y prend pas.
 - `quest.ts` : les campagnes (`campaigns.ts`) sont des listes d'objectifs mesurés sur la ville réelle. Après la dernière, `horizon()` en fabrique d'autres à partir de l'état du monde.
@@ -166,6 +173,13 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Tunnels.** `view/ways.ts` creuse la rampe et écrit dans `uni.pit` où le sol ne se dessine plus.
 - **Entrées.** Chaque modèle déclare son accès (`Kit.yard`) : la voiture suit l'allée au lieu de traverser le trottoir.
 - **Qualité automatique.** `view/ease.ts` mesure les images des premières secondes, puis monte ou descend.
+- **Ouverture.** La ville se construit par tranches de 45 ms derrière un écran de chargement (`arrive` dans `view.ts`). `view/warm.ts` prépare les programmes de la carte graphique en arrière-plan : un objet reste caché tant que le sien n'est pas prêt, et garde l'ancien tant que le nouveau ne l'est pas (`holding`) : Three.js passe sinon au nouveau tout de suite, et l'image attend la carte. La retouche d'image et le reflet du ciel sont préparés dès l'ouverture.
+- **Horloge des trajets.** Un trajet, un bus, une tournée avancent à l'heure de la ville, quelle que soit la vitesse choisie. Quand elle passe trop vite pour conduire voiture par voiture, `Traffic.express` les place sur leur chemin d’après l’heure. Bateaux, ballons et hardes en marche suivent `View.roamed`. Seul ce qui bouge sur place (gestes, pas des flâneurs) est plafonné, pour rester lisible.
+- **Embouteillages.** Toute la conduite utilise un seul temps (`Traffic.road`) : accélérée, une rue laisse passer autant de voitures par heure. Une foule se tient sur la place de la mairie (`square` dans `manners.ts`), pas sur la chaussée.
+- **Flottes de secours.** `fleetOf` (`shared/calls.ts`) dit combien de véhicules possède une caserne, un commissariat ou un hôpital. Un véhicule sorti manque dans la cour ; sans véhicule, pas de départ.
+- **Engins.** `tools/rigs` les modèle dans Blender ; `view/garage.ts` et `view/shop.ts` les chargent, `drive/links.ts` donne les axes des vérins.
+- **Au-delà de la carte.** `view/outland.ts` prolonge routes, autoroutes et voies avec leur vrai type, et continue le paysage. Trains et véhicules viennent de là et y repartent à pleine vitesse (`Traffic.horizon`, `HORIZON` dans `shared/transport.ts`).
+- **Ce qui coûte.** Le nombre de triangles, ombres comprises, plus que celui de pixels. De loin : un arbre sur deux (`grove.ts`), des silhouettes calculées pour les véhicules (`outline.ts`), des formes simples pour les ombres. `thrift.ts` n'envoie que les instances dessinées.
 
 ### Merveilles (1.7)
 - **Données.** `shared/marvels.ts` est la seule table : nom, taille, prix, attrait, niveau des maçons. `marvelDefs()` la verse dans `BUILDINGS` avec la catégorie `marvel`, `marvelNeeds()` dans `NEEDS`. En ajouter une : une ligne là, un modèle, une icône ; les tests réclament ce qui manque.
@@ -189,17 +203,27 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Fêtes, sorties, célébrités.** `sim/gatherings.ts`, `sim/outings.ts`, `sim/stars.ts`, `sim/creeds.ts` ; leurs dessins : `view/{fair,stalls,premiere,venues,play}.ts`. Une rue fermée pour une fête arrête tout le monde à sa barrière (`Traffic.shut`).
 - **Pannes.** L'usure des réseaux (`sim/mains.ts`) finit par une fuite ou une coupure (`sim/faults.ts`), réparée par une équipe (`view/repairs.ts`).
 
+### Dessiner une grande région
+- **Sur les autres cœurs.** `view/workshop.ts` demande les bâtiments à un fil d'arrière-plan (`view/maker.ts`), qui les dessine à partir de leur seul nom (`view/make.ts`) et les renvoie sans copie (`view/parcelled.ts`). `view/barepage.ts` tient lieu de page à ce fil.
+- **Moins de mémoire.** `view/snug.ts` compacte les dessins avant la carte graphique.
+- **Selon la distance.** `view/afar.ts` simplifie les véhicules lointains, `view/share.ts` limite le nombre de passants vus de haut. Qui n'est pas regardé à chaque image vérifie quand même qu'il n'entre dans rien (`coast`, `view/contact.ts`).
+- **Lampes.** `view/glints.ts` garde les deux lampes passagères dans la scène : en ajouter une ferait tout recompiler.
+- **Film de la ville.** `ui/chronology.ts` calcule l'ordre de construction, `ui/growth.tsx` le montre.
+
 ### Rien ne se traverse
 - `view/contact.ts` porte la règle : ce qui se dresse dans la rue déclare `userData.hard`, et quiconque est dessiné passe par `feet()`. `view/audit.ts` compte les infractions ; le parcours `solide` échoue s'il en trouve.
 - Les largeurs de la rue sont dans `ACROSS` (`view/kerb.ts`). Un véhicule a sa coque dès le premier instant. Les camions ont tous la même longueur, centrés sur leur place, pour laisser passer une moto entre deux (`trim`, `view/fleet.ts`).
+- `view/lanes.ts` donne à chaque place d'une cour son chemin depuis le portail, autour de ce qui y est bâti et des voitures garées. Une place où l'on ne peut pas arriver ne sert à personne : le test des cours échoue au-delà de 2 %.
 - Les manœuvres de stationnement sont tracées une fois pour toutes dans `view/manoeuvre.ts`. Un trajet part de la rue de sa place et y finit (`rerouted`). Un camion n'entre que dans une cour assez large (`roomy`) ; mal tourné, il fait le tour du pâté de maisons (`roundBlock`).
 - Aucune voiture n'est dessinée dans un bâtiment : une allée ou des places en reçoivent de vraies.
 
 ### Le sol
 - **Niveaux.** Un bâtiment est au niveau de la rue de sa façade (`frontOf`, le même calcul des deux côtés du réseau). `view/grade.ts` rend le sol, le tablier et les plateformes (`pads`) ; `Ways.hold` retient par un mur ce qui dépasse.
+- **Terrassement.** `shared/levelling.ts` met un quartier à niveau d'un seul tenant : rues et parcelles ensemble, puis des talus qui rejoignent le terrain en pente douce. Le dessin (`view/grade.ts`) et les règles lisent le même calcul. `groundwork` donne les mètres cubes et le mur de soutènement d'un chantier, `groundBill` leur prix, ajouté à celui du bâtiment et annoncé au survol ; `unfit` refuse ce qu'aucune entreprise ne ferait. `steepAt` est la version rapide, pour les milliers de parcelles que les villes examinent.
+- **À sa place.** `shared/siting.ts` : une centrale au fil de l'eau longe une vraie rivière et son débit fait sa puissance ; un phare veut la mer, une ferme la plaine, un observatoire la nuit. Le lit d'une rivière ne se bâtit pas (`riverbed`). Le serveur refuse, le navigateur prévient, les maires PNJ obéissent aux mêmes règles.
 - **Hauteurs.** `shared/relief.ts` passe des paliers de la carte à la vraie hauteur (`lift`) : au-dessus des derniers villages, chaque palier compte davantage. `view/lift.ts` ajoute crêtes et ravines, pour l'œil seulement.
 - **Routes de montagne.** `climb` (`shared/course.ts`) cherche le chemin le plus doux : il étale chaque palier sur les cases qui précèdent, fait des lacets, et deux branches ne se touchent jamais. `steepest` donne la pente une fois la route construite ; au-delà de `STEEPEST` (30 %), `commands.ts` refuse.
-- **Ruisseaux.** `sim/rills.ts` surveille leurs lits. Comblé, construit ou longé par une rue, un lit déborde : l'eau remplit un creux (`pools`), puis descend par `course` (`geography.ts`) ; débouché, il redevient le premier. `view/streams.ts` creuse le lit dans le sol (`uni.pit`) et pose un pont de pierre à chaque rue (`arch`).
+- **Ruisseaux.** `sim/rills.ts` surveille leurs lits. Comblé, construit ou longé par une rue, un lit déborde : l'eau remplit un creux (`pools`), puis descend par `course` (`geography.ts`) ; débouché, il redevient le premier. `view/streams.ts` creuse le lit dans le sol (`uni.pit`) et pose un pont de pierre à chaque rue (`arch`). Sous un quartier remblayé, il passe en conduite (`piped`) au lieu d'ouvrir une gorge entre les maisons.
 - **Chutes et sentiers.** `geography.ts` creuse un palier, une paroi et une vasque là où une rivière quitte les hauteurs (une ou deux par région, nouvelles parties seulement) ; les cascades se lisent dans la pente (`shared/falls.ts`). `view/cataract.ts` en dessine l'eau : elle accélère, quitte le bord à sa vitesse, tombe, et glisse sur la roche qui dépasse. `shared/trails.ts` cherche une boucle vers une chute, un sommet, un lac ou un bois ; `sim/trails.ts` compte les marcheurs selon le temps qu'il fait ; `view/rambles.ts` pose le chemin sur le sol, avec ses passerelles et ses balises.
 - **Sortir d'un nœud.** `traffic.ts` : celui qui a le tour cherche un passage à côté des autres (`weave`), braque, monte au besoin sur le trottoir ou recule ; il n'en traverse un autre qu'hors de vue, ou après huit secondes sans issue.
 - **Ports.** `shared/harbour.ts` choisit le côté du quai : eau profonde devant, terre derrière. Le port se tient juste au-dessus de l'eau et sa rue descend vers lui. `sim/seaways.ts` trace la route des navires et leur donne un créneau : deux navires n'ont jamais le même poste. `view/helm.ts` les fait partir de côté puis tourner dans le bassin ; `view/ships.ts` et `view/harbours.ts` les dessinent.
@@ -238,6 +262,7 @@ Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés d
 |---|---|---|---|
 | 1 500 habitants | 1,2 ms | | |
 | 3 000 habitants | 2 à 2,5 ms | 0,14 s | 180 Mo |
+| 13 000 habitants (an 15) | 15 à 18 ms | 0,35 s | 360 Mo |
 | 4 800 habitants, 30 joueurs connectés | 5 ms | 0,12 s | 300 Mo |
 
 Avec 30 joueurs au rythme d'un jour par minute, le serveur occupe 15 % d'un cœur et envoie environ 45 Ko/s à chacun. Sauvegarder 3 000 habitants prend 70 ms, puis 1,6 Mo sur le disque.

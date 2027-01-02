@@ -1,14 +1,27 @@
 /** God mode: the classic city builder. Same commands as a mayor, without money, borders, neighbours or voters. */
-import { type BType, BUILDINGS, type Command, cx, cy, idx, inMap, MAP, type Power, type Weather } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  type Command,
+  cx,
+  cy,
+  HIGHWAY,
+  idx,
+  inMap,
+  MAP,
+  type Power,
+  type Weather,
+} from '@mandat/shared';
 import { apply, no, ok, type Result } from './commands.ts';
 import { addHerd } from './fauna.ts';
-import { cityNear, douse, ignite, igniteTree, quake } from './hazards.ts';
+import { cityNear, crash, douse, ignite, igniteTree, quake } from './hazards.ts';
 import { conjure } from './legends.ts';
 import { impose } from './nature.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
 import { isWildGround } from './works.ts';
 import type { City, Player, World } from './world.ts';
+import { fall } from './wrath.ts';
 
 const ALLOWED = new Set<Command['k']>([
   'road',
@@ -125,6 +138,18 @@ export function miracle(w: World, power: Power, x: number, y: number): Result {
     case 'quake':
       quake(w, x, y, 0.85);
       return ok('La terre gronde');
+    case 'crash': {
+      if (!w.road[i] || w.road[i] === HIGHWAY) return no('Il faut une rue');
+      const near = [...w.people(c.id)].filter((a) => !a.jail && w.age(a) > 18);
+      if (!near.length) return no('Personne au volant');
+      crash(w, w.rng.pick(near), c, i);
+      return ok('Tôle froissée');
+    }
+    case 'meteor':
+      if (w.wrath) return no('Le ciel est déjà occupé');
+      // The time to look up.
+      fall(w, 14, undefined, { x: x + 0.5, y: y + 0.5 });
+      return ok('Levez les yeux');
     case 'flood':
       w.wet = 100;
       w.flood = Math.min(2, w.flood + 0.7);

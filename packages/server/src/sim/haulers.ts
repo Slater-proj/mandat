@@ -22,7 +22,6 @@ import {
   RESOURCE_KEYS,
   RESOURCES,
   type Resource,
-  ROAD_CAPACITY,
   ROAD_TIME,
   runCost,
   TICKS_PER_HOUR,
@@ -216,7 +215,8 @@ function trade(w: World, h: Hauler, room: number): { moved: number; text: string
   return { moved: n * WEIGHT[k], text: `${Math.round(n)} ${RESOURCES[k].name.toLowerCase()} pour ${o.name}` };
 }
 /** Boxes, crates and pallets for the shops of the town. */
-const parcels = (w: World, c: City) => c.pop * 0.11 + (w.of(c.id, 'com').length + w.of(c.id, 'ind').length) * 1.1;
+const parcels = (w: World, c: City) =>
+  c.pop * 0.11 + (w.of(c.id, 'com').length + w.of(c.id, 'ind').length + w.of(c.id, 'off').length * 0.6) * 1.1;
 
 export function haulersDaily(w: World) {
   for (const h of [...w.haulers]) {
@@ -245,7 +245,7 @@ export function haulersDaily(w: World) {
       share = h.order ? 0 : Math.min(Math.max(0, can - shops - moved), (c.hauled * h.n * d.room) / all),
       carried = Math.min(can, moved + shops * (h.order ? 0 : 1) + share);
     h.moved = Math.round(carried);
-    h.cash = Math.round(carried * d.rate - runCost(h.k, h.n, can ? carried / can : 0));
+    h.cash = Math.round(carried * d.rate - runCost(h.k, h.n, can ? carried / can : 0)) + 0;
     h.note =
       text ||
       (carried > 1
@@ -381,7 +381,7 @@ export function lorriesHourly(w: World) {
           continue;
         }
         time += ROAD_TIME[w.road[q]];
-        jam += w.traffic[q] / ROAD_CAPACITY[w.road[q]];
+        jam += w.traffic[q] / w.carries(q);
         w.traffic[q] += 1.8;
       }
       const t: TripDTO = {

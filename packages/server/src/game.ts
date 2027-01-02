@@ -12,6 +12,7 @@ import {
   type PlayMode,
   type Power,
   type ReportDTO,
+  ROUNDS,
   resize,
   type ServerMsg,
   SIGHTS,
@@ -23,7 +24,7 @@ import {
 } from '@mandat/shared';
 import type { WebSocket } from 'ws';
 import { Advisor } from './advisor.ts';
-import { demoDTO, ecoDTO } from './census.ts';
+import { demoDTO, ecoDTO, growthOf } from './census.ts';
 import { CONFIG } from './config.ts';
 import {
   agentDTO,
@@ -35,6 +36,7 @@ import {
   meDTO,
   people,
   sagaDTO,
+  tagDTO,
   warsDTO,
   weatherDTO,
   wildDTO,
@@ -42,10 +44,11 @@ import {
 import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
 import { resettle, vacant } from './sim/ages.ts';
-import { warTick } from './sim/battle.ts';
+import { stirring } from './sim/battle.ts';
 import { buildersDTO } from './sim/builders.ts';
-import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
+import { apply, type Result, runCandidate } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
+import { deed } from './sim/deeds.ts';
 import { marketDTO } from './sim/economy.ts';
 import { createWorld, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
@@ -57,15 +60,17 @@ import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
 import { sighted } from './sim/legends.ts';
 import { rocks } from './sim/minerals.ts';
+import { speak } from './sim/persuade.ts';
 import { plunderDTO } from './sim/plunder.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { clamour } from './sim/riot.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
+import { round } from './sim/war.ts';
 import { looks } from './sim/wardrobe.ts';
 import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
 import * as store from './store.ts';
-import { talk } from './talk.ts';
+import { talk, tenor } from './talk.ts';
 import { twin } from './twin.ts';
 import { Tickets } from './web.ts';
 
@@ -73,8 +78,14 @@ import { Tickets } from './web.ts';
 const OUTDOORS = new Set<string>(['hunt', 'fish', 'watch']);
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
 const newKey = () => randomBytes(6).toString('hex');
-/** Time between two rounds of a battle, in ms: see `skirmish`. */
+/** Shortest time worth a round of battle in real time, in ms: see `skirmish`. */
 const ROUND_MS = 1000;
+/** Whoever speeds up again after a warning is left alone for this long, in ms. */
+const BRAKE_MS = 60_000;
+/** Least time between two messages about the map while the town runs fast, in ms. */
+const FLUSH_MS = 250;
+/** Ticks in error, one after the other, before the server gives up. */
+const FAULTS = 20;
 /** Time on the wall of the host, in hours. */
 const hourNow = () => {
   const d = new Date();
@@ -138,7 +149,7 @@ export class Game {
       this.world.title ||= 'Première partie';
       log(`Monde chargé : jour ${this.world.day}, ${this.world.agents.size} habitants`);
       const missed = Math.min(CONFIG.catchupDays, ((Date.now() - s.savedAt) / 86400_000) * this.pace);
-      if (missed > 0.01) await this.skip(missed, 'Rattrapage du temps d’arrêt');
+      if (missed > 0.01) await this.skip(missed, 'Rattrapage du temps d’arrêt', CONFIG.catchupMin * 60_000);
     } else await this.fresh(CONFIG.seed || randomBytes(4).readUInt32LE());
     this.lastSave = Date.now();
     this.due = performance.now();
@@ -174,28 +185,64 @@ export class Game {
   }
   /** One tick: the town, its sky, and everything that lives under it. There is only one clock. */
   private advance() {
-    step(this.world, { present: this.present, online: this.online });
+    this.guard(() => step(this.world, { present: this.present, online: this.online }));
     this.rounds = 0;
   }
-  /** Rounds of battle fought since the last tick. */
-  private rounds = 0;
+  /** Called when the simulation cannot go on: index.ts leaves without saving. */
+  fatal: (e: unknown) => void = (e) => {
+    throw e;
+  };
+  /** Errors met without a single good tick between them. */
+  private faults = 0;
   /**
-   * Ten minutes of the town are a tick, but soldiers do not wait for it: as long as some of them are out, they move and
-   * fire about once a second.
+   * A mistake in one corner of the town must not stop the whole world: the tick is given up, the next one goes on. The
+   * save from before is kept aside, and too many errors in a row end the server rather than spoil it.
+   */
+  private guard(work: () => void) {
+    try {
+      work();
+      this.faults = 0;
+    } catch (e) {
+      this.faults++;
+      log(`ERREUR dans la simulation, tick ${this.world.tick}`, e);
+      if (this.faults > FAULTS) return this.fatal(e);
+      if (!this.aside) {
+        this.aside = true;
+        store
+          .keepAside()
+          .then((f) => f && log('Sauvegarde gardée avant erreur', f))
+          .catch((x) => log('Copie de secours impossible', x));
+      }
+    }
+  }
+  private aside = false;
+  /** Riots have no rounds of their own: those of the eye alone. */
+  private rounds = 0;
+  private marched = 0;
+  /**
+   * A tick is ten minutes of the town and ROUNDS of battle: they are spread over the time it lasts, so that soldiers move
+   * instead of jumping, and the tick plays what is left of them. In real time a tick lasts ten minutes of the players' too:
+   * a round then stays a second.
    */
   private skirmish(now: number) {
     const w = this.world,
-      gap = this.msPerTick / ROUND_MS,
       riot = w.marches.some((m) => m.war),
-      war = w.units.size > 0 && (w.wars.length > 0 || [...w.units.values()].some((u) => u.mode !== 'base'));
-    if (gap < 1.5 || !(war || riot)) return;
-    // The tick itself is one of the rounds.
-    const due = Math.min(Math.ceil(gap) - 1, Math.floor((1 - (this.due - now) / this.msPerTick) * gap));
+      war = w.units.size > 0 && stirring(w),
+      all = Math.max(1, Math.round(this.msPerTick / ROUND_MS / ROUNDS)) * ROUNDS,
+      gap = this.msPerTick / all;
+    // Too fast for the eye: the tick does it all at once.
+    if (gap < 40 || !(war || riot)) return;
+    const due = Math.min(all - 1, Math.floor((1 - (this.due - now) / this.msPerTick) * all));
     if (this.rounds >= due) return;
-    this.rounds++;
-    if (war) warTick(w);
-    if (riot) clamour(w, this.rounds);
-    if (this.active) {
+    this.guard(() => {
+      while (this.rounds < due) {
+        this.rounds++;
+        if (war) round(w);
+        if (riot) clamour(w, this.rounds);
+      }
+    });
+    if (this.active && now - this.marched > FLUSH_MS) {
+      this.marched = now;
       this.sendUnits();
       this.flushMap();
     }
@@ -217,19 +264,29 @@ export class Game {
 
   private online = (p: Player) => [...this.clients].some((k) => k.player === p);
 
+  /** Share of the fast-forward already lived, for whoever waits at the door. */
+  done = 0;
   /** Sliced fast-forward that never blocks connections. */
-  async skip(days: number, why = 'Avance rapide') {
+  /** `most`: real time it may take, in milliseconds. */
+  async skip(days: number, why = 'Avance rapide', most = Number.POSITIVE_INFINITY) {
     if (this.busy) throw new Error('Une avance rapide est déjà en cours');
     this.busy = true;
     let n = Math.round(days * TICKS_PER_DAY);
+    const all = n,
+      from = performance.now();
     log(`${why} : ${days.toFixed(1)} jours de jeu`);
     try {
       while (n > 0) {
         const t = performance.now();
+        if (t - from > most) {
+          log(`${why} : arrêt après ${Math.round(most / 60_000)} min, ${(n / TICKS_PER_DAY).toFixed(1)} jours laissés`);
+          break;
+        }
         while (n > 0 && performance.now() - t < 40) {
           this.advance();
           n--;
         }
+        this.done = Math.max(1 - n / all, (performance.now() - from) / most);
         this.flushIdle();
         await new Promise((r) => setImmediate(r));
       }
@@ -240,15 +297,7 @@ export class Game {
     this.resync();
   }
   private flushIdle() {
-    const w = this.world;
-    w.newTrips = [];
-    w.dirtyCells.clear();
-    w.freshDigs.clear();
-    w.greened.clear();
-    w.dirtyBuildings.clear();
-    w.removed = [];
-    w.freshNews = [];
-    w.fx = [];
+    this.world.hush();
   }
 
   private loop = () => {
@@ -308,10 +357,45 @@ export class Game {
         trips: this.world.newTrips,
       });
       this.world.newTrips = [];
-      this.flushMap();
+      const why = this.grave();
+      // Each message about the map makes the pages redraw: at ×16 four a second are plenty, changes wait for the next one.
+      const now = performance.now();
+      if (why || this.msPerTick > FLUSH_MS || now - this.flushed > FLUSH_MS) {
+        this.flushed = now;
+        this.flushMap();
+      }
       this.sendUnits();
       this.sendWild();
+      if (why) this.brake(why);
     } else this.flushIdle();
+  }
+  /** Votes already announced, and when the town last slowed down by itself. */
+  private called = new Set<string>();
+  private braked = -BRAKE_MS;
+  private flushed = 0;
+  /** Something a player would be sorry to have missed at ×16: the eve of a vote, a disaster or a war at home. */
+  private grave(): 'vote' | 'alert' | null {
+    const w = this.world;
+    if (this.speed <= 1) return null;
+    const home = new Set([...this.clients].flatMap((c) => (c.player ? [Math.max(c.player.city, c.player.home)] : [])));
+    for (const id of home) {
+      const c = w.cities[id],
+        key = `${id}:${c?.electionDay}`;
+      if (!c?.candidates.length || c.electionDay - w.day > 1 || this.called.has(key)) continue;
+      this.called.add(key);
+      return 'vote';
+    }
+    if (performance.now() - this.braked < BRAKE_MS) return null;
+    return w.freshNews.some((n) => n.big && (n.kind === 'weather' || n.kind === 'war') && home.has(n.city))
+      ? 'alert'
+      : null;
+  }
+  private brake(why: 'vote' | 'alert' | 'lead') {
+    const was = this.speed;
+    this.braked = performance.now();
+    this.speed = 1;
+    this.tell();
+    this.all({ t: 'slow', was, why });
   }
   /** A new pace: the next tick is due at that pace from now on, and every page knows it. */
   private tell() {
@@ -511,6 +595,7 @@ export class Game {
           w.surf[i],
           w.over[i],
           w.flow[i],
+          w.tall[i],
         );
       this.all({
         t: 'map',
@@ -824,6 +909,7 @@ export class Game {
         if (this.busy) res = { ok: false, msg: 'Le monde avance, un instant…', cost: 0 };
         else if (p.mode === 'watch') res = { ok: false, msg: 'Vous observez : choisissez un rôle pour agir', cost: 0 };
         else if (m.cmd.k === 'leave') res = release(w, p, m.cmd);
+        else if (m.cmd.k === 'deed') res = deed(w, p, m.cmd);
         else if (p.mode === 'god') res = godApply(w, w.cities[p.home], m.cmd, p);
         else if (m.cmd.k === 'role') res = roleAct(w, p, m.cmd.id);
         else if (m.cmd.k === 'quest' || m.cmd.k === 'scene') res = questAct(w, p, m.cmd);
@@ -844,7 +930,11 @@ export class Game {
             : { ok: false, msg: 'Vous n’êtes plus maire : présentez-vous à une élection', cost: 0 };
         }
         this.send(c, { t: 'ack', n: m.n, ...res });
-        if (m.cmd.k === 'lead') break;
+        if (m.cmd.k === 'lead') {
+          // Nobody aims at people who run sixteen times too fast.
+          if (this.speed > 1 && !m.cmd.off) this.brake('lead');
+          break;
+        }
         this.flushMap();
         this.sendCities(c, false);
         break;
@@ -947,11 +1037,11 @@ export class Game {
         try {
           if (c.chat.id !== a.id) c.chat = { id: a.id, l: [] };
           const past = c.chat.l;
-          speak(w, p, a.id);
-          const q = await talk(w, a, m.text, p, past);
+          const s = speak(w, p, a.id, m.text, ...tenor(m.text)),
+            q = await talk(w, a, m.text, p, past, s);
           past.push({ role: 'user', content: m.text }, { role: 'assistant', content: q.text });
           if (past.length > 12) past.splice(0, 2);
-          this.send(c, { t: 'chat', id: a.id, ...q });
+          this.send(c, { t: 'chat', id: a.id, ...q, v: Math.round(s.v) });
         } finally {
           c.busy = false;
         }
@@ -965,6 +1055,9 @@ export class Game {
         break;
       case 'agent':
         this.send(c, { t: 'agent', a: agentDTO(w, w.agents.get(m.id)) });
+        break;
+      case 'tag':
+        this.send(c, { t: 'tag', a: tagDTO(w, w.agents.get(m.id)) });
         break;
       case 'building':
         this.send(c, { t: 'building', b: buildingInfo(w, w.buildings.get(m.id)) });
@@ -986,6 +1079,9 @@ export class Game {
         if (d) this.send(c, { t: 'demo', d });
         break;
       }
+      case 'growth':
+        if (w.cities[m.city]) this.send(c, { t: 'growth', city: m.city, lots: growthOf(w, m.city) });
+        break;
       case 'layer': {
         const l = layer(w, m.id);
         if (l) this.send(c, { t: 'layer', id: m.id, data: encodeLayer(l) });
@@ -1185,6 +1281,7 @@ export class Game {
         tree: encodeLayer(w.tree),
         road: encodeLayer(w.road),
         zone: encodeLayer(w.zone),
+        tall: encodeLayer(w.tall),
         owner: encodeLayer(w.owner),
         wall: encodeLayer(w.wall),
         flora: encodeLayer(w.flora),
@@ -1229,6 +1326,8 @@ export class Game {
     if (this.stopping) return;
     this.stopping = true;
     clearTimeout(this.timer);
+    // Stopped before the save was even read: there is nothing to write.
+    if (!this.world) return;
     for (const c of this.clients)
       if (c.player) {
         const p = c.player;

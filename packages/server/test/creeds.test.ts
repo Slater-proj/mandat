@@ -71,8 +71,15 @@ describe('croyances', () => {
       e = x.cities[d.id];
     d.creeds.line = 'talk';
     e.creeds.line = 'leave';
-    days(v, d, 80);
-    days(x, e, 80);
+    // No brawl drawn at random lets the steam off in one town and not in the other: only the line taken differs.
+    for (const [z, q] of [
+      [v, d],
+      [x, e],
+    ] as const) {
+      z.dread = q.cool.creed = 1e9;
+      for (const a of z.people(q.id)) if (a.faith === f) Object.assign(a, { edu: 1, devotion: 60 });
+      days(z, q, 80);
+    }
     expect(d.creeds.heat[f]).toBeLessThan(e.creeds.heat[f] - 4);
     expect(d.money).toBeLessThan(e.money);
   });

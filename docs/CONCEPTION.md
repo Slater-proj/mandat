@@ -25,7 +25,7 @@ Trois piliers, à utiliser pour trancher tout débat de conception :
 
 Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait passer des siècles.
 
-**Deux horloges.** La mairie avance au rythme ci-dessus : chantiers, impôts, recherche, naissances, élections. Le ciel suit la vraie vie : jour et nuit à l'heure du serveur, averses de quelques heures, éclaircies de plusieurs jours, saison de trois jours. Accélérer la partie n'accélère que la mairie. Les grandes catastrophes échappent à cette règle, sinon on n'en verrait jamais. Tout se règle dans le groupe « Temps » des options du monde.
+**Une seule horloge.** Le soleil, le temps qu'il fait, les saisons, la mairie, les habitants, les véhicules et les bêtes suivent la même heure. Accélérer la partie accélère tout : en ×16, on va toujours au travail en une demi-heure de la ville. Son rythme se règle dans le groupe « Temps » des options du monde.
 
 ## Systèmes
 **Construire.** Une route neuve arrive avec câbles, eau et gaz, mais chaque réseau se pose, se coupe et se retire seul, y compris hors des routes. Zones, équipements, terrain au pinceau, annulation, plantations, achat de terres neutres ou à une ville voisine amie ou ruinée. Sans liaison au bord de la carte, personne ne vient.
@@ -159,6 +159,16 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- Reprise : une ville qui adoptait la règle d'or devait garder deux jours de dépenses, 36 000 € à 1 100 habitants, et ne bâtissait plus rien : un seul commissariat pour 2 000 habitants, délinquance à 74. Services et sécurité échappent désormais à la règle, comme l'eau et l'énergie. Délinquance : 29.
+- Reprise : un chantier de pompage interdisait la centrale, et une ville montait à 22 éoliennes. Il ne compte plus comme une centrale : 13 au plus sur la même graine.
+- Reprise : un maire sans parcelle libre rachète une petite maison pour un service qui manque, au même prix et avec la même colère qu'un joueur.
+- Reprise : le plafond passe de 5 000 à 20 000 habitants en taille normale (60 000 au plus). Une région atteint 12 000 à 15 000 habitants vers l'an 15. Les grandes villes mènent plusieurs chantiers de front et agrandissent leur prison quand elle déborde.
+- Reprise : une partie relue divergeait de l'originale, parce que les bus étaient retracés selon les bouchons du jour et la plage choisie de nouveau à midi. Les deux sont sauvegardés ; quatre graines rejouées jour après jour ne montrent plus aucun écart.
+- Reprise : une canicule pouvait finir en neige dans l'heure. Elle passe désormais par l'orage, la pluie ou le beau temps.
+- Reprise : dès l'an 7, la région butait sur 3 000 habitants et une ville ne grandissait plus qu'en vidant sa voisine. Le plafond suit la carte (5 000 en taille normale). Sur la graine 42 à l'an 7, les trois villes passent de 311, 219 et 2 371 habitants à 1 267, 1 399 et 2 212.
+- Reprise : il manquait 40 unités d'eau à une ville pendant plus d'un an, donc rien n'ouvrait, et son maire payait un port et une bibliothèque. L'eau et le courant passent avant tout chantier, et une pénurie de moins de 15 % ralentit les chantiers au lieu de les arrêter.
+- Reprise : l'administration coûtait au carré de la population, 57 % des dépenses à 2 400 habitants. Au-delà de 900 habitants, chaque nouvel arrivant coûte désormais le même prix.
+- Reprise : des villes mûres restaient faites de pavillons. Dès 420 habitants, les promoteurs remplacent de petites maisons par un immeuble, si les familles peuvent être relogées.
 - v1.4 : un tiers des grands chantiers finissait remboursé, parce qu'une maison ou une rue prenait leur terrain. Il est désormais réservé jusqu'au bout.
 - v1.4 : une nuit sèche pouvait effacer une ville. Des renforts de la région arrivent cinq heures après l'alerte.
 - v1.4 : la réserve gardée pour un grand projet bloquait les achats urgents, et des villes se croyaient sans terrain. Les deux caisses sont séparées.

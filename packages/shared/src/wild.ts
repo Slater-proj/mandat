@@ -1,26 +1,29 @@
 /** Living nature: tree species, wild animals, and the world settings that tune them. */
 
-/** Tree species, by number stored in the `flora` layer. 0 means "no particular species". */
+/**
+ * Tree species, by number stored in the `flora` layer. 0 means "no particular species". `life`: years a grown tree
+ * stands, on average. They grow up in half a dozen, five times faster than ours, and so they age.
+ */
 export const SPECIES = [
-  { name: 'Arbre', dry: 1, pioneer: 0 },
-  { name: 'Chêne', dry: 0.7, pioneer: 0 },
-  { name: 'Hêtre', dry: 0.8, pioneer: 0 },
-  { name: 'Bouleau', dry: 1, pioneer: 1 },
-  { name: 'Pin', dry: 1.7, pioneer: 1 },
-  { name: 'Sapin', dry: 1.4, pioneer: 0 },
-  { name: 'Saule', dry: 0.4, pioneer: 1 },
-  { name: 'Merisier', dry: 0.9, pioneer: 0 },
-  { name: 'Aubépine', dry: 1.2, pioneer: 1 },
-  { name: 'Peuplier', dry: 0.7, pioneer: 1 },
-  { name: 'Érable', dry: 0.8, pioneer: 0 },
-  { name: 'Mélèze', dry: 1.1, pioneer: 1 },
-  { name: 'Châtaignier', dry: 0.8, pioneer: 0 },
-  { name: 'Frêne', dry: 0.8, pioneer: 0 },
-  { name: 'Aulne', dry: 0.4, pioneer: 1 },
-  { name: 'Sorbier', dry: 0.9, pioneer: 1 },
-  { name: 'Tilleul', dry: 0.7, pioneer: 0 },
-  { name: 'Cyprès', dry: 1.6, pioneer: 0 },
-  { name: 'Pommier sauvage', dry: 0.9, pioneer: 0 },
+  { name: 'Arbre', dry: 1, pioneer: 0, life: 60 },
+  { name: 'Chêne', dry: 0.7, pioneer: 0, life: 110 },
+  { name: 'Hêtre', dry: 0.8, pioneer: 0, life: 75 },
+  { name: 'Bouleau', dry: 1, pioneer: 1, life: 30 },
+  { name: 'Pin', dry: 1.7, pioneer: 1, life: 60 },
+  { name: 'Sapin', dry: 1.4, pioneer: 0, life: 60 },
+  { name: 'Saule', dry: 0.4, pioneer: 1, life: 30 },
+  { name: 'Merisier', dry: 0.9, pioneer: 0, life: 40 },
+  { name: 'Aubépine', dry: 1.2, pioneer: 1, life: 50 },
+  { name: 'Peuplier', dry: 0.7, pioneer: 1, life: 30 },
+  { name: 'Érable', dry: 0.8, pioneer: 0, life: 70 },
+  { name: 'Mélèze', dry: 1.1, pioneer: 1, life: 70 },
+  { name: 'Châtaignier', dry: 0.8, pioneer: 0, life: 90 },
+  { name: 'Frêne', dry: 0.8, pioneer: 0, life: 65 },
+  { name: 'Aulne', dry: 0.4, pioneer: 1, life: 30 },
+  { name: 'Sorbier', dry: 0.9, pioneer: 1, life: 35 },
+  { name: 'Tilleul', dry: 0.7, pioneer: 0, life: 90 },
+  { name: 'Cyprès', dry: 1.6, pioneer: 0, life: 90 },
+  { name: 'Pommier sauvage', dry: 0.9, pioneer: 0, life: 35 },
 ] as const;
 export const OAK = 1;
 export const BEECH = 2;
@@ -310,6 +313,7 @@ export const DEATHS = {
   fire: 'incendies',
   plague: 'maladie',
   water: 'rivière polluée',
+  blade: 'éoliennes',
 } as const;
 export type Death = keyof typeof DEATHS;
 export const DEATH_KEYS = Object.keys(DEATHS) as Death[];
@@ -439,7 +443,7 @@ export const OPTIONS = {
     name: 'Grandes catastrophes',
     max: 3,
     base: 1,
-    desc: 'Ouragans, tornades, grands froids, canicules et déluges : une tous les deux ans environ, annoncée à l’avance.',
+    desc: 'Ouragans, tornades, grands froids, canicules et déluges : une tous les deux ans environ, annoncée à l’avance. Une fois par génération, une météorite.',
   },
   powers: {
     group: 'Villes',
@@ -467,11 +471,11 @@ export const OPTIONS = {
   people: {
     group: 'Habitants',
     name: 'Population maximale',
-    max: 5000,
-    base: 3000,
+    max: 60000,
+    base: 20000,
     min: 300,
     step: 100,
-    desc: 'Pour toute la région. Plus haut demande un serveur plus solide.',
+    desc: 'Pour toute la région. Une région neuve la règle selon la taille de sa carte, assez haut pour ne jamais s’arrêter de grandir. Au-delà de 20 000, le ×16 demande un bon ordinateur.',
   },
   rivals: {
     group: 'Villes',
@@ -541,4 +545,7 @@ export const OPTIONS = {
 export type OptionKey = keyof typeof OPTIONS;
 export type Options = Record<OptionKey, number>;
 export const OPTION_KEYS = Object.keys(OPTIONS) as OptionKey[];
+/** How many people a region of this size is made for: a larger map is not an emptier one. */
+export const crowdFor = (side: number) =>
+  Math.min(OPTIONS.people.max, Math.round((OPTIONS.people.base * side * side) / 160 ** 2 / 100) * 100);
 export const defaultOptions = () => Object.fromEntries(OPTION_KEYS.map((k) => [k, OPTIONS[k].base])) as Options;

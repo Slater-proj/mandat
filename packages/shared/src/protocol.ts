@@ -24,6 +24,7 @@ import { BRUSH_KEYS, DIG, DIG_MAX, HAND_SITE, HANDWORK, MAX_BRUSH, NET_KEYS, RAZ
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { FEAST_WAYS, type FeastDTO } from './feasts.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
+import { MAX_FLOORS } from './floors.ts';
 import type { GatheringDTO } from './gatherings.ts';
 import type { HamletDTO } from './hamlets.ts';
 import { HAUL_KINDS, type HaulerDTO, type HaulKind } from './haulers.ts';
@@ -61,6 +62,7 @@ import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
+import type { SightDTO } from './sights.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import { BEDS, CENTRES, GROUNDS, PLANTINGS, SEATS } from './squares.ts';
 import { STAR_ACTS, type StarDTO } from './stars.ts';
@@ -125,8 +127,10 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('rail'), two: z.boolean().optional(), ...drawn }),
   z.object({
     k: z.literal('zone'),
-    zone: z.number().int().min(0).max(3),
+    zone: z.number().int().min(0).max(4),
     ...rect,
+    /** Most floors allowed there. 0: the rules of the whole town. Left out: whatever was painted stays. */
+    floors: z.number().int().min(0).max(MAX_FLOORS).optional(),
     /** Buy the free land beyond the border that the drawing covers. */
     buy: z.boolean().optional(),
   }),
@@ -300,6 +304,19 @@ export const Command = z.discriminatedUnion('k', [
   }),
   /** Gives back the resident the player was driving, where they stopped. */
   z.object({ k: z.literal('leave'), id: z.number().int(), x: c, y: c }),
+  /** What the resident led by the player does to somebody, or at a door. `v`: speed of the car, in m/s. */
+  z.object({
+    k: z.literal('deed'),
+    id: z.number().int(),
+    do: z.enum(['talk', 'aid', 'buy', 'rob', 'hit', 'crash']),
+    who: z.number().int().optional(),
+    b: z.number().int().optional(),
+    v: z.number().min(0).max(80).optional(),
+    /** Hit on foot, on the way to their car or not. */
+    foot: z.boolean().optional(),
+    x: c,
+    y: c,
+  }),
   z.object({
     k: z.literal('loan'),
     from: z.enum(LENDER_KEYS),
@@ -349,6 +366,8 @@ export const Command = z.discriminatedUnion('k', [
   /** Hands a plant to a private company, or buys it back. */
   z.object({ k: z.literal('lease'), id: z.number().int(), on: z.boolean() }),
   z.object({ k: z.literal('list'), id: z.number().int(), on: z.boolean() }),
+  /** Demolition with charges, tomorrow morning, or called off. */
+  z.object({ k: z.literal('blast'), id: z.number().int(), on: z.boolean() }),
   /** Answer to a power beyond the map, and orders before or during a disaster. */
   z.object({ k: z.literal('threat'), do: z.enum(['pay', 'talk', 'refuse']) }),
   z.object({ k: z.literal('measure'), id: z.enum(MEASURE_KEYS as [MeasureId, ...MeasureId[]]) }),
@@ -362,6 +381,8 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('redo') }),
   z.object({ k: z.literal('tree'), ...rect }),
   /** What may be done to the trees of a rectangle (FOREST_PLANS), then the other choices about nature: one at a time. */
+  /** Small houses make way for blocks of flats. */
+  z.object({ k: z.literal('densify'), ...rect }),
   z.object({ k: z.literal('forest'), ...rect, v: four }),
   z.object({
     k: z.literal('wild'),
@@ -656,6 +677,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cmd'), n: z.number().int(), cmd: Command }),
   z.object({ t: z.literal('speed'), v: z.number().min(0).max(16) }),
   z.object({ t: z.literal('agent'), id: z.number().int() }),
+  /** Name and business of somebody, without opening their file. */
+  z.object({ t: z.literal('tag'), id: z.number().int() }),
   z.object({ t: z.literal('building'), id: z.number().int() }),
   z.object({ t: z.literal('people'), city: z.number().int(), q: z.string().max(40) }),
   z.object({ t: z.literal('layer'), id: z.string().max(12) }),
@@ -670,6 +693,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   /** What would voters understand? Asked while typing. */
   z.object({ t: z.literal('grasp'), text: z.string().trim().min(1).max(240) }),
   z.object({ t: z.literal('demo'), city: z.number().int() }),
+  /** The day each building of a town was born, for the film of its growth. */
+  z.object({ t: z.literal('growth'), city: z.number().int() }),
   z.object({ t: z.literal('lapse'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   z.object({ t: z.literal('chat'), id: z.number().int(), text: z.string().trim().min(1).max(240) }),
 ]);
@@ -707,6 +732,9 @@ export interface BuildingDTO {
   /** Wings added, generation of equipment, chosen look (see evolve.ts). */
   ext: number;
   gen: number;
+  /** What its walls are made of (rank in matter.ts); `rag`: mended with boards and sheet metal. */
+  m: number;
+  rag?: 1;
   look: number;
   /** Works under way: tick at which they end, and how many ticks such works take from nothing. 0 otherwise. */
   till: number;
@@ -734,6 +762,13 @@ export interface UnitDTO {
   d?: 1;
 }
 /** What is left of a building: rubble on its whole plot, until somebody clears it. */
+/** An axis too small for its cars: its fullest cell, how many cells, street or avenue, load in percent. */
+export interface TightDTO {
+  at: number;
+  n: number;
+  lv: 1 | 2;
+  load: number;
+}
 export interface RuinDTO {
   i: number;
   x: number;
@@ -744,6 +779,9 @@ export interface RuinDTO {
   g: number;
   /** How far plants have covered it, 0 to 100. */
   w: number;
+  /** Days since it fell, and what brought it down. */
+  age: number;
+  why?: string;
   /** Lorries still to fill, and how many there were, once somebody clears it. */
   cart?: number;
   loads?: number;
@@ -764,6 +802,7 @@ export type FxDTO =
         | 'firework'
         | 'launch'
         | 'nuke'
+        | 'meteor'
         | 'smoke';
       x: number;
       y: number;
@@ -815,6 +854,8 @@ export interface DemoDTO {
   women: number[];
   men: number[];
   expecting: number;
+  /** Adults who live in what their household owns, in per cent. */
+  own: number;
   born: number;
   died: number;
   /** Average age at death, 0 when nobody died. */
@@ -853,6 +894,8 @@ export interface CallDTO {
   s: number;
   u: number;
   d: Service[];
+  /** Town that lent a hand. */
+  f?: number;
 }
 /** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying), fear of people. Crews: id, kind, x, y, busy. */
 export interface WildDTO {
@@ -863,9 +906,15 @@ export interface WildDTO {
   marches: MarchDTO[];
   squats: SquatDTO[];
   gatherings: GatheringDTO[];
+  /** What people stop to look at. */
+  sights: SightDTO[];
   stars: StarDTO[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
+  /** Shells of cars, burnt or left there by the water. `s`: since when. */
+  hulks: { x: number; y: number; a: number; k: 'burnt' | 'swept'; s: number }[];
+  /** Sandbags piled up by engineers: middle and direction. */
+  heaps: [number, number, number][];
   /** Rise of the water, in height steps. */
   flood: number;
   /** Dryness of the forest, 0 to 100. */
@@ -1047,6 +1096,8 @@ export interface CityDTO {
   mayorPlayer: boolean;
   founded: boolean;
   linked: boolean;
+  /** What it builds with today (rank in matter.ts). */
+  matter: number;
   /** Ploughs clear its streets when it snows. */
   swept: boolean;
   /** Where people swim: street, sand, quality from 0 to 100 and what spoils it. */
@@ -1082,7 +1133,10 @@ export interface CityDTO {
   /** Drivers who went round in circles for want of a place, and places in the car parks: taken, built. */
   parking: [number, number, number];
   cover: Partial<Record<ServiceKey, number>>;
+  /** What can be counted on in the evening, and the demand at its highest. */
   power: [number, number];
+  /** Added by the panels in broad daylight, when nothing keeps it for the night. */
+  sun?: number;
   water: [number, number];
   gas: [number, number];
   /** Where dirty air comes from (shares, 0 to 100), cleanliness of the river, and noise around homes. */
@@ -1092,7 +1146,8 @@ export interface CityDTO {
   /** Smog alert in force, name of the festival of the day. */
   smog: boolean;
   fete: string;
-  demand: [number, number, number];
+  /** Homes, shops, workshops, offices. */
+  demand: [number, number, number, number];
   prison: [number, number];
   mafia: { name: string; power: number };
   gangs: GangDTO[];
@@ -1202,6 +1257,8 @@ export interface CityDTO {
   /** Where its mayor wants to take it. */
   vision: VisionDTO;
   gini: number;
+  /** Private wages, then pensions and benefits, in percent of the scale. */
+  till: [number, number];
   classes: number[];
   /** What each class expects, and how far it has it. */
   needs: NeedsDTO;
@@ -1262,6 +1319,8 @@ export interface CityDTO {
     tender: Tender;
     files: FileDTO[];
     projects: ProjectDTO[];
+    /** Streets that are full, the worst first. */
+    tight: TightDTO[];
   };
 }
 export interface DeputyDTO {
@@ -1288,6 +1347,8 @@ export interface ContractDTO {
   bids: Record<number, number>;
   scores: Record<number, number>;
 }
+/** The little there is to say about somebody the mouse rests on. */
+export type TagDTO = Pick<AgentDTO, 'id' | 'name' | 'age' | 'job' | 'act' | 'at' | 'home' | 'place' | 'jail' | 'shift'>;
 export interface AgentDTO {
   id: number;
   name: string;
@@ -1340,6 +1401,8 @@ export interface AgentDTO {
   story: [number, string][];
   klass: string;
   owns: number;
+  /** What the bank still has to get back for their flat. */
+  loan: number;
   rent: number;
   goal: string;
   goalPct: number;
@@ -1380,6 +1443,30 @@ export interface OfficeDTO {
   promises: [string, boolean][];
   thought: string;
 }
+/** What a plant gives, and the state of the network it feeds. */
+export interface PlantDTO {
+  net: 'power' | 'water' | 'gas';
+  now: number;
+  rated: number;
+  /** Everything the network receives, and what is drawn from it. */
+  has: number;
+  used: number;
+  linked: boolean;
+  /** Small hydro: height of its fall in metres, and a lake above it. */
+  drop?: number;
+  lake?: boolean;
+  /** A river plant from before the rule, where no river runs. */
+  still?: boolean;
+  /** Solar parks: 0 in daylight, 1 after sunset, 2 when batteries carry the town through the night. */
+  night?: number;
+  /** Windmills: birds that live within reach of the blades. */
+  birds?: number;
+}
+/** One thing a site earned money with yesterday. */
+export interface TakingDTO {
+  name: string;
+  v: number;
+}
 export interface BuildingInfoDTO {
   id: number;
   type: BType;
@@ -1410,19 +1497,32 @@ export interface BuildingInfoDTO {
   tunable: boolean;
   /** Town halls only. */
   office?: OfficeDTO;
+  plant: PlantDTO | null;
+  /** What it brought in yesterday; empty for whatever earns nothing of its own. */
+  takings: TakingDTO[];
+  /** Coal in the yard of a power plant, what the yard holds, and how many days that makes. */
+  coal: { n: number; all: number; days: number } | null;
+  /** Surgeries and hospitals: patients, and beds. */
+  beds: { n: number; all: number } | null;
   /** What it achieved yesterday, in words. */
   output: string;
   upkeep: number;
   /** Wings, generation, wear, and the price of each piece of work (0: nothing to do). */
   ext: number;
   gen: number;
+  m: number;
+  rag?: 1;
   wear: number;
   /** Derelict: only good for being saved or pulled down. */
   ruined: boolean;
   look: number;
   works: Record<Work, number>;
+  /** One step higher, for homes, shops, offices and workshops: what the town pays, or why it cannot be. */
+  rise: { price: number; why: string; floors: number } | null;
   /** Homes: patience of its people (0 to 100), highest class living there, and each need they voice (0 to 100). */
   listing: ListingDTO | null;
+  /** Demolition with charges, for the town it belongs to: price, tick of the blast if one is planned, or why not. */
+  blast?: { cost: number; at: number; swept: boolean; why: string };
   home: { ease: number; klass: string; list: [NeedId, number][] } | null;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
   firm: { on: boolean; cash: number; due: number; price: number } | null;
@@ -1486,7 +1586,7 @@ export interface MeDTO {
   talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 17;
+export const CELL = 18;
 
 /** Days lived by the copies of the world, and what is compared at the end. */
 export const TWIN_DAYS = 12;
@@ -1518,6 +1618,7 @@ export type ServerMsg =
         tree: string;
         road: string;
         zone: string;
+        tall: string;
         owner: string;
         wall: string;
         flora: string;
@@ -1595,10 +1696,14 @@ export type ServerMsg =
   /** Residents and what they look like, as pairs; 0 for whoever is gone. See wardrobe.ts. */
   | { t: 'looks'; l: number[] }
   | { t: 'lapse'; on: boolean; city: number }
-  | { t: 'chat'; id: number; text: string; local: boolean }
+  /** `v`: trust won or lost by what was just said to them. */
+  | { t: 'chat'; id: number; text: string; local: boolean; v?: number }
   | { t: 'news'; items: NewsDTO[] }
-  | { t: 'ack'; n: number; ok: boolean; msg: string; cost: number }
+  /** The town went back to ×1 by itself: pace it had, and what for. */
+  | { t: 'slow'; was: number; why: 'vote' | 'alert' | 'lead' }
+  | { t: 'ack'; n: number; ok: boolean; msg: string; cost: number; taken?: boolean }
   | { t: 'agent'; a: AgentDTO | null }
+  | { t: 'tag'; a: TagDTO | null }
   | { t: 'building'; b: BuildingInfoDTO | null }
   | { t: 'people'; list: PersonLine[]; total: number }
   | { t: 'layer'; id: string; data: string }
@@ -1606,6 +1711,8 @@ export type ServerMsg =
   | { t: 'paper'; city: number; l: PaperDTO[] }
   | { t: 'grasp'; text: string; theme: string; side: number; p: number }
   | { t: 'demo'; d: DemoDTO }
+  /** Building, day; building, day… */
+  | { t: 'growth'; city: number; lots: number[] }
   | { t: 'say'; text: string }
   | { t: 'error'; msg: string };
 /** Hour, season with how much of it has gone (0 winter begins, 3.99 autumn ends) and hours that pass in a real second. */

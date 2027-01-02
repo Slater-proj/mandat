@@ -55,6 +55,7 @@ if (own) {
   }
 }
 const b = await pw.chromium.launch({
+    channel: process.env.CHANNEL || undefined,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   }),
   url = process.env.URL ?? `http://localhost:${port}`,
@@ -163,9 +164,10 @@ await ok(async () => (await pc.evaluate(() => window.mandat.S.layerId)) === '', 
   await pc.mouse.down();
   await pc.waitForTimeout(900);
   await pc.mouse.up();
-  await pc.waitForTimeout(700);
-  const up = await cell(pc, 'h', -4, 5);
-  await ok(async () => up >= was + 2, `le sol monte tant que le bouton est tenu (${was} puis ${up})`);
+  await ok(
+    async () => (await cell(pc, 'h', -4, 5)) >= was + 2,
+    `le sol monte tant que le bouton est tenu (parti de ${was})`,
+  );
   await pc.click('.tuning button[aria-label="Annuler"]');
   await pc.waitForTimeout(700);
   await ok(async () => (await cell(pc, 'h', -4, 5)) === was, 'un seul Annuler reprend tout le trait');
@@ -250,6 +252,7 @@ await pc.mouse.up();
 await ok(async () => await pc.evaluate((t) => window.mandat.view.target.x !== t, t0), 'glisser déplace la vue');
 await pc.context().close();
 const ph = await open({ ...pw.devices['Pixel 7'], deviceScaleFactor: 1 });
+await ph.tap('.hammer');
 await ph.tap('.cats button:has-text("Loisirs")');
 await ph.tap('.tools button:has-text("Parc")');
 const q = await at(ph, 5, 2);

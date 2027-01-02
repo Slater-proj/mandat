@@ -22,6 +22,7 @@ import {
 } from '@mandat/shared';
 import { revenue } from './finance.ts';
 import { lever } from './levers.ts';
+import { illiterate } from './matter.ts';
 import { flown } from './orbit.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -104,6 +105,7 @@ export function progressDaily(w: World, c: City) {
         PACE *
         10,
     ) / 10;
+  if (illiterate(c)) t.base = 0;
   grant(c);
   t.pts += t.rate;
   const doors = horizon(t.done);
@@ -117,7 +119,7 @@ export function progressDaily(w: World, c: City) {
       // Past the great discoveries: a mayor's taste chooses among the three doors.
       doors[(c.id + w.day) % doors.length] ??
       '';
-  if (t.cur && t.pts >= techCost(w, t.cur)) {
+  if (t.cur && !illiterate(c) && t.pts >= techCost(w, t.cur)) {
     const before = genOf(t.done);
     t.pts -= techCost(w, t.cur);
     t.done.push(t.cur);

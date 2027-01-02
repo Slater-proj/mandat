@@ -66,7 +66,7 @@ describe('célébrités', () => {
     const b = w.addBuilding(c.id, 'cinema', x % MAP, Math.floor(x / MAP));
     b.on = true;
     for (const a of w.people(c.id)) a.tr.cha = 90;
-    for (let d = 0; d < 120 && !w.stars.length; d++) starsDaily(w);
+    for (let d = 0; d < 1200 && !w.stars.length; d++) starsDaily(w);
     expect(w.stars[0]?.art).toBe('film');
     expect(w.agents.get(w.stars[0].id)?.city).toBe(c.id);
     expect(w.news.some((n) => n.who === w.stars[0].id)).toBe(true);

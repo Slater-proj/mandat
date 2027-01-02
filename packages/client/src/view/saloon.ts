@@ -6,7 +6,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Car } from '../drive/car.ts';
 import { KMH, METRES } from '../drive/scale.ts';
-import { crest, type Shape, unwheeled, wheel } from './bodywork.ts';
+import { crest, hollow, type Shape, unwheeled, wheel } from './bodywork.ts';
 import { type CarKind, shapeOf, sketch } from './fleet.ts';
 import { CARS } from './gaits.ts';
 import { uni } from './look.ts';
@@ -52,7 +52,12 @@ const outside = () =>
       depthWrite: false,
       side: T.DoubleSide,
     }),
-    lamp: new T.MeshStandardMaterial({ color: '#dfe8ec', emissive: '#fff0d0', emissiveIntensity: 0.1, roughness: 0.1 }),
+    lamp: new T.MeshStandardMaterial({
+      color: '#9aa7ae',
+      emissive: '#fff0d0',
+      emissiveIntensity: 0.02,
+      roughness: 0.1,
+    }),
   });
 function paint(c: string) {
   let m = paints.get(c);
@@ -127,6 +132,24 @@ export function roomOf(s: Shape) {
   return { t0, t1, top, b0, b1, half, belt, eye: [half * 0.4, y, z] as const, dash: Math.min(belt + 0.03, y - 0.21) };
 }
 type P3 = [number, number, number];
+/** A plate of any outline, seen from above, and a wall that follows a line: both given for the left half, x then z. */
+function plate(half: [number, number][], y: number, thick: number): T.BufferGeometry {
+  const s = new T.Shape(
+    [...half, ...half.map(([x, z]): [number, number] => [-x, z]).reverse()].map(([x, z]) => new T.Vector2(x, z)),
+  );
+  return new T.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, y, 0);
+}
+function wall(outer: [number, number][], inner: [number, number][], y0: number, y1: number): T.BufferGeometry {
+  const all = (l: [number, number][]) => [...l, ...l.map(([x, z]): [number, number] => [-x, z]).reverse()],
+    s = new T.Shape([...all(outer), ...all(inner).reverse()].map(([x, z]) => new T.Vector2(x, z)));
+  return new T.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, y1, 0);
+}
+/** The cabin at the scale of the models of the fleet, to check it against the metal. */
+export function cabinOf(kind: CarKind): T.Group {
+  const g = cabin(kind);
+  g.scale.setScalar(1 / UNIT);
+  return g;
+}
 function cabin(kind: CarKind): T.Group {
   const s = shapeOf(kind),
     { t0, t1, top, b0, b1, half, belt, eye, dash } = roomOf(s),
@@ -152,10 +175,44 @@ function cabin(kind: CarKind): T.Group {
     },
     face = ez + 0.7,
     wide = half * 1.76,
-    door = half * 0.9;
+    door = half * 0.9,
+    room = hollow(s),
+    /** The inside of the metal at a height, in metres: from the flank round the corner to the middle of the back. */
+    rim = (y: number, gap: number) =>
+      room.rim(y / UNIT, gap / UNIT).map(([x, z]): [number, number] => [x * UNIT, z * UNIT]),
+    /** Half width between the side windows at a height, and the middle of a pillar. */
+    pane = (y: number, gap: number) => room.cabin(y / UNIT) * UNIT - gap,
+    stanchion = (y: number, gap: number, k: 'fore' | 'aft'): P3 => {
+      const [x, z] = room.pillar(y / UNIT, gap / UNIT, k);
+      return [x * UNIT, y, z * UNIT];
+    },
+    flip = ([x, y, z]: P3, q: number): P3 => [x * q, y, z],
+    /** How far a point comes out of the metal or of the glass, in metres. */
+    over = (x: number, y: number, z: number) => room.over(x / UNIT, y / UNIT, z / UNIT) * UNIT,
+    /** Slides a corner along the car, or down, until it is a little inside. */
+    slide = (from: number, step: number, out: (v: number) => number) => {
+      let v = from;
+      for (let i = 0; i < 80 && out(v) > -0.015; i++) v += step;
+      return v;
+    };
   // --- Floor, bulkhead, dashboard: one moulding, drawn from the side ---
-  b.box('matte', 0, 0.2, (b1 + b0) / 2, half * 1.7, 0.04, b1 - b0, '#17181a');
-  b.slab('matte', profile(face, b1, dash), wide, SOFT, 0, 0.012);
+  b.add('matte', plate([[half * 0.85, b1], ...rim(0.2, half * 0.15)], 0.24, 0.04), '#17181a');
+  b.slab(
+    'matte',
+    profile(face, b1, dash).map(([z, y]): [number, number] => [
+      Math.min(
+        z,
+        slide(z, -0.01, (v) => over(0, y, v)),
+      ),
+      y,
+    ]),
+    wide,
+    SOFT,
+    0,
+    0.012,
+    // Round the corners of the windscreen.
+    (z, y) => slide(wide / 2, -0.01, (v) => over(v, y, z)),
+  );
   // A paler band under the soft top, and a fine line of metal on it.
   pad('matte', 0, dash - 0.125, face - 0.004, wide - 0.05, 0.085, 0.03, 0.012, TRIM);
   b.box('steel', 0, dash - 0.17, face - 0.016, wide - 0.08, 0.006, 0.012, CHROME);
@@ -179,7 +236,8 @@ function cabin(kind: CarKind): T.Group {
   b.box('matte', -half * 0.48, dash - 0.36, face + 0.012, 0.46, 0.15, 0.016, '#2f3236', 0.1);
   b.box('steel', -half * 0.48, dash - 0.232, face - 0.003, 0.09, 0.012, 0.01, CHROME, 0.1);
   // Hood over the dials.
-  pad('matte', ex, dash + 0.022, face + 0.075, 0.42, 0.04, 0.29, 0.019, DARK, -0.06);
+  const hood = slide(face + 0.22, -0.01, (v) => over(ex + 0.21, dash + 0.05, v));
+  pad('matte', ex, dash + 0.022, (hood + face - 0.07) / 2, 0.42, 0.04, hood - face + 0.07, 0.019, DARK, -0.06);
   for (const q of [-1, 1]) pad('matte', ex + q * 0.195, dash - 0.045, face + 0.06, 0.03, 0.14, 0.2, 0.012, DARK);
   // --- Between the seats ---
   const back = ez - 0.32;
@@ -257,17 +315,32 @@ function cabin(kind: CarKind): T.Group {
       y = ey - 0.72;
     pad('matte', 0, y, z + 0.2, half * 1.5, 0.15, 0.48, 0.06, cloth, -0.08);
     pad('matte', 0, y + 0.3, z - 0.1, half * 1.46, 0.6, 0.14, 0.06, cloth, -0.24);
-    for (const q of [-1, 1]) pad('matte', q * half * 0.46, y + 0.65, z - 0.2, 0.24, 0.13, 0.08, 0.035, cloth, -0.15);
-    if (z - 0.2 > b0 + 0.05) b.box('matte', 0, belt - 0.05, (z - 0.2 + b0) / 2, half * 1.6, 0.025, z - 0.2 - b0, DARK);
-  } else b.box('matte', 0, 0.24, b0 + 0.06, half * 1.7, belt - 0.24, 0.04, DARK);
+    const head = slide(y + 0.65, -0.01, (v) => over(half * 0.46 + 0.12, v + 0.07, z - 0.25));
+    for (const q of [-1, 1]) pad('matte', q * half * 0.46, head, z - 0.2, 0.24, 0.13, 0.08, 0.035, cloth, -0.15);
+    if (z - 0.2 > b0 + 0.05)
+      b.add(
+        'matte',
+        plate([[half * 0.8, z - 0.2], ...rim(0.3, half * 0.2).filter((p) => p[1] < z - 0.2)], belt - 0.03, 0.025),
+        DARK,
+      );
+  }
+  // Behind the last seats the trim follows the metal round both corners.
+  b.add('matte', wall(rim(0.3, half * 0.09), rim(0.3, half * 0.14), 0.24, belt - 0.05), DARK);
   // --- Doors, glass sills, pillars, lining ---
   for (const q of [-1, 1]) {
     const x = q * door,
-      to = b0 + 0.1,
+      // Where the metal starts to turn in.
+      to = rim(0.3, half * 0.09)[0][1],
       from = face + 0.25,
-      mid = (from + to) / 2;
-    b.box('matte', x, 0.24, mid, 0.05, belt - 0.27, from - to, SOFT);
-    pad('matte', x - q * 0.005, belt - 0.025, mid, 0.075, 0.05, from - to, 0.022, DARK);
+      mid = (from + to) / 2,
+      // The padding at the foot of the side window ends where the glass turns in, before the door does.
+      sill = pane(belt + 0.01, 0.022),
+      [aft, fore] = [-1, 1].map((w) => slide(w < 0 ? to : from, -w * 0.01, (v) => over(sill, belt + 0.01, v)));
+    // Under the shoulder of the metal, and no further than where the bonnet dips.
+    const lip = slide(belt - 0.03, -0.004, (v) => over(door + 0.025, v, mid)),
+      nose = slide(from, -0.01, (v) => over(door + 0.025, lip, v));
+    b.box('matte', x, 0.24, (nose + to) / 2, 0.05, lip - 0.24, nose - to, SOFT);
+    pad('matte', q * (sill - 0.0375), belt - 0.022, (fore + aft) / 2, 0.075, 0.044, fore - aft, 0.02, DARK);
     pad('matte', x - q * 0.03, belt - 0.2, ez + 0.32, 0.03, 0.13, 0.72, 0.014, cloth);
     pad('matte', x - q * 0.055, belt - 0.31, ez + 0.24, 0.085, 0.05, 0.42, 0.022, TRIM);
     b.box('steel', x - q * 0.035, belt - 0.115, ez + 0.52, 0.016, 0.022, 0.11, CHROME);
@@ -275,28 +348,51 @@ function cabin(kind: CarKind): T.Group {
       b.box('matte', x - q * 0.06, belt - 0.284, ez + 0.36 + i * 0.045, 0.03, 0.007, 0.03, '#0c0d0e');
     b.rod('matte', [x - q * 0.022, 0.42, ez + 0.52], [x - q * 0.03, 0.42, ez + 0.52], 0.075, '#111213', 0.075, 28);
     // From the foot of the windscreen over the door to the back.
-    const foot: P3 = [q * half * 0.84, belt - 0.02, b1 - 0.07],
-      brow: P3 = [q * half * 0.68, top - 0.07, t1 - 0.05],
-      nape: P3 = [q * half * 0.67, top - 0.07, t0 + 0.08],
-      heel: P3 = [q * half * 0.8, belt - 0.02, b0 + 0.13],
+    const foot = flip(stanchion(belt + 0.01, 0.05, 'fore'), q),
+      brow = flip(stanchion(top - 0.09, 0.06, 'fore'), q),
+      nape = flip(stanchion(top - 0.09, 0.06, 'aft'), q),
+      heel = flip(stanchion(belt + 0.01, 0.055, 'aft'), q),
       post = t0 + (t1 - t0) * 0.44;
     b.rod('matte', foot, brow, 0.027, LINING, 0.026, 18)
       .rod('matte', brow, nape, 0.03, LINING, 0.03, 16)
       .rod('matte', nape, heel, 0.03, LINING, 0.035, 16);
     if (post < ez - 0.1)
-      b.rod('matte', [q * half * 0.86, belt - 0.02, post], [q * half * 0.725, top - 0.05, post], 0.036, LINING).rod(
+      b.rod(
         'matte',
-        [q * half * 0.79, top - 0.2, post + 0.03],
-        [q * half * 0.84, 0.36, post + 0.06],
+        [q * pane(belt + 0.01, 0.05), belt - 0.02, post],
+        [q * pane(top - 0.08, 0.055), top - 0.08, post],
+        0.032,
+        LINING,
+      ).rod(
+        'matte',
+        [q * pane(top - 0.2, 0.09), top - 0.2, post + 0.03],
+        [q * half * 0.82, 0.36, post + 0.06],
         0.012,
         '#17181a',
       );
     // Handle over the door, visor folded against the roof.
     b.rod('matte', [q * half * 0.66, top - 0.085, ez + 0.02], [q * half * 0.66, top - 0.085, ez + 0.2], 0.009, TRIM);
-    pad('matte', q * ex, top - 0.062, t1 - 0.075, 0.38, 0.014, 0.13, 0.006, '#a5a198', -0.1);
+    const sun = slide(t1 - 0.01, -0.01, (v) => over(ex + 0.17, top - 0.05, v));
+    pad('matte', q * ex, top - 0.066, sun - 0.065, 0.34, 0.014, 0.13, 0.006, '#a5a198', -0.1);
   }
-  b.box('matte', 0, top - 0.05, (t0 + t1) / 2, half * 1.42, 0.012, t1 - t0 - 0.02, LINING);
-  pad('matte', 0, top - 0.055, t1 - 0.005, half * 1.4, 0.03, 0.05, 0.012, LINING);
+  b.add(
+    'matte',
+    plate(
+      [
+        ...[0.4, 0.7, 0.88, 1].map((n): [number, number] => {
+          const x = pane(top - 0.045, 0.05) * n;
+          return [x, slide(t1 - 0.03, -0.01, (v) => over(x, top - 0.045, v))];
+        }),
+        ...rim(top - 0.06, 0.05),
+      ],
+      top - 0.045,
+      0.012,
+    ),
+    LINING,
+  );
+  // As wide as the straight part of the windscreen: it would come out where the roof turns in.
+  const bar = slide(t1, -0.005, (v) => over(half * 0.43, top - 0.045, v));
+  pad('matte', 0, top - 0.06, bar - 0.025, half * 0.86, 0.03, 0.05, 0.012, LINING);
   // Mirror: glass in a rounded shell, on its foot.
   const my = top - 0.135;
   b.rod('matte', [0, top - 0.06, t1 + 0.0], [0, my + 0.02, t1 - 0.03], 0.009, DARK);
@@ -322,8 +418,7 @@ function profile(face: number, far: number, y: number): [number, number][] {
   const l: [number, number][] = [
     [far - 0.03, y - 0.55],
     [far - 0.03, y - 0.03],
-    [far - 0.12, y],
-    [face + 0.09, y],
+    ...[0, 0.25, 0.5, 0.75, 1].map((q): [number, number] => [far - 0.12 + (face + 0.21 - far) * q, y]),
   ];
   for (let i = 1; i <= 7; i++) {
     const a = (i / 7) * (Math.PI / 2);
@@ -565,7 +660,7 @@ export class Saloon {
     for (const [i, n] of this.needles.entries())
       n.rotation.z = -(SWEEP[0] + (SWEEP[1] - SWEEP[0]) * Math.min(1, i ? rev / 8 : v / 200));
     this.stop.emissiveIntensity = braking ? 2.6 : 0.2 + uni.night.value * 0.7;
-    outside().lamp.emissiveIntensity = 0.1 + uni.night.value * 2.4;
+    outside().lamp.emissiveIntensity = 0.02 + uni.night.value * 2.4;
   }
   /** Where the driver sits and what their hands hold, in the world. */
   driver() {

@@ -14,7 +14,6 @@ import {
   isHarbour,
   isMarvel,
   MAP,
-  MARVEL_KEYS,
   OLD_STANDS,
   OPEN_AIR,
   PACK,
@@ -31,18 +30,21 @@ import {
 } from '@mandat/shared';
 import * as T from 'three';
 import { on, S } from '../state.ts';
+import { reachOf } from './beasts.ts';
 import { wake } from './boats.ts';
 import { Raw } from './build.ts';
 import { Convoys } from './convoy.ts';
+import { Drift } from './drift.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { FOOT, stroke } from './excavator.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
-import { FOLK, GAIT, stroll } from './gaits.ts';
+import { FOLK, GAIT, stroll, tread } from './gaits.ts';
 import { Gale } from './gale.ts';
 import { Garrisons } from './garrison.ts';
 import { type Clocks, PENS, phase, rides } from './leisure.ts';
 import { uni } from './look.ts';
 import { Menagerie } from './menagerie.ts';
+import { Meteor } from './meteor.ts';
 import { gear, MAST } from './models.ts';
 import type { Sign } from './parade.ts';
 import { Repairs } from './repairs.ts';
@@ -50,6 +52,7 @@ import { busy, craned, hoist, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
 import { inkFor, Slogans, wordsFor } from './slogans.ts';
+import { AIR } from './solids.ts';
 import { TEAMS } from './teams.ts';
 import { bore, depthOf } from './tunnel.ts';
 import type { View } from './view.ts';
@@ -87,18 +90,6 @@ const BAGS = ['#f0ece0', '#c8372f', '#5d8a56', '#d9a441', '#2f6fae', '#b9855a'],
   CASES = ['#4a3222', '#23252b', '#6b4526'],
   BLOOMS = ['#e0567a', '#f2c14e', '#ffffff', '#b06ac0'];
 /** What people come to see from the sky. */
-const SIGHTS = new Set([
-  'wheel',
-  'arch',
-  'glasshouse',
-  'reserve',
-  'lighthouse',
-  'memorial',
-  'stadium',
-  'fair',
-  'zoo',
-  ...MARVEL_KEYS,
-]);
 interface Fx {
   k: FxDTO['k'] | 'open' | 'flag';
   t: number;
@@ -222,6 +213,7 @@ export class Life {
   }
   private was = 0;
   private aloft = 0;
+  private sailed = 0;
   private fly = 5;
   private flights: { x: number; z: number; y?: number; up: number; t: number; id: number }[] = [];
   private fx: Fx[] = [];
@@ -245,10 +237,13 @@ export class Life {
   field!: Field;
   private drilled = 0;
   gale!: Gale;
+  meteor!: Meteor;
   private last = 0;
   private popAt = 0;
   shake = 0;
   readonly repairs: Repairs;
+  /** What a flood carries. */
+  readonly drift: Drift;
   private yards: Yards;
   constructor(
     private v: View,
@@ -373,6 +368,7 @@ export class Life {
     const wash = new T.MeshBasicMaterial({ color: '#eef8fa', transparent: true, opacity: 0.55, depthWrite: false });
     wash.vertexColors = true;
     wash.side = T.DoubleSide;
+    wash.forceSinglePass = true;
     this.foam = add(wake(), wash, 80);
     this.blast = add(new T.PlaneGeometry(2, 2), fireball(), 80);
     this.bits = add(new T.DodecahedronGeometry(0.045, 0), new T.MeshLambertMaterial({ color: '#6b5a4c' }), 600);
@@ -406,10 +402,12 @@ export class Life {
       v.scene,
       dust,
       (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02,
+      (x, z) => Math.max(SEA, v.pilot.on ? v.solids.stairs(x, z) : v.yRoad(x, z)) - AIR,
       (x, z, id) => v.around(x, z, id),
     );
     this.yards = new Yards(v.scene, mat, v);
     this.repairs = new Repairs(v.scene, mat, (x, z) => v.yRoad(x, z), v.paving);
+    this.drift = new Drift(v.scene, mat, (x, z) => v.yAt(x, z));
     this.garrisons = new Garrisons(
       v.scene,
       dust,
@@ -430,6 +428,13 @@ export class Life {
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
+    this.meteor = new Meteor(
+      v.scene,
+      dust,
+      (x, z) => Math.max(SEA, v.yAt(x, z)),
+      () => this.rockets.blind(),
+      SEA,
+    );
     this.beams.count = 0;
     this.beams.frustumCulled = false;
     this.beams.renderOrder = 4;
@@ -487,7 +492,9 @@ export class Life {
       return;
     }
     if (f.k === 'smoke') return this.garrisons.fumes(f.id ?? 0, sec);
+    if (f.k === 'boom' || f.k === 'nuke' || f.k === 'meteor') this.v.shock.blast(f.x, f.y, f.r, sec);
     if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
+    if (f.k === 'meteor') return this.meteor.land(f.x, f.y, f.r, sec);
     if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);
     if ((f.k === 'collapse' || f.k === 'raze') && f.id) {
       // Brought down by the player, blow after blow: it does not fall a second time.
@@ -551,9 +558,12 @@ export class Life {
     rz = 0,
     /** What the body does, see GAIT in view.ts. */
     gait = 1,
+    /** Which animal it is: its legs then follow the ground it covers. */
+    who = -1,
   ) {
     const m = this.m[k];
     if (i >= m.instanceMatrix.count) return;
+    if (who >= 0) this.walks(m, k, i, who, x, z, sc, gait);
     this.m4.compose(
       this.p.set(x, y, z),
       this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')),
@@ -562,9 +572,40 @@ export class Life {
     m.setMatrixAt(i, this.m4);
     if (col) m.setColorAt(i, this.c.set(col));
   }
+  /** Where each animal was when last drawn, and how far its step had gone. */
+  private treads = new Map<string, Map<number, [x: number, z: number, phase: number]>>();
+  /** Reach of the legs of each kind, measured on its model. */
+  private reaches = new Map<string, number>();
+  private walks(m: T.InstancedMesh, k: string, i: number, who: number, x: number, z: number, sc: number, gait: number) {
+    const g = m.geometry;
+    let a = g.getAttribute('trod') as T.InstancedBufferAttribute | undefined;
+    if (!a) {
+      a = new T.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count), 1);
+      a.setUsage(T.DynamicDrawUsage);
+      g.setAttribute('trod', a);
+      this.reaches.set(k, reachOf(g));
+    }
+    let l = this.treads.get(k);
+    if (!l) this.treads.set(k, (l = new Map()));
+    const o = l.get(who);
+    if (!o) {
+      if (l.size > 900) l.clear();
+      l.set(who, [x, z, 1 + (who % 6)]);
+      a.setX(i, 1 + (who % 6));
+      return;
+    }
+    const way = Math.hypot(x - o[0], z - o[1]);
+    // Lost from sight and found again elsewhere: it did not run there.
+    if (gait > 1 && way < 0.6)
+      o[2] = 1 + ((o[2] - 1 + tread(way, this.reaches.get(k)! * sc * (gait >= GAIT.run ? 1.5 : 1))) % (Math.PI * 2));
+    [o[0], o[1]] = [x, z];
+    a.setX(i, o[2]);
+  }
   done(k: string, n: number) {
     const m = this.m[k];
     m.count = Math.min(n, m.instanceMatrix.count);
+    const steps = m.geometry.getAttribute('trod');
+    if (n && steps) steps.needsUpdate = true;
     if (n) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -661,7 +702,7 @@ export class Life {
           tx: x,
           tz: z,
           mode: 0,
-          until: this.v.lived + Math.random() * 25,
+          until: this.v.roamed + Math.random() * 25,
           v: 0.28 + Math.random() * 0.14,
         });
       }
@@ -765,7 +806,7 @@ export class Life {
   update(sec: number, night: number) {
     this.rockets.update(sec);
     this.convoys.update(this.v.below);
-    this.shake = Math.max(this.shake, this.rockets.shake * 0.9);
+    this.shake = Math.max(this.shake, Math.max(this.rockets.shake, this.meteor.shake) * 0.9);
     this.ruins.update(sec);
     for (const [x, z, k] of this.ruins.shocks) {
       const d = Math.hypot(x - this.v.target.x, z - this.v.target.z);
@@ -781,6 +822,7 @@ export class Life {
       this.v.zoom < 45 ? this.v.zoom * 1.7 + 8 : 0,
       this.v.below,
     );
+    this.drift.update(Math.min(0.1, sec - this.last), sec, tx, tz, this.v.zoom * 1.5 + 4, this.v.below);
     this.yards.update(sec, Math.min(0.1, sec - this.last), tx, tz, this.v.zoom, this.v.yaw, night, this.v.below);
     // `way`: where the tracks point, when the house has turned on them.
     for (const [x, y, z, a, reach, way = a] of [...this.ruins.diggers(sec), ...this.yards.digging]) {
@@ -810,12 +852,14 @@ export class Life {
       this.populate();
     }
     const lived = this.v.lived,
-      step = Math.min(0.2, Math.max(0, lived - this.was));
+      step = Math.min(0.2, Math.max(0, lived - this.was)),
+      sailed = Math.min(1.5, Math.max(0, this.v.roamed - this.sailed));
     this.was = lived;
+    this.sailed = this.v.roamed;
     this.step = step;
     this.wildlife(sec, dt, near);
     this.zoo.update(lived, step, sec, night);
-    this.harbour(lived, step, sec);
+    this.harbour(this.v.roamed, sailed, sec);
     this.season(night);
     this.townscape(sec, night, near);
     // Building sites
@@ -972,6 +1016,7 @@ export class Life {
                 0,
                 0,
                 g.on ? GAIT.walk : GAIT.stand,
+                id,
               );
             }
           });
@@ -1055,33 +1100,32 @@ export class Life {
     this.balloons(night);
   }
   /**
-   * Balloons take off beside the sights of a town, on calm fine days, drift with the wind and land in the country.
-   * No sight worth seeing, no balloon.
+   * Balloons are flown by the funfair, on calm fine days: filled on its lawn, they climb, drift with the wind and leave
+   * the region. None ever fades away under the eyes of the player.
    */
   private balloons(night: number) {
     const W = S.weather,
-      t = this.v.lived,
+      t = this.v.roamed,
       fine = W.kind === 'clear' && W.wind < 0.5 && W.temp > 9 && night < 0.4,
-      dt = Math.min(0.2, Math.max(0, t - this.aloft));
+      dt = Math.min(1.5, Math.max(0, t - this.aloft));
     this.aloft = t;
     if (fine && this.flights.length < 5 && t > this.fly) {
-      this.fly = t + 25;
-      const sights = [...S.buildings.values()].filter((b) => SIGHTS.has(b.type) && !b.st && b.on),
+      this.fly = t + 60;
+      const sights = [...S.buildings.values()].filter((b) => b.type === 'fair' && !b.st && b.on),
         b = sights[Math.floor(Math.random() * sights.length)];
       if (b) this.flights.push({ x: b.x + b.n / 2, z: b.y + b.n + 0.3, up: 0, t: 0, id: b.id });
     }
     let n = 0;
     this.flights = this.flights.filter((f) => {
       f.t += dt;
-      // Fire on for the climb, then a long drift; bad weather or the evening brings everybody down.
-      const down = f.t > 150 || !fine;
-      if (f.t > 6) f.up += Math.max(-0.22, Math.min(0.26, ((down ? -1 : 8 + h1(f.id) * 4) - f.up) * 0.12)) * dt;
-      const v = 0.3 * Math.min(1, Math.max(0, f.up) / 1.5) * (0.4 + W.wind);
+      // Filled on the ground, then the climb and a long drift; bad weather sends everybody home faster.
+      if (f.t > 9) f.up += Math.min(0.26, (8 + h1(f.id) * 4 - f.up) * 0.12) * dt;
+      const v = (fine ? 0.3 : 1.2) * Math.min(1, f.up / 1.5) * (0.4 + W.wind);
       f.x += Math.cos(W.dir) * v * dt;
       f.z += Math.sin(W.dir) * v * dt;
       const y = Math.max(SEA, this.v.yAt(f.x, f.z)),
-        size = Math.min(1, f.t / 5, 1 + f.up * 1.2 + (down ? 0 : 1));
-      if (size <= 0.02 || f.x < -8 || f.z < -8 || f.x > MAP + 8 || f.z > MAP + 8) return false;
+        size = Math.min(1, f.t / 8);
+      if (f.x < -40 || f.z < -40 || f.x > MAP + 40 || f.z > MAP + 40) return false;
       f.y = f.y === undefined ? y : f.y + (y - f.y) * Math.min(1, dt * 0.4);
       this.put('balloon', n++, f.x, f.y + Math.max(0, f.up), f.z, f.id + t * 0.02, 1.15 * size);
       return true;
@@ -1124,7 +1168,8 @@ export class Life {
     const dx = x - t.x,
       dz = z - t.z,
       d = Math.hypot(dx, dz),
-      f = Math.min(1, dt * speed);
+      // The server moves it once per step: when steps rush by, it must keep up instead of trailing ten steps behind.
+      f = Math.min(1, dt * Math.max(speed, 1400 / Math.max(60, S.ms || 2500)));
     if (d > 0.03) {
       const da = Math.atan2(dx, dz) - t.a;
       t.a += Math.atan2(Math.sin(da), Math.cos(da)) * Math.min(1, dt * 5);
@@ -1377,8 +1422,14 @@ export class Life {
       }
       const sea = u.k === 'ship' || u.k === 'sub',
         fly = u.k === 'air' && dx * dx + dz * dz > 0.02;
-      if (u.k === 'air') u.up += ((fly ? 5.2 : 0) - u.up) * 0.05;
-      if (u.k === 'heli') u.up += ((pn - u.go < 5000 ? 1.25 : 0) - u.up) * 0.04;
+      // Nobody flies through a tower, nor lands on a roof: over the houses a helicopter hovers.
+      const wing = u.k === 'air' || u.k === 'heli',
+        roof =
+          wing && !this.v.landing(x, z)
+            ? Math.max(this.v.clearance(x, z), this.v.clearance(x + dx * 3, z + dz * 3))
+            : 0;
+      if (u.k === 'air') u.up += ((fly ? Math.max(5.2, roof) : 0) - u.up) * 0.05;
+      if (u.k === 'heli') u.up += (Math.max(pn - u.go < 5000 ? 1.25 : 0, roof) - u.up) * (roof > u.up ? 0.12 : 0.04);
       const y = sea
         ? SEA + (u.k === 'sub' ? -0.07 : 0.0) + Math.sin(sec * 1.4 + u.i) * 0.012
         : Math.max(this.v.yAt(x, z), SEA + 0.02) +

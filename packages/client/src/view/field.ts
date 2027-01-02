@@ -62,7 +62,10 @@ export class Field {
   constructor(
     private scene: T.Scene,
     private dust: Dust,
+    /** Where the tracks of a vehicle lie, sunk a little. */
     private ground: (x: number, z: number) => number,
+    /** Where a sole is put down. */
+    private sole: (x: number, z: number) => number,
     /** Walls, trunks and vehicles around a squad, when somebody looks closely enough to see them. */
     private around: (x: number, z: number, id: number) => ((x: number, z: number) => boolean) | undefined = () =>
       undefined,
@@ -196,7 +199,7 @@ export class Field {
       else
         for (const k of m.squad.men)
           if (k.state === 'up')
-            yield { id, x: k.x, y: this.ground(k.x, k.z), z: k.z, h: S.units.get(id)!.s > 1 ? 0.05 : 0.13, r: 0.028 };
+            yield { id, x: k.x, y: this.sole(k.x, k.z), z: k.z, h: S.units.get(id)!.s > 1 ? 0.05 : 0.13, r: 0.028 };
     }
   }
   /** True when the squad is drawn here, man by man. */
@@ -234,8 +237,8 @@ export class Field {
       drill(m.squad, q, n, sec, dt, led ? 1.7 : sc * this.foot, Math.random, this.around(x, z, id));
       if (m.squad.men.filter((k) => k.state === 'up').length < before) this.bleed(m.squad);
       this.squad(m, m.squad, q, n, sec, sc * this.foot, team, led);
-      // Sappers keep their lorry.
-      return u.k !== 'eng';
+      // Sappers keep their lorry; whoever leads them has left it behind.
+      return u.k !== 'eng' || led;
     }
     if (UNITS[u.k].skin === 'air' || UNITS[u.k].skin === 'sea') return false;
     // Turrets follow their target, and come back to the front once all is quiet.
@@ -309,7 +312,7 @@ export class Field {
   private bleed(q: Squad) {
     for (const m of q.men)
       if (m.state !== 'up' && m.t < 0.05 && this.stains.length < 118)
-        this.stains.push({ x: m.x, y: this.ground(m.x, m.z) + 0.006, z: m.z, t: 0, r: 0.018 + m.luck * 0.014 });
+        this.stains.push({ x: m.x, y: this.sole(m.x, m.z) + 0.003, z: m.z, t: 0, r: 0.018 + m.luck * 0.014 });
   }
   /** Size of soldiers beside vehicles: true to life from close by, larger from afar so that a squad can be read. */
   foot = 1;
@@ -342,7 +345,7 @@ export class Field {
       if (led && eye && (k.x - eye.x) ** 2 + (k.z - eye.z) ** 2 < 0.02) continue;
       const weak = !!u && part > 0.02 && part < 0.6 && k === up[up.length - 1],
         gone = k.state === 'up' ? 0 : Math.max(0, k.t - 22) * 0.02;
-      this.people.put(role, k.x, this.ground(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), {
+      this.people.put(role, k.x, this.sole(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), {
         key: this.named(k),
         kind: 'soldier',
         gun: k.state === 'up' ? (role === 'gunner' ? 'tube' : 'rifle') : undefined,
@@ -353,7 +356,7 @@ export class Field {
       if (k.state === 'up' && s >= 0 && s < 0.05)
         this.muzzle(
           k.x + Math.sin(k.a) * 0.093 * sc,
-          this.ground(k.x, k.z) + 0.1 * sc * 0.72,
+          this.sole(k.x, k.z) + 0.1 * sc * 0.72,
           k.z + Math.cos(k.a) * 0.093 * sc,
           (m.k === 'rocket' ? 0.024 : 0.01) * sc,
           sec,

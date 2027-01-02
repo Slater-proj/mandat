@@ -20,7 +20,8 @@ const read = (c: City): Record<TwinKey, number> => ({
   pop: c.pop,
   dissent: c.dissent,
 });
-const breath = () => new Promise((r) => setTimeout(r, 6));
+/** Lets the real world tick and its players be heard, without sleeping: a pause of 6 ms lasts 16 on Windows. */
+const breath = () => new Promise((r) => setImmediate(r));
 
 /** Runs both futures. `alive`: stops the work when nobody waits for the answer any more. */
 export async function twin(w: World, city: number, cmd: Command, alive = () => true): Promise<TwinDTO> {
@@ -46,14 +47,7 @@ export async function twin(w: World, city: number, cmd: Command, alive = () => t
       for (let t = 0, last = performance.now(); t < TWIN_DAYS * TICKS_PER_DAY; t++) {
         step(q, { present: () => true });
         // Nobody watches: what a client would have been sent is thrown away.
-        q.fx = [];
-        q.newTrips = [];
-        q.freshNews = [];
-        q.dirtyCells.clear();
-        q.greened.clear();
-        q.freshDigs.clear();
-        q.dirtyBuildings.clear();
-        q.removed = [];
+        q.hush();
         if (performance.now() - last > SLICE) {
           await breath();
           if (!alive()) return { ok: false, msg: 'Simulation interrompue', gaps: [] };

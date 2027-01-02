@@ -4,6 +4,7 @@ import type { Matter, V3 } from '../drive/ballistics.ts';
 import { M, MATTER } from '../drive/ballistics.ts';
 import type { Dust } from './dust.ts';
 import { burst } from './dust.ts';
+import { flash } from './glints.ts';
 
 interface Streak {
   a: V3;
@@ -16,7 +17,6 @@ const HOLES = 90,
 const rnd = (k = 1) => (Math.random() - 0.5) * 2 * k;
 export class Shots {
   private flash: T.Mesh;
-  private bright = new T.PointLight('#ffc873', 0, 2.6, 1.6);
   private lit = 0;
   private trails: T.InstancedMesh;
   private streaks: Streak[] = [];
@@ -46,7 +46,7 @@ export class Shots {
       };
     this.flash = new T.Mesh(new T.PlaneGeometry(6, 6), burst());
     this.flash.visible = false;
-    scene.add(this.flash, this.bright);
+    scene.add(this.flash);
     this.trails = many(new T.CylinderGeometry(1, 0.35, 1, 6).rotateX(Math.PI / 2), glow('#ffd58a'), 48);
     this.sparks = many(new T.BoxGeometry(1, 1, 1), glow('#ffb45a'), SPARKS);
     this.holes = many(
@@ -74,8 +74,8 @@ export class Shots {
     this.flash.position.set(...p);
     this.flash.scale.setScalar(0.004 * size * (0.8 + Math.random() * 0.5));
     this.flash.rotation.set(rnd(3), rnd(3), rnd(3));
-    this.bright.position.set(...p);
-    this.bright.intensity = Math.min(6, 1.1 * size);
+    flash.position.set(...p);
+    flash.intensity = Math.min(6, 1.1 * size);
     // Thin smoke that lingers in front of a hot barrel; a wall of dust for a cannon.
     for (let i = 0; i < (size > 3 ? 16 : 1); i++) {
       const f = size > 3 ? 0.08 * i : 0.35;
@@ -140,8 +140,8 @@ export class Shots {
     this.lit = 0.12;
     this.flash.position.set(p[0], p[1] + 0.03, p[2]);
     this.flash.scale.setScalar(0.05 * size);
-    this.bright.position.set(p[0], p[1] + 0.08, p[2]);
-    this.bright.intensity = 7 * size;
+    flash.position.set(p[0], p[1] + 0.08, p[2]);
+    flash.intensity = 7 * size;
     for (let i = 0; i < 46 * Math.sqrt(size); i++) {
       const a = Math.random() * 6.28,
         fire = i % 5 === 0,
@@ -174,7 +174,7 @@ export class Shots {
   draw(dt: number, eye: T.Vector3, shells: { p: V3; d: V3; light: boolean }[]) {
     this.lit -= dt;
     this.flash.visible = this.lit > 0;
-    this.bright.intensity *= Math.exp(-dt * 24);
+    flash.intensity *= Math.exp(-dt * 24);
     let n = 0;
     this.streaks = this.streaks.filter((s) => {
       const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]),
@@ -258,7 +258,8 @@ export class Shots {
     });
   }
   dispose() {
-    for (const o of [this.flash, this.bright, this.trails, this.sparks, this.holes, this.shell]) {
+    flash.intensity = 0;
+    for (const o of [this.flash, this.trails, this.sparks, this.holes, this.shell]) {
       this.scene.remove(o);
       if (o instanceof T.Mesh) o.geometry.dispose();
     }

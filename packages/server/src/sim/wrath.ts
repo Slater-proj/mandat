@@ -1,5 +1,5 @@
 /**
- * The great anger of the sky: hurricane, tornado, deep cold, scorching heat, deluge. One every other year or so, seen
+ * The great anger of the sky: hurricane, tornado, deep cold, scorching heat, deluge, and once in a generation a meteorite. One every other year or so, seen
  * coming days ahead, and very different for a city whose mayor gave the right orders.
  */
 import {
@@ -17,6 +17,7 @@ import {
 } from '@mandat/shared';
 import { hemmed } from './concrete.ts';
 import { cityNear, collapse, harm, trouble } from './hazards.ts';
+import { impact, sight, threatened } from './meteor.ts';
 import { impose } from './nature.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
@@ -31,6 +32,8 @@ const SEASONS: Record<WrathId, [number, number, number, number]> = {
   freeze: [3, 0, 0, 0],
   scorch: [0, 0, 2.4, 0],
   deluge: [0.2, 1.3, 0.3, 1.6],
+  // About one in thirty years.
+  meteor: [0.22, 0.22, 0.22, 0.22],
 };
 /** Length in ticks. */
 const LAST: Record<WrathId, [number, number]> = {
@@ -39,7 +42,10 @@ const LAST: Record<WrathId, [number, number]> = {
   freeze: [5 * TICKS_PER_DAY, 8 * TICKS_PER_DAY],
   scorch: [5 * TICKS_PER_DAY, 9 * TICKS_PER_DAY],
   deluge: [2 * TICKS_PER_DAY, 4 * TICKS_PER_DAY],
+  meteor: [6, 6],
 };
+/** No meteorite before this day: a region needs something to lose, and time to remember it. */
+const YOUNG = 96;
 export const raging = (w: World, k?: WrathId) => !!w.wrath && w.tick >= w.wrath.from && (!k || w.wrath.k === k);
 const has = (c: City, m: MeasureId) => c.measures.includes(m);
 /** What is left of a harm once every order that helps has been carried out. */
@@ -51,6 +57,7 @@ const spared = (c: City, k: WrathId, ...l: MeasureId[]) =>
 
 /** Puts a disaster on the way. `soon`: ticks before it strikes, for tests, administrators and campaigns. */
 export function brew(w: World, k: WrathId, target?: City, soon = WRATHS[k].warn * TICKS_PER_DAY): WrathDTO {
+  if (k === 'meteor') return fall(w, soon, target);
   const r = w.rng,
     c =
       target ??
@@ -78,14 +85,37 @@ export function brew(w: World, k: WrathId, target?: City, soon = WRATHS[k].warn 
     lost: 0,
   };
   for (const q of w.cities) q.measures = [];
-  const days = Math.round(soon / TICKS_PER_DAY);
+  const when = delay(soon);
   w.say(
     c.id,
     'weather',
-    `Alerte météo : ${WRATHS[k].name.toLowerCase()} attendu${k === 'tornado' || k === 'scorch' ? 'e' : ''} ${days > 1 ? `dans ${days} jours` : 'demain'}. ${WRATHS[k].desc}`,
+    `Alerte météo : ${WRATHS[k].name.toLowerCase()} attendu${k === 'tornado' || k === 'scorch' ? 'e' : ''} ${when}. ${WRATHS[k].desc}`,
     { big: true },
   );
   return w.wrath;
+}
+/** How far away something is, in the words of a weather report. */
+export const delay = (soon: number) => {
+  const days = Math.round(soon / TICKS_PER_DAY);
+  return days > 1 ? `dans ${days} jours` : days ? 'demain' : 'dans les prochaines heures';
+};
+/** An observatory has seen something. `at`: the very place, when somebody has chosen it. */
+export function fall(w: World, soon: number, target?: City, at?: { x: number; y: number }): WrathDTO {
+  const q: WrathDTO = {
+    ...{ k: 'meteor', ...sight(w, target), ...at },
+    ...{ from: w.tick + soon, until: w.tick + soon + LAST.meteor[0], hurt: 0, lost: 0 },
+  };
+  w.wrath = q;
+  for (const c of w.cities) c.measures = [];
+  const c = cityUnder(w, { x: Math.floor(q.x), y: Math.floor(q.y) }),
+    days = Math.round(soon / TICKS_PER_DAY);
+  w.say(
+    c.id,
+    'weather',
+    `Une météorite fonce vers ${c.name} : impact ${days > 1 ? `dans ${days} jours` : days ? 'demain' : 'imminent'}. ${WRATHS.meteor.desc}`,
+    { big: true, x: Math.floor(q.x), y: Math.floor(q.y) },
+  );
+  return q;
 }
 export function order(w: World, c: City, m: MeasureId): Result {
   const q = w.wrath,
@@ -93,6 +123,9 @@ export function order(w: World, c: City, m: MeasureId): Result {
   if (!q) return no('Le ciel est calme');
   if (!(d.on as readonly WrathId[]).includes(q.k)) return no('Inutile contre ce qui arrive');
   if (has(c, m)) return no('Déjà en place');
+  if (m === 'deflect' && !c.orbit.done.includes('sputnik')) return no('Il faut avoir lancé un satellite');
+  // Too far to be touched: there is nothing to protect. A rocket, on the other hand, serves the whole region.
+  if (q.k === 'meteor' && m !== 'deflect' && !threatened(c, q)) return no('La ville est hors de portée');
   const cost = Math.round(d.perCap * Math.max(40, c.pop));
   if (c.money < cost) return no(`Il faut ${cost.toLocaleString('fr-FR')} €`);
   c.money -= cost;
@@ -126,6 +159,7 @@ export function wrathTick(w: World) {
 }
 /** The sky it needs, for as long as it lasts. */
 function burst(w: World, q: WrathDTO) {
+  if (q.k === 'meteor') return impact(w, q);
   const sky = { hurricane: 'storm', tornado: 'storm', freeze: 'coldsnap', scorch: 'heatwave', deluge: 'rain' } as const;
   impose(w, sky[q.k], q.until - q.from);
   w.say(cityUnder(w, q).id, 'weather', `${WRATHS[q.k].name} : c’est maintenant`, { big: true });
@@ -265,7 +299,7 @@ function calm(w: World, q: WrathDTO) {
     y: clamp(q.y - (q.dy * (q.until - q.from)) / 2, 0, MAP),
   });
   for (const o of w.cities) {
-    if (!o.founded) continue;
+    if (!o.founded || (q.k === 'meteor' && !threatened(o, q))) continue;
     o.endured++;
     // A mayor who prepared is remembered for it, and so is one who did not.
     const wise = o.measures.length;
@@ -278,8 +312,10 @@ function calm(w: World, q: WrathDTO) {
           wise ? `${WRATHS[q.k].name} : la mairie était prête` : `${WRATHS[q.k].name} : personne n’avait rien prévu`,
           wise ? 7 : -9,
         );
-    o.measures = [];
   }
+  for (const o of w.cities) o.measures = [];
+  // It said everything as it fell.
+  if (q.k === 'meteor') return;
   const toll =
     q.k === 'freeze' || q.k === 'scorch'
       ? `${q.lost} mort${q.lost > 1 ? 's' : ''}`
@@ -293,7 +329,9 @@ export function wrathDaily(w: World) {
   }
   // One every forty to sixty days, half as often when the sky keeps its own time, less right after a drama, never in the first year.
   if (w.day < 30 || !w.rng.chance(0.021 * w.opts.wrath * trouble(w))) return;
-  const l = (Object.keys(SEASONS) as WrathId[]).map((k) => [k, SEASONS[k][w.sky.season]] as const);
+  const l = (Object.keys(SEASONS) as WrathId[])
+    .filter((k) => k !== 'meteor' || w.day >= YOUNG)
+    .map((k) => [k, SEASONS[k][w.sky.season]] as const);
   let t = w.rng.next() * l.reduce((n, q) => n + q[1], 0);
   for (const [k, p] of l)
     if ((t -= p) <= 0 && p) {

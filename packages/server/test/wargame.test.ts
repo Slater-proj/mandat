@@ -2,7 +2,7 @@ import { POSTURE_KEYS } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { command } from '../src/sim/tactics.ts';
 import { atWar, declareWar, enlist } from '../src/sim/war.ts';
-import { guess, imagine, PLANS } from '../src/sim/wargame.ts';
+import { guess, imagine, layOut, PLANS, playOut } from '../src/sim/wargame.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, same, withPlayer } from './helpers.ts';
 
@@ -22,7 +22,7 @@ beforeAll(() => {
     b.ready = 0;
   }
   base = serialize(w);
-}, 60000);
+});
 function free(w: World, x: number, y: number): [number, number] {
   for (let r = 3; r < 30; r++)
     for (let q = -r; q <= r; q++)
@@ -115,6 +115,35 @@ describe('la table du général', () => {
     const table = cost(() => imagine(w, k, 1, meet(w)));
     expect(table / yard).toBeLessThan(3);
   });
+  it('de grandes armées se jouent par compagnies : même issue, sans arrêter le serveur', () => {
+    for (const [mine, theirs] of [
+      [90, 40],
+      [70, 65],
+      [40, 90],
+    ]) {
+      const { w, k } = front(mine, theirs),
+        all = layOut(w, k, meet(w), 1e9)!,
+        few = layOut(w, k, meet(w))!;
+      const n = all.pawns.length;
+      expect(n).toBeGreaterThanOrEqual(mine + theirs);
+      expect(few.pawns.length).toBeLessThanOrEqual(80);
+      expect(few.pawns.reduce((sum, p) => sum + p.n, 0)).toBe(n);
+      // Battles hang by a thread: what counts is that the plan chosen on the small table is a good one on the full one.
+      const worth = (T: typeof all) =>
+          PLANS.map((p) => playOut(T, [p, PLANS[4]]) * 0.7 + playOut(T, [p, PLANS[0]]) * 0.3),
+        [full, small] = [worth(all), worth(few)],
+        pick = small.indexOf(Math.max(...small)),
+        off = full.reduce((sum, v, i) => sum + Math.abs(v - small[i]), 0) / full.length;
+      // Two armies of the same size: one shot decides, on either table. Only a clear battle has a right answer.
+      const even = Math.abs(mine - theirs) < 10;
+      expect(off, `${mine}-${theirs}`).toBeLessThan(even ? 0.7 : 0.25);
+      if (!even) expect(Math.max(...full) - full[pick], `${mine}-${theirs} : ${PLANS[pick].now}`).toBeLessThan(0.25);
+      const t = performance.now();
+      for (let i = 0; i < 5; i++) imagine(w, k, 1, meet(w));
+      // Four seconds each time before: the whole town stood still.
+      expect((performance.now() - t) / 5).toBeLessThan(400);
+    }
+  }, 60000);
   it('une armée vide ne casse rien', () => {
     const { w, k } = front(0, 0);
     expect(imagine(w, k, 1, meet(w))).toHaveLength(PLANS.length);

@@ -59,7 +59,7 @@ The first account created becomes the administrator. The game takes the language
 
 **A town of real people**
 
-- Up to 3,000 inhabitants with a family, a trade and its hours, needs, memories and convictions. They walk the dog in the evening, shop before the shutters come down, and go out at weekends: cinema, bowling, football, swimming pool.
+- Up to 20,000 inhabitants (adjustable) with a family, a trade and its hours, needs, memories and convictions. They walk the dog in the evening, shop before the shutters come down, and go out at weekends: cinema, bowling, football, swimming pool.
 - Every car carries somebody and has to park. Traffic lights, stop signs, roundabouts, buses, trams, metro, trains.
 - Buildings go up floor by floor with their crew, their crane and their deliveries. They wear out, are renovated, listed, squatted, or taken back by the forest.
 - A laboratory in five branches: 28 discoveries that each change the town, then research without end.

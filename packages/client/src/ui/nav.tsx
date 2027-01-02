@@ -178,6 +178,7 @@ export function Nav({ children, find }: { children: ComponentChildren; find: () 
       })}
       <button
         type="button"
+        class="seek"
         onClick={find}
         aria-keyshortcuts="/"
         title="Chercher un écran, un outil, un calque (touche /)"

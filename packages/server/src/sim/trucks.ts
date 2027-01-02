@@ -3,13 +3,13 @@
  * morning and in the evening, and the tippers that carry rubble away. What they carry only counts once they are there.
  */
 import {
+  type BType,
   bulk,
   firmOfTruck,
   GUEST,
   idx,
   isTruck,
   type Resource,
-  ROAD_CAPACITY,
   ROAD_TIME,
   SITE_DAY,
   TICKS_PER_DAY,
@@ -20,9 +20,11 @@ import {
   YARD_FLEET,
 } from '@mandat/shared';
 import { type Firm, firmOf, firmsOf } from './builders.ts';
+import { BUNKER, burns, coalOf, stoke, TIP } from './bunkers.ts';
+import { cutOff } from './economy.ts';
 import { RoadNet } from './roads.ts';
 import { type Due, phaseOf, type Site, unload } from './sites.ts';
-import { storage } from './works.ts';
+import { consume, storage } from './works.ts';
 import type { Building, City, Ruin, World } from './world.ts';
 
 /** One outing of a vehicle. */
@@ -32,6 +34,8 @@ export interface Run {
   /** Site or heap of rubble it works for. */
   b: number;
   heap: boolean;
+  /** It feeds the yard of a power plant, not a building site. */
+  coal?: boolean;
   /** 0 to the load, 1 to the site, 2 away from it, 3 home from the tip. */
   leg: 0 | 1 | 2 | 3;
   /** Tick at which it moves on. */
@@ -96,7 +100,7 @@ function drive(w: World, r: Run, goal: number, to: number, f: number, k: Resourc
       continue;
     }
     time += ROAD_TIME[w.road[q]];
-    jam += w.traffic[q] / ROAD_CAPACITY[w.road[q]];
+    jam += w.traffic[q] / w.carries(q);
     w.traffic[q] += 1.4;
   }
   const t: TripDTO = {
@@ -116,8 +120,9 @@ function drive(w: World, r: Run, goal: number, to: number, f: number, k: Resourc
   return t.d;
 }
 /** Where goods of the world arrive: the port or the station when there is one, the edge of the map otherwise. */
-function gate(w: World, c: City, b: Building): Building | undefined {
-  const l = (['port', 'station'] as const).flatMap((t) => w.of(c.id, t)).filter((q) => q.on && q.road >= 0);
+const gate = (w: World, c: City, b: Building) => nearest(w, c, b, ['port', 'station']);
+function nearest(w: World, c: City, b: Building, types: BType[]): Building | undefined {
+  const l = types.flatMap((t) => w.of(c.id, t)).filter((q) => q.on && q.road >= 0);
   return l.length
     ? l.reduce((p, q) => (Math.hypot(q.x - b.x, q.y - b.y) < Math.hypot(p.x - b.x, p.y - b.y) ? q : p))
     : undefined;
@@ -198,6 +203,7 @@ export function runsTick(w: World) {
 }
 /** The next leg. False once the outing is over. */
 function onward(w: World, r: Run): boolean {
+  if (r.coal && r.leg < 2) return feed(w, r);
   const b = r.heap ? undefined : w.buildings.get(r.b);
   if (r.leg === 0) {
     // The site is finished, or fell down, before the load was ready.
@@ -233,6 +239,66 @@ function home(w: World, r: Run, from: number): boolean {
     d = drive(w, r, base ? base.road : edge(w, r.at), base?.id ?? 0, w.buildings.has(from) ? from : 0, '');
   if (!d) return false;
   r.until = w.tick + d + 2;
+  return true;
+}
+
+// --- Coal ----------------------------------------------------------------------------------------------
+/** Lorries on their way to one plant at a time. */
+const CONVOY = 2;
+/** By day, a plant whose yard has room for a load sends for one: the mine or the depot of the town, the port, the world. */
+export function coalHourly(w: World, hour: number) {
+  if (hour < 5 || hour > 20) return;
+  for (const b of w.buildings.values()) {
+    if (!burns(b) || !b.on) continue;
+    const c = w.cities[b.city],
+      due = w.runs.filter((r) => r.coal && r.b === b.id && r.leg < 2).length;
+    if (due >= CONVOY || coalOf(b) + (due + 1) * TIP > BUNKER) continue;
+    const own = c.stock.coal >= TIP,
+      out = edge(w, b.road);
+    if (!own && cutOff(w, c)) continue;
+    const source = own ? (nearest(w, c, b, ['mine', 'depot']) ?? gate(w, c, b)) : gate(w, c, b),
+      i = pick(w, c, undefined, 2);
+    if (!i) continue;
+    const r: Run = {
+        i,
+        city: c.id,
+        b: b.id,
+        heap: false,
+        coal: true,
+        leg: source ? 0 : 1,
+        until: 0,
+        k: 'coal',
+        n: TIP,
+        from: source?.id ?? 0,
+        home: 0,
+        at: source && out < 0 ? source.road : out,
+      },
+      d = source ? drive(w, r, source.road, source.id, 0, '') : drive(w, r, b.road, b.id, 0, 'coal');
+    // Nowhere for a lorry to come from: carried by whatever way the town lives by.
+    if (!d) {
+      tipCoal(w, b, TIP);
+      continue;
+    }
+    r.until = w.tick + d + (source ? 2 : 1);
+    w.runs.push(r);
+  }
+}
+function tipCoal(w: World, b: Building, n: number) {
+  consume(w, w.cities[b.city], 'coal', n);
+  stoke(b, n);
+}
+function feed(w: World, r: Run): boolean {
+  const b = works(w, r.b);
+  if (!b || !burns(b)) return leave(w, r, r.leg ? 0 : r.from);
+  if (r.leg === 1) {
+    tipCoal(w, b, r.n);
+    return leave(w, r, r.b);
+  }
+  const d = drive(w, r, b.road, b.id, r.from, r.k);
+  // The street is cut: it turns back with its load.
+  if (!d) return leave(w, r, r.from);
+  r.leg = 1;
+  r.until = w.tick + d + 1;
   return true;
 }
 

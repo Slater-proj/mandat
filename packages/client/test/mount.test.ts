@@ -34,7 +34,7 @@ describe('à deux roues', () => {
     expect(k.distanceTo(b)).toBeCloseTo(40, 4);
     expect(k.z).toBeGreaterThan(10);
   });
-  for (const on of ['ride', 'moto'] as const)
+  for (const on of ['ride', 'moto', 'kick'] as const)
     it(`${on} : assis sur la selle, mains aux poignées et pieds aux pédales, quel que soit le corps`, () => {
       const q = MOUNTS[on];
       for (const c of grown)
@@ -52,7 +52,7 @@ describe('à deux roues', () => {
               pedal = new T.Vector3(
                 side * q.rest[0],
                 q.rest[1] + Math.cos(w) * q.crank,
-                q.rest[2] + Math.sin(w) * q.crank,
+                q.rest[2] + Math.sin(w) * q.crank + (side * (q.stride ?? 0)) / 2,
               ),
               grip = new T.Vector3(side * q.grip[0], q.grip[1], q.grip[2]);
             // The ball of the foot on the pedal, the knuckles just over the bar.

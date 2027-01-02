@@ -30,6 +30,7 @@ import { harm, trouble } from './hazards.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { startle } from './witness.ts';
 import type { Building, Call, City, World } from './world.ts';
 
 /** Chance in 256 for the pipes of a cell to age by a point today: frost and lorries shorten their life. */
@@ -159,6 +160,7 @@ function blast(w: World, q: Call) {
   w.say(c.id, 'city', `Explosion de gaz à ${c.name} : les pompiers sont en route`, { x: b.x, y: b.y, big: true });
   b.hp = Math.max(8, b.hp - 45);
   ignite(w, b);
+  startle(w, c, 'blast', q.i);
   for (const id of b.res) {
     const a = w.agents.get(id);
     if (a && a.at === b.id) harm(w, a, w.rng.range(10, 45), 'Une explosion de gaz a soufflé l’immeuble', 'explosion');

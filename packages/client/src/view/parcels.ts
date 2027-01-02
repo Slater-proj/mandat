@@ -34,7 +34,7 @@ function hedge(p: Plot, gate: number) {
 /** Water, its stone rim, deck chairs and a parasol. */
 function pool(p: Plot, x: number, z: number, w: number, d: number) {
   p.flat(x, z, w + 0.24, d + 0.24, GRAVEL, 1).flat(x, z, w + 0.05, d + 0.05, '#ffffff', 2);
-  p.k.box(x, 0.028, z, w, 0.005, d, '#45b4d8', 0.1);
+  p.k.box(x, 0.028, z, w, 0.005, d, '#4fb3d0');
   for (let i = 0; i < 3; i++)
     p.k
       .box(x - w / 2 + 0.06 + i * 0.13, 0.03, z + d / 2 + 0.075, 0.045, 0.018, 0.11, '#ffffff')
@@ -67,7 +67,8 @@ function manorHouse(p: Plot) {
   hedge(p, gate);
   // Gravel drive up to the garage, and a turning circle in front of the door.
   p.flat(gate, (L + hz) / 2, 0.3, L - hz, GRAVEL, 1).mouth(gate, 0.3);
-  k.yard.bays.push([gate, hz + 0.72, 0], [gate, hz + 1.05, 0]);
+  // One in the drive, the others in the garage: nobody shuts in a neighbour.
+  k.yard.bays.push([gate, hz + 0.72, 0]);
   k.cyl(side * 0.05, 0.02, hz + 0.68, 0.32, 0.32, 0.006, GRAVEL, 20).cyl(
     side * 0.05,
     0.02,
@@ -274,7 +275,8 @@ function lots(p: Plot, x0: number, x1: number, z0: number, z1: number) {
     const z = z0 + ((j + 0.5) * (z1 - z0)) / rows;
     p.park((x0 + x1) / 2, z, x1 - x0 - 0.36, 0.42);
     for (const x of [x0 + 0.1, x1 - 0.1]) p.k.tree(x, z, p.r(0.9, 1.2));
-    p.lamp((x0 + x1) / 2, z + 0.25, 0.42);
+    // Behind the cars: in front of them is where one drives.
+    p.lamp((x0 + x1) / 2, z - 0.24, 0.42);
   }
 }
 function shops(p: Plot) {
@@ -287,7 +289,9 @@ function shops(p: Plot) {
   if (n < 4) {
     // Supermarket: the building at the back, its car park on the street.
     const d = n * 0.46;
-    lots(p, -L + 0.12, L - 0.12, L - n * 0.42, L - 0.1);
+    // A filling station takes its corner of the car park.
+    const [far, near] = [L - 0.12, n > 2 ? L - 1.06 : L - 0.12];
+    lots(p, m > 0 ? -far : -near, m > 0 ? near : far, L - n * 0.42, L - 0.1);
     store(p, m * 0.04, -L + 0.2 + d / 2, n - 0.42, d, 0.36, hue);
     trolleys(p, m * -L * 0.5, L - n * 0.4);
     p.mouth(m * -L * 0.62, 0.36, L - 0.6);
@@ -368,7 +372,7 @@ function factory(p: Plot) {
     wall = p.pick(['#8d99a0', '#a84c3c', '#eef1f4', '#cfcdc4']),
     band = SIGNS[v % 6];
   p.ground('#c3bfb2')
-    .flat(0, L * 0.62, n - 0.2, L * 0.55, ASPH)
+    .flat(0, L * 0.54, n - 0.2, L * 0.71, ASPH)
     .fence(0.13, '#8b979d', [m * L * 0.45, 0.5]);
   const hw = n * 0.56,
     hd = n * 0.44,
@@ -391,7 +395,8 @@ function factory(p: Plot) {
         0.05,
         '#e0a02c',
       );
-      if (p.r() < 0.55) p.truck(x, hz + hd / 2 + 0.36, 0);
+      // On a small plot the staff park where the last docks would have theirs.
+      if (p.r() < 0.55 && (n > 2 || x * m < -0.14)) p.truck(x, hz + hd / 2 + 0.36, 0);
     }
   } else {
     // Several halls side by side.
@@ -418,8 +423,10 @@ function factory(p: Plot) {
   for (let i = 0; i < n + 1; i++)
     for (let h = 0; h < 1 + ((v + i) % 3); h++)
       k.box(m * -(L - 0.32) + m * i * 0.17, 0.02 + h * 0.105, L * 0.42, 0.13, 0.1, 0.36, SIGNS[(v + i + h) % 6]);
-  for (let i = 0; i < Math.ceil(n / 2); i++) p.truck(m * (0.05 + i * 0.24), L * 0.42, 0);
-  p.park(m * L * 0.38, L - 0.34, L * 0.8, 0.4);
+  // Between the cars and the fence there is room to turn: whoever comes through the gate drives along the row.
+  if (n < 3) p.truck(m * -0.145, L * 0.42, 0);
+  else if (kind !== 1) for (let i = 0; i < Math.ceil(n / 2); i++) p.truck(m * (0.05 + i * 0.24), L - 1.03, 0);
+  p.park(m * L * 0.38, L - 0.62, L * 0.8, 0.4);
   if (n > 3) p.works(m * L * 0.35, -L * 0.62, n * 0.16, 0.3, n * 0.26, '#cfcdc4');
   for (let i = 0; i < n; i++) p.lamp(-L + 0.4 + i, L * 0.18, 0.42);
 }
@@ -428,7 +435,7 @@ function factory(p: Plot) {
 export function parcel(k: Kit, type: string, lv: number, n: number, v: number): boolean {
   const p = new Plot(k, n, v % 6);
   if (type === 'res') lv === 1 ? manorHouse(p) : flats(p, lv);
-  else if (type === 'com') shops(p);
+  else if (type === 'com' || type === 'off') shops(p);
   else if (type === 'ind') factory(p);
   else return false;
   p.open();

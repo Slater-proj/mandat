@@ -2,6 +2,7 @@
 import { BUILDINGS, type BuildingDTO, cx, cy, idx, MAP, NETS, type Net, type ServiceKey, SUPPLY } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import { css, TINTS } from './tints.ts';
 
 /** Outline of each sign, on a square of 24. */
 const FLAME = 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2.500-7C10.500 8 12 6 12 2z';
@@ -118,7 +119,7 @@ export class Beacons {
       this.sets.forEach(({ mesh }, k) => {
         const m = mesh.material as T.MeshBasicMaterial;
         m.map?.dispose();
-        m.map = sign(k ? (isReach(id) ? REACH[id] : FLOWS[id as Net]) : MISSING, k ? '#1f6fd0' : '#d8342b');
+        m.map = sign(k ? (isReach(id) ? REACH[id] : FLOWS[id as Net]) : MISSING, k ? css(TINTS[id].to) : '#d8342b');
         m.needsUpdate = true;
       });
     this.id = id;

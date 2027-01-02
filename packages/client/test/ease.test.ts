@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grade } from '../src/drive/power.ts';
+import { grade, learn, recall } from '../src/drive/power.ts';
 import { Ease, giveUp } from '../src/view/ease.ts';
 
 /** Plays `s` seconds at `fps` and adds up the changes asked for. */
@@ -50,8 +50,8 @@ describe('keeping the picture smooth', () => {
     expect(e.depth).toBe(now);
   });
   it('touches the look of the game after its sharpness, and never against the player', () => {
-    expect(giveUp(2, 2, true)).toEqual(['sharp', 'sharp', 'look', 'look', 'flat', 'lean', 'soft', 'soft']);
-    expect(giveUp(1, 0, false)).toEqual(['lean', 'soft', 'soft']);
+    expect(giveUp(2, 2, true)).toEqual(['sharp', 'sharp', 'look', 'look', 'flat', 'lean']);
+    expect(giveUp(1, 0, false)).toEqual(['lean']);
   });
 });
 describe('graphics cards', () => {
@@ -67,5 +67,25 @@ describe('graphics cards', () => {
       expect(grade(n, 60, false), n).toBe(3);
     expect(grade('Intel(R) UHD Graphics 620', 12, false)).toBe(1);
     expect(grade('AMD Radeon(TM) Graphics', 40, false)).toBe(2);
+  });
+});
+describe('the street remembers the computer', () => {
+  it('starts again from what the card could hold, and forgets it with another card', () => {
+    const kept = new Map<string, string>(),
+      was = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
+    });
+    try {
+      expect(recall('Quadro P1000')).toBe(3);
+      learn('Quadro P1000', 2);
+      expect(recall('Quadro P1000')).toBe(2);
+      expect(recall('RTX 4070')).toBe(3);
+      kept.set('mandat.street', 'not a note');
+      expect(recall('Quadro P1000')).toBe(3);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: was });
+    }
   });
 });

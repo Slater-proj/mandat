@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { describe, expect, it } from 'vitest';
 import { Errands, finish, type Job } from '../src/view/errands.ts';
-import { cull, grove, Sight } from '../src/view/grove.ts';
+import { cull, grove, hold, Sight, sift } from '../src/view/grove.ts';
 
 const row = (n: number) =>
   Array.from({ length: n }, (_, i) => ({
@@ -40,7 +40,10 @@ describe('plantes à l’écran', () => {
     }
     s.on = false;
     expect(cull(m, s)).toBe(100);
-    expect(xs(m)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    // One in two comes first: from very high, that half stands for all.
+    expect([...xs(m)].sort((a, b) => a - b)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    expect(cull(m, s, true)).toBe(50);
+    expect(xs(m).every((x) => x % 2 === 0)).toBe(true);
   });
 });
 describe('gros travaux étalés', () => {
@@ -104,5 +107,63 @@ describe('ce que voit un piéton', () => {
   it('vu de la carte, la question ne se pose plus', () => {
     s.walk(null);
     expect(s.ahead(-500, 10)).toBe(true);
+  });
+  const from = (x: number, to: [number, number, number]) => {
+    const c = new T.PerspectiveCamera(58, 1.6, 0.02, 150);
+    c.position.set(x, 0.12, 0);
+    c.lookAt(...to);
+    c.updateMatrixWorld();
+    return c;
+  };
+  const town = () => {
+    const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial(), 100);
+    row(100).forEach((o, i) => {
+      m.setMatrixAt(i, o.m);
+      m.setColorAt(i, o.c);
+    });
+    hold(m);
+    return m;
+  };
+  it('les immeubles loin dans son dos ne sont pas dessinés, les proches et ceux de devant oui', () => {
+    const m = town(),
+      see = new Sight();
+    see.face(from(50, [60, 0.12, 0]));
+    const shown = sift(m, see);
+    for (let i = 47; i < 100; i++) expect(shown, `immeuble ${i}`).toContain(i);
+    expect(shown).not.toContain(20);
+    expect(m.count).toBe(shown.length);
+    expect(xs(m)).toEqual(shown);
+  });
+  it('en tournant la tête d’un cheveu, rien ne manque au bord de l’image', () => {
+    const see = new Sight(),
+      exact = new T.Frustum();
+    for (let a = 0; a < 6.3; a += 0.2) {
+      see.face(from(0, [Math.cos(a), 0.12, Math.sin(a)]));
+      const turned = from(0, [Math.cos(a + 0.08), 0.12, Math.sin(a + 0.08)]);
+      exact.setFromProjectionMatrix(turned.projectionMatrix.clone().multiply(turned.matrixWorld.clone().invert()));
+      for (let b = 0; b < 6.3; b += 0.05)
+        for (const d of [12, 40, 90]) {
+          const ball = new T.Sphere(new T.Vector3(Math.cos(b) * d, 0.5, Math.sin(b) * d), 0.7);
+          if (exact.intersectsSphere(ball))
+            expect(see.behind(ball.center.x, 0.5, ball.center.z, 0.7), `${a} ${b} ${d}`).toBe(false);
+        }
+    }
+  });
+  it('un pilote qui regarde droit vers le sol voit ce qui est sous lui', () => {
+    const see = new Sight(),
+      c = from(50, [50.01, -10, 0]);
+    c.position.y = 40;
+    c.lookAt(50.01, 0, 0);
+    c.updateMatrixWorld();
+    see.face(c);
+    expect(sift(town(), see)).toContain(50);
+  });
+  it('de retour sur la carte, tout est là', () => {
+    const m = town(),
+      see = new Sight();
+    see.face(from(50, [60, 0.12, 0]));
+    sift(m, see);
+    see.face(null);
+    expect(sift(m, see)).toHaveLength(100);
   });
 });

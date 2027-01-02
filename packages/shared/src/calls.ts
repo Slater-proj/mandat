@@ -9,25 +9,31 @@ export const HOUSES: Record<Service, BType[]> = {
   police: ['police'],
   health: ['hospital', 'clinic'],
   // Whoever feeds a network repairs it (see mains.ts); the town hall lends two hands to those who have no plant.
-  works: ['water', 'gasworks', 'biogas', 'gasplant', 'coal', 'hydro', 'solar', 'wind', 'fusion', 'hall'],
+  works: ['water', 'gasworks', 'biogas', 'gasplant', 'coal', 'hydro', 'mill', 'solar', 'wind', 'fusion', 'hall'],
 };
-/** Vehicles a house can have out at the same time. */
-export const UNITS_OF: Partial<Record<BType, number>> = {
-  fire: 3,
-  police: 4,
-  clinic: 2,
-  hospital: 4,
+/** Vehicles a house owns, as many as its garage holds. */
+const UNITS_OF: Partial<Record<BType, number>> = {
+  fire: 2,
+  police: 2,
+  clinic: 1,
+  hospital: 3,
   water: 1,
   gasworks: 2,
   biogas: 1,
   gasplant: 2,
   coal: 2,
   hydro: 1,
+  mill: 1,
   solar: 1,
   wind: 1,
   fusion: 2,
   hall: 1,
 };
+/** Those whose garage grows with each wing. */
+const GARAGES = new Set<BType>(['fire', 'police', 'clinic', 'hospital']);
+/** Its fleet: these very vehicles, at home or out. One that is out is not in the yard, and no other leaves in its place. */
+export const fleetOf = (b: { type: BType; ext?: number }) =>
+  (UNITS_OF[b.type] ?? 0) + (GARAGES.has(b.type) ? (b.ext ?? 0) : 0);
 export const SERVICE_NAMES: Record<Service, { name: string; unit: string }> = {
   fire: { name: 'Pompiers', unit: 'Fourgon' },
   police: { name: 'Police', unit: 'Patrouille' },
@@ -37,6 +43,8 @@ export const SERVICE_NAMES: Record<Service, { name: string; unit: string }> = {
 export interface CallDef {
   name: string;
   need: Service[];
+  /** Those who come as well when the town has them: nobody is blamed when it has none. */
+  aid?: Service[];
   /** Hours before it is too late, and hours of work once there. */
   hours: number;
   work: number;
@@ -48,6 +56,8 @@ export const CALLS = {
   crash: {
     name: 'Accident de la route',
     need: ['health', 'police'],
+    // They free whoever is stuck in the metal, then sweep the lane.
+    aid: ['fire'],
     hours: 9,
     work: 1,
     late: 'Les blessés ont attendu des secours qui ne sont pas venus',
@@ -175,6 +185,8 @@ export const CALLS = {
 } satisfies Record<string, CallDef>;
 export type CallKind = keyof typeof CALLS;
 export const callDef = (k: CallKind): CallDef => CALLS[k];
+/** Everybody a call may bring out. */
+export const comers = (k: CallKind): Service[] => [...callDef(k).need, ...(callDef(k).aid ?? [])];
 /** Who decides to send help: the houses themselves, the houses after a while, or the mayor alone. */
 export const DUTIES = [
   { name: 'Automatique', desc: 'Les équipes partent seules dès l’appel.' },

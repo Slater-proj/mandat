@@ -2,7 +2,7 @@
  * Brooks live with what people do to the ground. Each keeps the bed it was born with; its course of today is worked out
  * from it. Fill the bed, or build on it, and the water rises behind the obstacle, spills over the lowest edge and runs
  * down to the nearest stream, lake or sea. Clear the way, and it takes its old bed again. A street stops nothing: the
- * water goes under it. No state but the first beds: the same ground always gives the same water.
+ * water goes under it, and no lake stands over a street or a house. No state but the first beds: the same ground always gives the same water.
  */
 import { astride, beyond, brinks, CELLS, cx, cy, idx, inMap, MAP, type PlaceDTO, REACH, WATER } from '@mandat/shared';
 import { course } from './geography.ts';
@@ -138,19 +138,27 @@ function rounded(w: World, straight: number[]): number[] {
     return w.at[cell(x, y)] ? [cx(at(k)), cy(at(k))] : [x, y];
   });
 }
-/** Low ground around a cell that water fills when it rises to a step. */
-function basin(w: World, from: number, level: number, not: ReadonlySet<number>): number[] {
+/** Ground people keep dry: a street has its drains, a house its gutters. */
+const kept = (w: World, i: number) => !!(w.at[i] || w.road[i] || w.rail[i]);
+/**
+ * Low ground around a cell that water fills when it rises to a step, and the lowest street or house it would then stand
+ * over: a town drains its lakes down to there.
+ */
+function basin(w: World, from: number, level: number, not: ReadonlySet<number>): { lake: number[]; dry: number } {
+  if (kept(w, from)) return { lake: [], dry: w.height[from] };
   const lake = [from],
     seen = new Set(lake);
+  let dry = level;
   for (let q = 0; q < lake.length && lake.length <= LAKE; q++)
     for (const d of [1, -1, MAP, -MAP]) {
       const j = lake[q] + d;
       if (j < 0 || j >= CELLS || Math.abs(cx(j) - cx(lake[q])) > 1 || seen.has(j) || not.has(j)) continue;
-      if (w.height[j] >= level || w.height[j] < WATER || w.at[j] || w.wall[j]) continue;
+      if (w.height[j] >= level || w.height[j] < WATER || w.wall[j]) continue;
       seen.add(j);
-      lake.push(j);
+      if (kept(w, j)) dry = Math.min(dry, w.height[j]);
+      else lake.push(j);
     }
-  return lake;
+  return { lake, dry };
 }
 /** What stands in still water along a course: for each lake, its level then its cells. */
 function lakes(w: World, l: number[], bed: number[]): number[][] {
@@ -172,14 +180,22 @@ function lakes(w: World, l: number[], bed: number[]): number[][] {
     }
     if (seen.has(i)) continue;
     // Too wide a basin never fills to the brim: the ground drinks the rest.
-    let lake: number[] = [],
-      brim = level + 1;
-    do {
+    let lake: number[] = [];
+    for (let brim = level; brim > h; ) {
+      const o = basin(w, i, brim, seen);
+      if (o.dry < brim) {
+        brim = o.dry;
+        continue;
+      }
+      if (o.lake.length <= LAKE) {
+        if (o.lake.length > 1) out.push([brim, ...o.lake]);
+        lake = o.lake;
+        break;
+      }
+      if (brim - 1 <= h) lake = o.lake;
       brim--;
-      lake = basin(w, i, brim, seen);
-    } while (lake.length > LAKE && brim > h + 1);
+    }
     for (const j of lake) seen.add(j);
-    if (lake.length > 1 && lake.length <= LAKE) out.push([brim, ...lake]);
   }
   return out;
 }

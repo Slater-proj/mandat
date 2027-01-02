@@ -14,6 +14,7 @@ import { remember } from './people.ts';
 import { ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { shift } from './views.ts';
+import { startle } from './witness.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
 const SECURITY = AXES.indexOf('security');
@@ -186,6 +187,7 @@ function dread(w: World, c: City, f: number) {
     else hurt++;
   }
   w.fx.push({ k: 'boom', x: b.x + b.n / 2, y: b.y + b.n / 2, r: 1.5 });
+  startle(w, c, 'blast', b.road);
   b.hp = Math.max(18, b.hp - 45);
   w.dirtyBuildings.add(b.id);
   ignite(w, b);

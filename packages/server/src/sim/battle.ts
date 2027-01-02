@@ -13,6 +13,7 @@ import {
   idx,
   inMap,
   isGreen,
+  LEAD,
   MAP,
   MEN,
   offQuay,
@@ -23,13 +24,16 @@ import {
   type UnitKind,
   VETERANCY,
   vetOf,
+  WATCH,
 } from '@mandat/shared';
 import { die } from './city.ts';
 import { talent } from './crafts.ts';
 import { pit } from './crater.ts';
 import { batters, garrison, goIn, heldBy, wallsOf, within } from './garrison.ts';
-import { crouch, follow, veiled } from './lead.ts';
+import { loseCars } from './hulks.ts';
+import { crouch, follow, leadOf, veiled } from './lead.ts';
 import { lever } from './levers.ts';
+import { solidity } from './matter.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -201,7 +205,7 @@ function hitWall(w: World, i: number, v: number) {
   if (!w.wall[i]) w.fx.push({ k: 'hit', x: cx(i) + 0.5, y: cy(i) + 0.5, r: 0.8 });
 }
 /** Large works take more shells than a cottage. */
-const bulk = (b: Building) => 0.7 + b.n * 0.3;
+export const bulk = (b: Building) => (0.7 + b.n * 0.3) * solidity(b);
 /** A building that is hit loses strength; at zero it collapses. People inside are in real danger. */
 export function hurt(w: World, b: Building, v: number, by = -1) {
   if (!w.buildings.has(b.id)) return;
@@ -234,7 +238,7 @@ export function hurt(w: World, b: Building, v: number, by = -1) {
       }
     }
     w.fx.push({ k: 'boom', ...mid(b), r: 1.2 });
-    w.wreck(b);
+    w.wreck(b, 'détruit par les combats');
   } else if (w.rng.chance(v / 260)) {
     b.fire = Math.max(1, b.fire);
   }
@@ -261,7 +265,10 @@ export function boom(w: World, x: number, y: number, r: number, v: number, by = 
       if (w.at[i]) {
         if (!seen.has(w.at[i])) {
           seen.add(w.at[i]);
-          hurt(w, w.buildings.get(w.at[i])!, v * k, by);
+          const b = w.buildings.get(w.at[i])!;
+          // Those parked in front of it have no walls around them.
+          if (v > 14) loseCars(w, b, (v * k) / 130, 'burnt');
+          hurt(w, b, v * k, by);
         }
         continue;
       }
@@ -321,6 +328,20 @@ export function wound(w: World, u: Unit, v: number): boolean {
 }
 
 // --- Every tick ---
+/** The day of a war is over: see `review` in war.ts. */
+export const dusk = (w: World) => w.beat % WATCH === 0;
+/** Days of campaign behind a war. */
+export const campaign = (w: World, k: War) => (w.beat - k.since) / WATCH;
+/** Anybody out there? */
+export const stirring = (w: World) => {
+  if (w.wars.length) return true;
+  for (const u of w.units.values()) if (u.mode !== 'base' || u.fort) return true;
+  return false;
+};
+/** Units a besieger needs: one for so many of the whole enemy army. */
+const HOLD = 4;
+/** Is a town hall held by those around it? More of them than of defenders close by, and no handful against a whole army. */
+export const holds = (us: number, close: number, all: number) => us > close && us * HOLD >= all;
 /** Column speed per city: the army moves at the pace of its slowest unit, to strike together. */
 const pace = [1, 1, 1, 1];
 export function warTick(w: World) {
@@ -400,19 +421,22 @@ export function prey(
   range: number,
   vs: Partial<Record<Armour, number>>,
   dry: boolean,
+  /** Reach against somebody led in person: whoever can hit from far away can be hit from as far. */
+  duel = 0,
 ): Unit | null {
   let best: Unit | null = null,
     bs = 0;
   for (const e of w.units.values()) {
     if (e.city !== foe) continue;
     const q = Math.abs(e.x - at.x) + Math.abs(e.y - at.y);
-    if (q > range * 1.5) continue;
+    const reach = duel > range && q <= duel * 1.5 && leadOf(w, e) ? duel : range;
+    if (q > reach * 1.5) continue;
     if ((e.k === 'sub' && dry) || (flies(e) && e.mode === 'base')) continue;
     const m = vs[UNITS[e.k].skin] ?? 1;
     if (!m) continue;
     const d = d2(at, e);
-    if (d > range) continue;
-    let s = m * (1.4 - (0.6 * e.hp) / UNITS[e.k].hp) * (1.3 - (0.5 * d) / range);
+    if (d > reach) continue;
+    let s = m * (1.4 - (0.6 * e.hp) / UNITS[e.k].hp) * (1.3 - (0.5 * d) / reach);
     // Bullets on a wall are wasted; whoever can break the wall has a reason to fire.
     if (e.fort) s *= (vs.wall ?? 1) >= 1.1 ? 0.85 : 0.5;
     if (s > bs) {
@@ -462,7 +486,9 @@ export function post(w: World, b: Building, n: number, k: UnitKind): { x: number
   // In rows on the parade ground, on the side of the plot that opens on the street.
   const row = Math.max(4, Math.floor((b.n - 0.4) / 0.44)),
     along = 0.35 + (n % row) * 0.44,
-    deep = 0.3 + Math.floor(n / row) * (flies({ k } as Unit) ? 0.62 : 0.4),
+    // Three rows, then they squeeze in between: a base takes in the orphans of those that were lost.
+    deep =
+      0.3 + ((Math.floor(n / row) % 3) + (Math.floor(n / row / 3) % 2) * 0.5) * (flies({ k } as Unit) ? 0.62 : 0.4),
     L = b.n;
   switch (front(w, b)) {
     case 'E':
@@ -475,6 +501,22 @@ export function post(w: World, b: Building, n: number, k: UnitKind): { x: number
       return { x: b.x + along, y: b.y + L - deep };
   }
 }
+/** Place of each unit in its base, from the oldest to the newest: counted once per beat for everybody. */
+const berths = new WeakMap<World, { at: number; many: number; of: Map<number, number> }>();
+function berth(w: World, u: Unit): number {
+  let q = berths.get(w);
+  if (q?.at !== w.tick || q.many !== w.units.size || !q.of.has(u.id)) {
+    const count = new Map<number, number>();
+    q = { at: w.tick, many: w.units.size, of: new Map() };
+    for (const o of [...w.units.values()].sort((a, b) => a.id - b.id)) {
+      const n = count.get(o.base) ?? 0;
+      q.of.set(o.id, n);
+      count.set(o.base, n + 1);
+    }
+    berths.set(w, q);
+  }
+  return q.of.get(u.id) ?? 0;
+}
 export function goHome(w: World, u: Unit) {
   const b = w.buildings.get(u.base) ?? w.of(u.city, UNITS[u.k].base)[0] ?? hall(w, u.city);
   if (!b) {
@@ -482,7 +524,7 @@ export function goHome(w: World, u: Unit) {
     return;
   }
   u.base = b.id;
-  const p = post(w, b, u.id % 8, u.k);
+  const p = post(w, b, berth(w, u), u.k);
   if (!p) {
     u.mode = 'base';
     return;
@@ -618,13 +660,16 @@ export function engage(w: World, u: Unit, t: Unit) {
     return;
   }
   // Defenders know the ground, the cellars and the way round.
-  const home = w.owner[cell(u)] === u.city + 1 ? HOME * (talent(w, w.cities[u.city], 'bastion') ? 1.15 : 1) : 1,
+  const far = Math.min(1, d.range / Math.max(0.1, d2(u, t))),
+    home = w.owner[cell(u)] === u.city + 1 ? HOME * (talent(w, w.cities[u.city], 'bastion') ? 1.15 : 1) : 1,
     cover = shelter(w, t),
     v =
       d.dmg *
       0.45 *
       w.rng.range(0.6, 1.3) *
       cover *
+      // Beyond the distance they usually open fire at, fewer bullets find their mark.
+      far *
       home *
       lever(w.cities[u.city], 'force') *
       shape(u).fire *
@@ -695,7 +740,7 @@ function fight(w: World, u: Unit, k: War) {
     t =
       named && d2(named, u) < d.range && (d.vs[UNITS[named.k].skin] ?? 1)
         ? named
-        : prey(w, u, foe, d.range, d.vs, !isSea(u));
+        : prey(w, u, foe, d.range, d.vs, !isSea(u), LEAD[u.k]?.range);
   if (t && !u.cd) engage(w, u, t);
   if (o) return obey(w, u, k, t, named);
   if (t) {
@@ -786,7 +831,7 @@ function assault(w: World, u: Unit, k: War) {
     else u.hp = Math.min(fullHp(u), u.hp + 0.25);
     return;
   }
-  if (w.day - k.start < 1) return;
+  if (campaign(w, k) < 1) return;
   // A gun shelling us, or their army when that is the plan, comes before stones.
   if (u.k !== 'art' && u.k !== 'eng') {
     let e: Unit | null = null,

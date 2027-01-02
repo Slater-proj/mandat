@@ -24,7 +24,21 @@ export interface Block {
   a?: number;
   long?: number;
   wide?: number;
+  /** Whose vehicle it is, for one that can be pushed. */
+  who?: number;
 }
+/** Weight in kilograms of a vehicle of that length and width, in metres: a car of 4.20 m, 1.3 t; a bus of 12 m, 12 t. */
+export const weigh = (long: number, wide: number) => 45 * (long * wide) ** 1.65;
+/** What is left of the bounce: bodywork folds, it hardly springs back. */
+const SPRING = 0.13;
+/**
+ * A vehicle runs into another one that stands still: what it keeps of its speed (below zero, it is sent back), and what
+ * the other one takes. The momentum before and after is the same, whatever they weigh.
+ */
+export const share = (v: number, mine = 1, its = 1) => ({
+  kept: (v * (mine - SPRING * its)) / (mine + its),
+  given: (v * (1 + SPRING) * mine) / (mine + its),
+});
 export interface Wheel {
   go: number;
   turn: number;
@@ -60,6 +74,8 @@ export class Car {
   long = 4.3 / METRES;
   wide = 1.9 / METRES;
   base = 2.6 / METRES;
+  /** The vehicle hit since somebody last looked, and at what speed. */
+  met: { o: Block; v: number; given: number } | null = null;
   constructor(
     public x: number,
     public z: number,
@@ -132,17 +148,29 @@ export class Car {
       dz = Math.cos(this.a),
       X = this.x + (dx * this.v + dz * this.side) * dt,
       Z = this.z + (dz * this.v - dx * this.side) * dt;
-    const free = (x: number, z: number) =>
-      !this.corners(x, z).some(([p, r]) => t.solid(p, r)) &&
-      !others.some(
-        // What is already touching is only in the way when one drives into it.
-        (o) => ((o.x - x) * dx + (o.z - z) * dz) * this.v > 0 && this.meets(o, x, z),
-      );
+    const wall = (x: number, z: number) => this.corners(x, z).some(([p, r]) => t.solid(p, r)),
+      inWay = (x: number, z: number) =>
+        others.find(
+          // What is already touching is only in the way when one drives into it.
+          (o) => ((o.x - x) * dx + (o.z - z) * dz) * this.v > 0 && this.meets(o, x, z),
+        ),
+      free = (x: number, z: number) => !wall(x, z) && !inWay(x, z);
     if (free(X, Z)) {
       this.x = X;
       this.z = Z;
     } else {
-      this.hit(Math.abs(this.v));
+      const o = wall(X, Z) ? undefined : inWay(X, Z);
+      this.hit(Math.abs(this.v) * (o?.who ? 0.6 : 1));
+      if (o?.who) {
+        // Another car gives way: part of the speed goes with it.
+        const mine = weigh(this.long * METRES, this.wide * METRES),
+          its = o.long && o.wide ? weigh(o.long * 2 * METRES, o.wide * 2 * METRES) : mine,
+          { kept, given } = share(this.v, mine, its);
+        if (Math.abs(this.v) > 0.03) this.met = { o, v: this.v, given: Math.abs(given) };
+        this.v = kept;
+        this.side = 0;
+        return this.lie(t, dt, (this.v - was) / dt, pull * kept);
+      }
       // Along the wall if possible, otherwise a short recoil.
       if (free(X, this.z)) this.x = X;
       else if (free(this.x, Z)) this.z = Z;

@@ -154,6 +154,8 @@ export const uni = {
   /** Real balconies and frames stand on the walls in view (see relief.ts): the painted ones step back. */
   relief: { value: 0 },
   bare: { value: 0 },
+  /** Crops of the farms: height, green, straw (see cladding.ts). */
+  crop: { value: new T.Vector3(1, 0, 0) },
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },
   snow: { value: 0 },
@@ -184,6 +186,8 @@ export const uni = {
   pit: { value: null as T.Texture | null },
   /** 1 when photographed materials are seen from the map: paint keeps its colour. */
   vivid: { value: 0 },
+  /** How much of the film of the map is laid over the picture, see `out`. */
+  film: { value: 0 },
   /** Around the player, trees are drawn with all their leaves (see scenery.ts): x, z, radius. */
   grove: { value: new T.Vector3() },
   sun: { value: new T.Vector3(0, 1, 0) },
@@ -429,6 +433,8 @@ export function banked<M extends T.Material>(m: M): M {
   m.transparent = m.polygonOffset = true;
   m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
   m.side = T.DoubleSide;
+  // Earth has nothing to show through itself: one pass is enough.
+  m.forceSinglePass = true;
   m.onBeforeCompile = (s, r) => {
     draw.call(m, s, r);
     s.vertexShader = s.vertexShader
@@ -718,7 +724,7 @@ const TRI = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position
 export class Finish {
   /** Seen from the ground on a good graphics card: finer contact shadows. */
   sharp = false;
-  private main = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 });
+  readonly main = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 });
   private ao = new T.WebGLRenderTarget(4, 4, { depthBuffer: false });
   private g1 = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false });
   private g2 = this.g1.clone();
@@ -757,7 +763,7 @@ export class Finish {
     },
   );
   private hot = this.mk(
-    'varying vec2 vU; uniform sampler2D tMap; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) c += min(texture2D(tMap, vU + (vec2(i & 1, i >> 1) - 0.5) * uPx * 2.0).rgb, vec3(4.0)); c *= 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.55, 1.3, l), 1.0); }',
+    'varying vec2 vU; uniform sampler2D tMap; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { vec3 q = texture2D(tMap, vU + (vec2(i & 1, i >> 1) - 0.5) * uPx * 2.0).rgb; if (!any(isnan(q))) c += clamp(q, 0.0, 4.0); } c *= 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.55, 1.3, l), 1.0); }',
     { tMap: { value: null }, uPx: { value: new T.Vector2() } },
   );
   private blur = this.mk(
@@ -765,9 +771,9 @@ export class Finish {
     { tMap: { value: null }, uDir: { value: new T.Vector2() } },
   );
   private out = this.mk(
-    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear, uVivid;${DEPTH}${NOISE}${DOME}
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear, uVivid, uFilm;${DEPTH}${NOISE}${DOME}
     void main() {
-      vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
+      vec3 c = texture2D(tMap, vU).rgb; if (any(isnan(c))) c = vec3(0.02); float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(Z(texture2D(tDepth, u).r) - Z(z))); a += texture2D(tAO, u).r * w; s += w; }
       bool sky = z > (uNear > 0.0 ? 0.999999 : 0.9999); a = sky ? 1.0 : a / s; c *= uSky > 0.5 ? mix(vec3(0.16, 0.16, 0.19), vec3(1.0), a) : mix(vec3(0.34, 0.35, 0.42), vec3(1.0), a);
       vec4 w = uInv * vec4(vU * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w /= w.w; if (!sky && uSky < 0.5) c *= 1.0 - uCloud * smoothstep(0.50, 0.72, fbm(w.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007)));
@@ -794,6 +800,15 @@ export class Finish {
       float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b) * smoothstep(0.10, 0.34, m); c = mix(c, m * vec3(0.78, 0.95, 1.36) + vec3(0.002, 0.004, 0.010), uNight * (uSky > 0.5 ? 0.35 : 0.5) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
       c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 - uVivid * 0.04), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
+      // The film of the map, in daylight: grass and leaves of a real country (olive, never lime), shadows that go deep and
+      // blue, lights that go gold.
+      float film = uFilm * (1.0 - uNight); l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float leafy = smoothstep(0.0, 0.35, (c.g - max(c.r, c.b)) / max(0.02, c.g)) + smoothstep(0.25, 0.7, (c.g - c.b) / max(0.02, c.g)) * smoothstep(-0.2, 0.05, (c.g - c.r) / max(0.02, c.g)); leafy = min(1.0, leafy);
+      vec3 olive = mix(vec3(l), c, 0.92) * vec3(0.93, 0.92, 0.86); c = mix(c, olive, leafy * film); 
+      // Tiles and paint left in the open are duller than on their pot: the brighter the colour, the more it gives up.
+      float peak = max(c.r, max(c.g, c.b)), pure = (peak - min(c.r, min(c.g, c.b))) / max(0.02, peak);
+      c = mix(c, mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.96 - 0.22 * smoothstep(0.55, 0.95, pure) * (1.0 - leafy)) * mix(1.22, 1.0, uClear), film);
+      c *= mix(vec3(1.0), mix(vec3(0.78, 0.85, 0.98), vec3(1.07, 1.02, 0.94), smoothstep(0.015, 0.34, l)), film);
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -815,6 +830,7 @@ export class Finish {
       uSunC: uni.sunC,
       uSky: { value: 0 },
       uVivid: uni.vivid,
+      uFilm: uni.film,
       uClear: sky.clear,
       ...skyUniforms,
       uFar: { value: 0 },
@@ -832,6 +848,21 @@ export class Finish {
     this.hot.uniforms.tMap.value = this.out.uniforms.tMap.value = this.main.texture;
     this.out.uniforms.tAO.value = this.ao.texture;
     this.out.uniforms.tGlow.value = this.g1.texture;
+  }
+  /** Asks the card for its programs ahead of time: waiting for them in the middle of a picture held it up for seconds. */
+  prepare() {
+    const was = this.r.getRenderTarget();
+    for (const [m, to] of [
+      [this.aoM, this.ao],
+      [this.hot, this.g1],
+      [this.blur, this.g2],
+      [this.out, null],
+    ] as const) {
+      this.quad.material = m;
+      this.r.setRenderTarget(to);
+      this.r.compile(this.scene, this.cam);
+    }
+    this.r.setRenderTarget(was);
   }
   private pass(m: T.ShaderMaterial, to: T.WebGLRenderTarget | null) {
     this.quad.material = m;
@@ -964,8 +995,9 @@ export function rock() {
   return k.build();
 }
 /** Trees seen from the sky: one low-poly crown, no trunk. Same order as the detailed shapes. */
-export function specks() {
-  const fir = conifer(true),
+/** `far`: from so high that a tree is two pixels wide, and one in two stands for both. */
+export function specks(far = false) {
+  const fir = far ? spire() : conifer(true),
     // Leaves that stick out: without them a wood seen from the sky is a heap of balls.
     tufts = clump(0, 9, 3, 0.55);
   const crowns = [
@@ -980,7 +1012,7 @@ export function specks() {
   ].map(([r, tall, y], i) => {
     if (i === 4) return bare(true, true);
     // A ball lit as one round crown: soft shade below, no facet, forty triangles.
-    const g = new T.SphereGeometry(r, 6, 4).toNonIndexed(),
+    const g = new T.SphereGeometry(far ? r * PAIR : r, far ? 5 : 6, far ? 3 : 4).toNonIndexed(),
       p = g.attributes.position,
       k = new Kit(29);
     for (let v = 0; v < p.count; v++) {
@@ -993,7 +1025,7 @@ export function specks() {
       k.g.push(0);
       k.w.push(0, 0, 0);
     }
-    for (let v = 60; v < tufts.light.length; v++) {
+    for (let v = far ? tufts.light.length : 60; v < tufts.light.length; v++) {
       const [a, b, c] = [tufts.p[v * 3], tufts.p[v * 3 + 1], tufts.p[v * 3 + 2]],
         s = (0.62 + 0.38 * (b * 0.5 + 0.5)) * tufts.light[v];
       k.p.push(a * r * 1.08, y + b * r * tall * 1.06, c * r * 1.08);
@@ -1005,4 +1037,27 @@ export function specks() {
     return k.build();
   });
   return [fir, ...crowns];
+}
+/** How much wider a tree is when it stands for two. */
+const PAIR = 1.35;
+/** A conifer seen from very far: a cone of five sides. */
+function spire() {
+  const k = new Kit(29),
+    r = 0.15 * PAIR;
+  for (let i = 0; i < 5; i++) {
+    const [a, b] = [i, i + 1].map((q) => (q / 5) * Math.PI * 2),
+      m = (a + b) / 2;
+    for (const [x, y, z, l] of [
+      [Math.sin(a) * r, 0.1, Math.cos(a) * r, 0.6],
+      [Math.sin(b) * r, 0.1, Math.cos(b) * r, 0.6],
+      [0, 0.72, 0, 1],
+    ]) {
+      k.p.push(x, y, z);
+      k.n.push(Math.sin(m) * 0.85, 0.5, Math.cos(m) * 0.85);
+      k.c.push(l * 0.9, l * 0.9, l * 0.87);
+      k.g.push(0);
+      k.w.push(0, 0, 0);
+    }
+  }
+  return k.build();
 }

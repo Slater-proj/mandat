@@ -1,6 +1,6 @@
 /**
  * Going to the beach. A town has one when a street comes close to free sand along open water; people only stay when it
- * is clean, quiet and warm. Nothing is saved: it is read from the map every morning.
+ * is clean, quiet and warm. It is read from the map once a day, and saved: a region read again at noon keeps its beach.
  */
 import { CELLS, cx, cy, idx, inMap, MAP, taken, WATER } from '@mandat/shared';
 import { clamp } from './rng.ts';
@@ -19,7 +19,6 @@ export const BATHING = 40;
 const REACH = 5,
   // The sea, or a lake worth the trip.
   SEA = 45;
-const kept = new WeakMap<World, { day: number; list: (Beach | null)[] }>();
 
 /** Cells of water that belong to a large body: ponds and streams have no beach. */
 function open(w: World): Uint8Array {
@@ -108,13 +107,11 @@ function find(w: World, c: City, sea: Uint8Array): Beach | null {
   return best;
 }
 export function beachOf(w: World, c: City): Beach | null {
-  let k = kept.get(w);
-  if (!k || k.day !== w.day) {
+  if (w.shore.day !== w.day) {
     const sea = open(w);
-    k = { day: w.day, list: w.cities.map((o) => (o.founded ? find(w, o, sea) : null)) };
-    kept.set(w, k);
+    w.shore = { day: w.day, list: w.cities.map((o) => (o.founded ? find(w, o, sea) : null)) };
   }
-  return k.list[c.id] ?? null;
+  return w.shore.list[c.id] ?? null;
 }
 /** How tempting a swim is right now, 0 when nobody would go. */
 export function swimWeather(w: World, c: City): number {

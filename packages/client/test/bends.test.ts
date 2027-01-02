@@ -125,3 +125,16 @@ describe('le dessin des routes', () => {
     expect(paved[idx(58, 40)]).toBe(0);
   });
 });
+it('un point redemandé est le même tant que les rues ne changent pas, et suit quand elles changent', () => {
+  const l = trace('line', 40, 40, 52, 40),
+    a = bend(l, 5.3, false, true);
+  lay(l);
+  const b = bend(l, 5.3, false, true);
+  expect(bend(l, 5.3, false, true)).toBe(b);
+  for (let k = 0; k < 40; k++) bend(l, k / 7, false, true);
+  expect(bend(l, 5.3, false, true)).toEqual(b);
+  expect(bend(l, 5.3, true)).not.toBe(b);
+  survey();
+  expect(bend(l, 5.3, false, true)).not.toBe(b);
+  expect(a).toBeDefined();
+});

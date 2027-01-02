@@ -13,10 +13,12 @@ import {
   isGreen,
   isMarvel,
   MAX_EXT,
+  STEEL,
   TICKS_PER_HOUR,
   type Work,
 } from '@mandat/shared';
 import { classOf } from './estate.ts';
+import { patch, solidity } from './matter.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -90,6 +92,7 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
   // Repairs last as long as the scaffolding: the wear goes with it.
   const shut = k !== 'repair' && b.type !== 'hall' && !w.divine;
   if (k !== 'extend' && (k === 'renew' || !begin(w, b, 'mend'))) {
+    patch(w, b, b.hp < 75);
     b.wear = 0;
     b.hp = 100;
   }
@@ -127,7 +130,7 @@ function age(w: World, b: Building) {
   const c = w.cities[b.city];
   if (isPublic(b)) {
     // Money spent on staff and cleaning is money saved on roofs.
-    b.wear = clamp(b.wear + [0.75, 0.42, 0.2][b.fund] * (isGreen(b.type) ? 0.6 : 1));
+    b.wear = clamp(b.wear + ([0.75, 0.42, 0.2][b.fund] * (isGreen(b.type) ? 0.6 : 1)) / solidity(b));
     if (b.wear > 92 && r.chance(0.02)) {
       b.hp = Math.max(30, b.hp - 12);
       b.wear = 70;
@@ -142,18 +145,22 @@ function age(w: World, b: Building) {
   if (b.type === 'cabin') return;
   // An empty home is neither heated nor aired.
   // The grant of a listed building pays for gutters and slates.
-  b.wear = clamp(b.wear + (b.type === 'res' && !b.res.length ? 0.8 : 0.35) * (b.listed ? 0.7 : 1));
+  b.wear = clamp(b.wear + ((b.type === 'res' && !b.res.length ? 0.8 : 0.35) * (b.listed ? 0.7 : 1)) / solidity(b));
   // Homes and shops: whoever has means repairs, then modernises, then adds a room.
   const lord = w.agents.get(b.owner) ?? w.agents.get(b.res[0]),
     rich = b.type === 'res' ? (lord ? classOf(w, lord) : 0) : b.cash > 300 ? 3 : b.cash > 0 ? 1 : 0;
   if (b.wear < 30 || b.site || !r.chance(0.006 + rich * 0.012)) return;
   const gen = genOf(c.tech.done);
   if (!begin(w, b, 'mend')) {
+    patch(w, b, b.hp < 75);
     b.wear = 0;
     b.hp = Math.max(b.hp, 100);
   }
   const newer = !b.listed && gen > b.gen && (rich > 1 || r.chance(0.4));
   if (newer) b.gen = Math.min(gen, b.gen + 2);
+  // New walls over the old ones, one house in three: a street changes slowly.
+  if (!b.listed && c.matter > b.mat && r.chance(b.mat < STEEL ? 0.8 : 0.35))
+    Object.assign(b, { mat: c.matter, rag: false });
   if (rich > 1 && !b.listed && b.ext < 2 && !CAR_PARKS[b.type] && r.chance(0.35)) b.ext++;
   if (lord && b.owner === lord.id) {
     lord.money -= 300 + rich * 250;
@@ -176,6 +183,8 @@ export function maintain(w: World, c: City, reserve: number) {
   for (const b of w.buildings.values()) {
     if (b.city !== c.id || !isPublic(b) || b.ready > w.tick || b.site || b.firm || b.shut) continue;
     if (b.wear > 45 || b.hp < 70) try1(b, 'repair', b.wear + (100 - b.hp));
+    // Full to the last bed: whoever is caught walks out again.
+    if (b.type === 'prison' && c.prisoners >= c.prisonCap * 0.95) try1(b, 'extend', 70);
     const cat = BUILDINGS[b.type].cat;
     if ((cat === 'services' || cat === 'order') && c.pop > 300 && b.ext < 2)
       try1(b, 'extend', 22 - b.ext * 8 + w.rng.range(0, 12));

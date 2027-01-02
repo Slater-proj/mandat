@@ -6,7 +6,7 @@
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { uni } from './look.ts';
-import { clutter, type Face, facesOf, type Shape, spotOf } from './openings.ts';
+import { cluttering, type Face, facesOf, type Shape, spotOf, whole } from './openings.ts';
 
 type Rgb = [number, number, number];
 const frac = (x: number) => x - Math.floor(x),
@@ -63,7 +63,9 @@ export class Joinery {
   }
 }
 /** Everything that stands out from the walls of a building. `id` decides what the shader does not. */
-export function carve(faces: Face[], id: number, taken: Set<string> = new Set()): Joinery {
+export const carve = (faces: Face[], id: number, taken?: Set<string>) => whole(carving(faces, id, taken));
+/** The same, a slice at a time: a large town hall takes longer than a whole picture. */
+export function* carving(faces: Face[], id: number, taken: Set<string> = new Set()): Generator<void, Joinery, void> {
   const j = new Joinery(),
     foot = Math.min(...faces.map((f) => f.y0)),
     count = faces.reduce((n, f) => n + ((f.s1 - f.s0) / f.w) * ((f.y1 - f.y0) / f.h), 0),
@@ -118,6 +120,7 @@ export function carve(faces: Face[], id: number, taken: Set<string> = new Set())
       iron = hash(f.house * 2.3) < 0.6 ? IRON : ([0.55, 0.54, 0.51] as Rgb);
     for (let k = 0; k < floors; k++)
       for (let b = 0; b < bays; b++) {
+        if (b % 12 === 0) yield;
         const s = f.u0 + (b + 0.5) * f.w,
           y = f.v0 + (k + o[1]) * f.h,
           c = f.bay + b * f.way,
@@ -171,6 +174,8 @@ export function carve(faces: Face[], id: number, taken: Set<string> = new Set())
 interface Kept {
   mesh: T.Mesh | null;
   sign: string;
+  /** As the town last sent it. */
+  of: BuildingDTO;
   used: number;
 }
 /** What the rest of the view knows about a building. */
@@ -185,6 +190,8 @@ export class Relief {
   private group = new T.Group();
   private mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   private tick = 0;
+  /** The building being dressed: a large one takes several pictures. */
+  private job: { id: number; sign: string; run: Generator<void, T.Mesh | null, void> } | null = null;
   /** 0: paint only. */
   level = 0;
   constructor(
@@ -193,11 +200,13 @@ export class Relief {
   ) {
     scene.add(this.group);
   }
-  private make(b: BuildingDTO): T.Mesh | null {
+  private *make(b: BuildingDTO): Generator<void, T.Mesh | null, void> {
     const shape = this.q.shape(b.id),
       faces = shape ? facesOf(shape) : [];
     if (!faces.length) return null;
-    const j = carve(faces, b.id, clutter(shape!, faces)),
+    yield;
+    const taken = yield* cluttering(shape!, faces),
+      j = yield* carving(faces, b.id, taken),
       g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(j.pos, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(j.nor, 3));
@@ -238,6 +247,14 @@ export class Relief {
     }
     near.sort((a, b) => a[0] - b[0]);
     for (const [, b] of near) {
+      // Hundreds of houses around: each is read again one picture in twelve, or when the
+      // town sends it anew.
+      const had = this.kept.get(b.id);
+      if (had?.of === b && (this.tick + b.id) % 12) {
+        had.used = this.tick;
+        if (had.mesh) had.mesh.visible = true;
+        continue;
+      }
       const sign = [
           b.type,
           b.lv,
@@ -251,11 +268,14 @@ export class Relief {
           b.st,
           b.ext,
           b.gen,
+          b.m,
+          b.rag,
           b.age,
           b.till ? 1 : 0,
         ].join(),
-        k = this.kept.get(b.id);
+        k = had;
       if (k?.sign === sign) {
+        k.of = b;
         k.used = this.tick;
         if (k.mesh) k.mesh.visible = true;
         continue;
@@ -263,9 +283,18 @@ export class Relief {
       // Three milliseconds a picture: the street gets its relief in a second or so.
       if (performance.now() - from > 3) break;
       if (k) this.drop(b.id, k);
-      const mesh = b.till || b.st ? null : this.make(b);
+      let mesh: T.Mesh | null = null;
+      if (!b.till && !b.st) {
+        if (this.job?.id !== b.id || this.job.sign !== sign) this.job = { id: b.id, sign, run: this.make(b) };
+        let r = this.job.run.next();
+        while (!r.done && performance.now() - from < 3) r = this.job.run.next();
+        // The rest at the next picture.
+        if (!r.done) break;
+        mesh = r.value;
+        this.job = null;
+      }
       if (mesh) this.group.add(mesh);
-      this.kept.set(b.id, { mesh, sign, used: this.tick });
+      this.kept.set(b.id, { mesh, sign, of: b, used: this.tick });
     }
     for (const [id, k] of this.kept)
       if (k.used !== this.tick) {

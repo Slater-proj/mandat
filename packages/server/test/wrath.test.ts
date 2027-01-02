@@ -1,12 +1,13 @@
-import { MEASURES, TICKS_PER_DAY, type WrathId } from '@mandat/shared';
+import { cx, cy, idx, MEASURES, type MeasureId, TICKS_PER_DAY, type WrathDTO, type WrathId } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
-import { createWorld } from '../src/sim/engine.ts';
+import { createWorld, step } from '../src/sim/engine.ts';
+import { bowl } from '../src/sim/meteor.ts';
 import { answerThreat, powersDaily, powersTick, talkOdds, threaten } from '../src/sim/powers.ts';
 import { questAct } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
-import { brew, raging, strain } from '../src/sim/wrath.ts';
-import { run, same, withPlayer } from './helpers.ts';
+import { brew, delay, fall, raging, strain, wrathDaily } from '../src/sim/wrath.ts';
+import { run, same, sound, withPlayer } from './helpers.ts';
 
 /** The same grown town for every disaster, so that only the sky differs. */
 const town = (() => {
@@ -39,6 +40,11 @@ const strike = (k: WrathId, days: number, ready = false) => {
 };
 
 describe('grandes catastrophes', () => {
+  it('l’alerte dit la vérité sur le temps qui reste', () => {
+    expect(delay(12)).toBe('dans les prochaines heures');
+    expect(delay(TICKS_PER_DAY)).toBe('demain');
+    expect(delay(3 * TICKS_PER_DAY)).toBe('dans 3 jours');
+  });
   it('un ouragan abîme, et une ville préparée s’en sort mieux', () => {
     const bad = strike('hurricane', 7),
       good = strike('hurricane', 7, true);
@@ -84,6 +90,90 @@ describe('grandes catastrophes', () => {
       good = strike('deluge', 4, true);
     expect(bad.q.hurt).toBeGreaterThan(3);
     expect(good.q.hurt).toBeLessThan(bad.q.hurt);
+  });
+  it('une météorite creuse un cratère pour toujours, et laisse du fer', () => {
+    const w = deserialize(town),
+      c = w.cities.filter((o) => o.founded)[0],
+      q = fall(w, 4, undefined, { x: c.x + 8.5, y: c.y + 0.5 }),
+      veins = w.veins.length,
+      i = idx(Math.floor(q.x), Math.floor(q.y)),
+      was = w.height[i],
+      r = Math.floor(bowl(q));
+    for (const o of w.cities) o.player = 999;
+    run(w, 1, true);
+    expect(w.wrath).toBeNull();
+    expect(w.height[i]).toBeLessThan(was - 1);
+    // A raised lip around it, and no street left at the bottom.
+    expect(w.places.some((p) => p.k === 'crater' && Math.hypot(p.x - q.x, p.y - q.y) < 2)).toBe(true);
+    for (let b = -r; b <= r; b++)
+      for (let a = -r; a <= r; a++) {
+        const j = idx(Math.floor(q.x) + a, Math.floor(q.y) + b);
+        if (Math.hypot(a, b) < r - 1)
+          expect(w.road[j] + (w.buildings.get(w.at[j])?.type === 'hall' ? 0 : w.at[j])).toBe(0);
+      }
+    // Nothing perched over the hole: neither walls, nor rubble, nor anybody on their way across it.
+    const over = (o: { x: number; y: number; n: number }) =>
+      Math.hypot(q.x - Math.min(Math.max(q.x, o.x), o.x + o.n), q.y - Math.min(Math.max(q.y, o.y), o.y + o.n)) < r;
+    expect(w.ruins.filter(over)).toHaveLength(0);
+    expect([...w.buildings.values()].filter((b) => b.type !== 'hall' && over(b))).toHaveLength(0);
+    for (const t of w.trips.values()) for (const p of t.p) expect(over({ x: cx(p), y: cy(p), n: 1 })).toBe(false);
+    expect(w.veins).toHaveLength(veins + 1);
+    expect(w.dim).toBeGreaterThan(0);
+    // The town goes on, and so does a save of what is left of it.
+    expect(w.of(c.id, 'hall')).toHaveLength(1);
+    sound(w);
+    same(serialize(deserialize(serialize(w))), serialize(w));
+    // Mayors of their own again: an election may fall within these days.
+    for (const o of w.cities) o.player = 0;
+    run(w, 5);
+    sound(w);
+  });
+  it('évacuer sauve presque tout le monde, et une fusée peut tout éviter', () => {
+    const hit = (...orders: MeasureId[]) => {
+      const w = deserialize(town),
+        c = [...w.cities].sort((a, b) => b.pop - a.pop)[0];
+      for (const o of w.cities) Object.assign(o, { player: 999, money: 400000 });
+      const n = w.agents.size;
+      fall(w, 4, undefined, { x: c.x + 5.5, y: c.y + 0.5 });
+      w.wrath!.r = 15;
+      for (const m of orders) expect(apply(w, c, { k: 'measure', id: m }).ok).toBe(true);
+      for (let i = 0; i < 5; i++) step(w, { present: () => false });
+      return { w, dead: n - w.agents.size };
+    };
+    const bad = hit().dead;
+    expect(bad).toBeGreaterThan(10);
+    expect(hit('evacuate').dead).toBeLessThan(bad * 0.4);
+    // Nobody without a satellite can send a rocket that far.
+    const w = deserialize(town),
+      c = w.cities.filter((o) => o.founded)[0];
+    c.money = 400000;
+    fall(w, 4, undefined, { x: c.x + 5.5, y: c.y + 0.5 });
+    expect(apply(w, c, { k: 'measure', id: 'deflect' }).ok).toBe(false);
+    c.orbit.done = ['bench', 'hop', 'sputnik', 'meteo', 'relay', 'probe'] as never;
+    expect(apply(w, c, { k: 'measure', id: 'deflect' }).ok).toBe(true);
+    // Far away, there is nothing to protect.
+    Object.assign(w.wrath!, { x: c.x > w.side / 2 ? 8 : w.side - 8, y: c.y > w.side / 2 ? 8 : w.side - 8 });
+    expect(apply(w, c, { k: 'measure', id: 'evacuate' }).ok).toBe(false);
+  });
+  it('une météorite reste très rare, et ne tombe jamais sur une région toute neuve', () => {
+    const w = deserialize(town);
+    w.opts.wrath = 1;
+    // The sky on its own: whatever this town has just been through has no say.
+    w.opts.drama = 0;
+    let rocks = 0,
+      all = 0;
+    for (let d = 0; d < 24 * 1600; d++) {
+      w.tick += 144;
+      w.wrath = null;
+      wrathDaily(w);
+      if (!w.wrath) continue;
+      all++;
+      if ((w.wrath as WrathDTO).k === 'meteor') rocks++;
+    }
+    expect(all).toBeGreaterThan(400);
+    // Between one in fifteen years and one in a hundred, over a time long enough for chance to even out.
+    expect(rocks).toBeGreaterThan(16);
+    expect(rocks).toBeLessThan(107);
   });
   it('un ordre inutile ou donné deux fois est refusé', () => {
     const w = deserialize(town),

@@ -6,6 +6,7 @@
 
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
+import { CLAD, YEAR } from './cladding.ts';
 import { FACADE } from './facade.ts';
 import { sheet as shopNames } from './lettering.ts';
 import { DUG, HAZE, HEIGHTS, HOLE, LAID, LANE, MEADOW, NOISE, OPEN, TORN, uni, WEAR } from './look.ts';
@@ -153,9 +154,9 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   if (!slope && (mt == 1 || mt == 2)) mt = 0;
   if (flatTop && mt == 3) mt = 0;
   // Polished marble and steel, then bare rock.
-  bool sod = mt == 9, sleek = mt == 12, crag = mt == 13, straw = mt == 14; if (mt == 10 || sleek || straw) mt = 0;
+  bool pond = mt == 11 && flatTop, sod = mt == 9, sleek = mt == 12, crag = mt == 13, straw = mt == 14; float skin = mt > 14 && (!flatTop || mt == 22) ? float(mt) : 0.0; if (mt > 14) mt = 0; if (mt == 10 || mt == 11 || sleek || straw) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));
-  bool lawn = mt == 7 || sod || paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
+  bool lawn = mt == 7 || sod || !pond && skin < 0.5 && paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
   int l = crag ? 12 : lawn ? 9 : mt == 1 ? 4 : mt == 2 ? 5 : mt == 3 ? 2 : mt == 4 ? 8 : mt == 5 ? 6 : mt == 6 ? 1 : flatTop ? 7 : 3;
   // How much of the photographed colour replaces the paint of the map, and how strong its pattern is.
   float pull = crag ? 0.15 : lawn ? 0.75 : mt == 1 ? 0.55 : mt == 2 ? 0.5 : mt == 3 ? 0.6 : mt == 5 ? 0.45 : mt == 6 ? 0.65 : 0.0, amp = sleek ? 0.0 : mt == 0 && !lawn ? (vGlow > 0.02 ? 0.0 : 0.6) : 1.0;
@@ -177,6 +178,14 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
   if (sleek) { diffuseColor.rgb *= 1.12; gRel.z = 0.34; }
   if (straw) { diffuseColor.rgb = paint * thatched(gUv); gRel = vec3(gRel.xy * 0.4, 0.95); }
+  if (skin > 0.5) { diffuseColor.rgb = clad(skin, gUv, paint) * 0.92; gRel = cladFeel; sign3 += cladLight; }
+  if (pond) {
+    // Still water: the bottom seen through it, a net of light that drifts there, ripples that bend the sky.
+    vec2 w1 = vL.xz * 0.84 + uTime * vec2(0.011, 0.006), w2 = vL.zx * 0.67 - uTime * vec2(0.007, 0.0096);
+    float net = 1.0 - smoothstep(0.0, 0.08, abs(texture2D(uNoise, w1).r - texture2D(uNoise, w2).g)), near = 1.0 - smoothstep(0.02, 0.12, fwidth(vL.x) + fwidth(vL.z));
+    vec2 rip = texture2D(uNoise, vL.xz * 1.9 + uTime * vec2(0.021, 0.013)).rg + texture2D(uNoise, vL.zx * 2.7 - uTime * vec2(0.017, 0.024)).gr - 1.0;
+    diffuseColor.rgb = vColor.rgb * (0.5 + texture2D(uNoise, vL.xz * 0.21).r * 0.3 + net * 0.34 * near); gRel = vec3(rip * 0.32 * near, 0.05);
+  }
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
   float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r,
     // Trails of rain are thin, short and faint: wide ones look like a picture pulled down the wall.
@@ -187,14 +196,15 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   if (false) {
   #else
   if (sleek) diffuseColor.rgb *= 0.9 + age * 0.14;
-  else if (!lawn && vGlow <= 0.02) {
+  else if (skin > 15.5 && skin < 20.5) diffuseColor.rgb *= 0.92 + age * 0.12;
+  else if (!lawn && !pond && vGlow <= 0.02) {
   #endif
     diffuseColor.rgb *= flatTop ? 0.72 + age * 0.5 : 0.84 + 0.17 * smoothstep(0.25, 0.65, run) + 0.16 * (age - 0.5);
     // Splashes and damp climb from the pavement: walls are darker and greener at the foot.
     if (!flatTop) { float foot = 1.0 - smoothstep(0.02, 0.075 + 0.05 * run, vL.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.50, 0.43), foot * 0.75); } }
   float herbs = lawn ? 1.0 : 0.0; vec3 turf = uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722)));
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, turf * tone * 0.6, uTurfK * 0.5) * vec3(0.52, 0.62, 0.36), herbs);
-  float white = drift(vG, uSnow * 1.2) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm))) * (0.75 + 0.4 * age);
+  float white = (pond ? 0.0 : 1.0) * drift(vG, uSnow * 1.2) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm))) * (0.75 + 0.4 * age);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), clamp(white, 0.0, 1.0)); gRel = mix(gRel, vec3(gRel.xy * 0.2, 0.7), clamp(white, 0.0, 1.0));
   #ifndef SLEEK
   if (sod) {
@@ -325,17 +335,19 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uNames: { value: shopNames() },
       uVivid: uni.vivid,
       uGrove: uni.grove,
+      uCrop: uni.crop,
       uSoil: uni.soil,
     });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; uniform vec3 uGrove;',
+        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; uniform vec3 uGrove, uCrop;',
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vGlow = glow; vWin = win; vN0 = normal; vL = position;
+        ${YEAR}
         { mat4 q = modelMatrix;
           #ifdef USE_INSTANCING
           q = q * instanceMatrix;
@@ -347,7 +359,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uHour, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}${WRAP}${THATCH}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}${WRAP}${THATCH}${CLAD}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <color_fragment>', WALLS)
@@ -412,7 +424,12 @@ export function land(map: T.Texture) {
         diffuseColor.rgb = sward(paint, vW, herb, mid, gRel);
         if (stone > 0.01) { vec3 rr, q = wild(12, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(vec3(lm) * 0.7, MEAN[12], 0.3), stone); gRel = mix(gRel, rr * vec3(1.6, 1.6, 1.0), stone); }
         if (beach > 0.01) { vec3 rr, q = wild(14, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(paint * 0.75, MEAN[14] * 1.5, 0.5), beach); gRel = mix(gRel, rr, beach); }
-        diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.35) * herb);
+        diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.2) * herb);
+        // From above: damp hollows of dark tall grass, dry rises gone to straw, tufts the herds leave. One field is never one green.
+        if (uVivid * herb > 0.01) { float wetland = fbm(vW * 0.21 + 71.0), tuft = fbm(vW * 2.7 + 5.0), k = uVivid * herb;
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.76, 0.62), smoothstep(0.47, 0.66, wetland + (tuft - 0.5) * 0.16) * 0.75 * k);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(1.26, 1.06, 0.80), smoothstep(0.50, 0.30, wetland + (tuft - 0.5) * 0.2) * 0.6 * k);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.84, 0.72), smoothstep(0.54, 0.68, tuft) * 0.55 * k); }
         vec3 high = vH > 2.2 || (vH > 0.6 && vN.y < 0.86) ? heights(vW, vH, normalize(vN)) : vec3(0.0);
         if (high.x > 0.01) { vec3 rr, q = wild(12, vW * 0.7, rr); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0), q, 0.8) * strata(vW, vH, high.z), high.x); gRel = mix(gRel, rr * vec3(1.8, 1.8, 1.0), high.x); }
         gRel.z = max(gRel.z, 0.8); // Snow of the summits is painted on the map; it thins out into patches, and never holds on a cliff.
@@ -599,8 +616,13 @@ export function vault() {
   m.renderOrder = -10;
   return m;
 }
-/** What the sky pours on everything, and what glass and paint mirror of it. */
+let air: { r: T.WebGLRenderer; make: () => T.WebGLRenderTarget } | null = null;
+/**
+ * What the sky pours on everything, and what glass and paint mirror of it. Its programs are made while the game loads, and
+ * kept: asked for later, they had to wait for everything else the card was preparing, and the picture stopped for seconds.
+ */
 export function ambience(r: T.WebGLRenderer) {
+  if (air?.r === r) return air.make();
   const s = new T.Scene(),
     ball = new T.Mesh(
       new T.SphereGeometry(10, 48, 32),
@@ -616,10 +638,7 @@ export function ambience(r: T.WebGLRenderer) {
       }),
     );
   s.add(ball);
-  const p = new T.PMREMGenerator(r),
-    t = p.fromScene(s, 0);
-  p.dispose();
-  ball.geometry.dispose();
-  (ball.material as T.Material).dispose();
-  return t;
+  const p = new T.PMREMGenerator(r);
+  air = { r, make: () => p.fromScene(s, 0) };
+  return air.make();
 }

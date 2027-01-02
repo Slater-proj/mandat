@@ -2,6 +2,7 @@
  * What drives through the streets. Each body is given by its side view and bent by bodywork.ts, with more or fewer
  * stations according to how close one looks. White takes the colour of the instance.
  */
+import type { Garb, Wear } from '@mandat/shared';
 import * as T from 'three';
 import { bend, plate, pod, type Shape } from './bodywork.ts';
 import { soft } from './forge.ts';
@@ -98,6 +99,112 @@ const sport: Shape = {
   roof: [-0.054, -0.002, 0.082],
   wheels: [-0.086, 0.088],
   half: 0.066,
+};
+/** Town car: short, upright, a wheel at each corner. */
+const city: Shape = {
+  body: [
+    [-0.104, 0.021],
+    [-0.108, 0.07],
+    [0.054, 0.07],
+    [0.094, 0.06],
+    [0.107, 0.045],
+    [0.105, 0.021],
+  ],
+  glass: [
+    [-0.105, 0.068],
+    [-0.09, 0.113],
+    [0.01, 0.113],
+    [0.06, 0.068],
+  ],
+  roof: [-0.093, 0.012, 0.113],
+  wheels: [-0.074, 0.072],
+  r: 0.0225,
+  half: 0.059,
+};
+/** Estate: the nose of a saloon, and the roof carried on to the tailgate for the dog and the luggage. */
+const estate: Shape = {
+  body: [
+    [-0.139, 0.02],
+    [-0.143, 0.064],
+    [0.058, 0.065],
+    [0.124, 0.055],
+    [0.139, 0.042],
+    [0.137, 0.02],
+  ],
+  glass: [
+    [-0.139, 0.063],
+    [-0.118, 0.102],
+    [0.014, 0.103],
+    [0.066, 0.063],
+  ],
+  roof: [-0.121, 0.016, 0.103],
+  wheels: [-0.086, 0.087],
+};
+/** People carrier: one line from the bumper to a high roof, seven seats underneath. */
+const mpv: Shape = {
+  body: [
+    [-0.135, 0.022],
+    [-0.139, 0.076],
+    [0.07, 0.076],
+    [0.122, 0.062],
+    [0.137, 0.046],
+    [0.135, 0.022],
+  ],
+  glass: [
+    [-0.135, 0.074],
+    [-0.123, 0.127],
+    [0.02, 0.127],
+    [0.092, 0.07],
+  ],
+  roof: [-0.126, 0.024, 0.127],
+  wheels: [-0.086, 0.09],
+  r: 0.0255,
+  half: 0.066,
+};
+/** Long saloon of those who can afford one: a long bonnet, a low roof, a short boot. */
+const grand: Shape = {
+  body: [
+    [-0.14, 0.019],
+    [-0.144, 0.052],
+    [-0.134, 0.063],
+    [-0.09, 0.066],
+    [0.05, 0.065],
+    [0.128, 0.057],
+    [0.143, 0.045],
+    [0.142, 0.019],
+  ],
+  glass: [
+    [-0.114, 0.064],
+    [-0.066, 0.099],
+    [0.0, 0.1],
+    [0.054, 0.063],
+  ],
+  roof: [-0.07, 0.002, 0.1],
+  wheels: [-0.087, 0.094],
+  r: 0.0265,
+  half: 0.067,
+};
+/** An old one, all straight lines, kept by those who have had it for thirty years. */
+const veteran: Shape = {
+  body: [
+    [-0.126, 0.023],
+    [-0.13, 0.066],
+    [-0.07, 0.068],
+    [0.05, 0.068],
+    [0.122, 0.065],
+    [0.128, 0.05],
+    [0.127, 0.023],
+  ],
+  glass: [
+    [-0.086, 0.066],
+    [-0.07, 0.108],
+    [0.024, 0.108],
+    [0.046, 0.066],
+  ],
+  roof: [-0.072, 0.026, 0.108],
+  wheels: [-0.079, 0.083],
+  r: 0.0225,
+  half: 0.059,
 };
 /** What people drive once a town has moved on from petrol: one line from the nose to the tail. */
 const pebble: Shape = {
@@ -293,12 +400,23 @@ export function sapper(k: Kit) {
   // The mark of the town on the roof, and a beacon.
   k.box(0, 0.147, 0.138, 0.07, 0.004, 0.034, '#ffffff').box(-0.045, 0.147, 0.14, 0.014, 0.012, 0.014, '#ffa726', 0.7);
 }
+/** Roof rails: two bars on their feet, as long as the roof of that very car, which they never leave. */
+function rails(k: Kit, s: Shape) {
+  const [t0, t1, top] = s.roof,
+    x = (s.half ?? 0.063) * 0.62,
+    z = (t0 + t1) / 2,
+    l = t1 - t0 - 0.026;
+  for (const q of [-1, 1]) {
+    k.box(q * x, top + 0.0052, z, 0.0036, 0.0028, l, '#8b9298');
+    for (const e of [-1, 0, 1]) k.box(q * x, top - 0.003, z + e * (l / 2 - 0.004), 0.0034, 0.0084, 0.007, '#8b9298');
+  }
+}
 const MODELS = {
   sedan: (k) => motor(k, sedan),
   hatch: (k) => motor(k, hatch),
   suv: (k) => {
     motor(k, suv);
-    for (const s of [-1, 1]) k.box(s * 0.04, 0.129, -0.05, 0.005, 0.005, 0.12, '#8b9298');
+    rails(k, suv);
   },
   // Low, wide, with a wing nobody needs in town.
   sport: (k) => {
@@ -373,6 +491,35 @@ const MODELS = {
     for (const s of [-1, 1]) k.box(s * 0.0638, 0.042, 0, 0.0022, 0.012, 0.094, '#1f4fa3');
     lightbar(k, 0.1125, -0.04, 0.036);
   },
+  // Newer ones at the end: the first seven are those a parking place is measured with.
+  city: (k) => motor(k, city),
+  estate: (k) => {
+    motor(k, estate);
+    rails(k, estate);
+  },
+  mpv: (k) => motor(k, mpv),
+  grand: (k) => motor(k, grand),
+  veteran: (k) => {
+    motor(k, veteran);
+    for (const z of [-0.1295, 0.1275]) k.box(0, 0.034, z, 0.11, 0.006, 0.006, RIM);
+  },
+  // Plumbers, electricians, fitters: ladders on the roof, the band of the firm along the sides.
+  crafts: (k) => {
+    box(k, 0.276, 0.122, '#ffffff');
+    for (const s of [-1, 1]) k.box(s * 0.0652, 0.056, -0.04, 0.003, 0.02, 0.17, '#f4f2ea');
+    for (const z of [-0.1, 0.03]) k.box(0, 0.1215, z, 0.11, 0.006, 0.006, DARK);
+    for (const x of [-0.034, -0.006]) k.box(x, 0.1275, -0.03, 0.004, 0.006, 0.23, '#c9ced1');
+    for (let i = 0; i < 9; i++) k.box(-0.02, 0.1285, -0.135 + i * 0.026, 0.028, 0.003, 0.004, '#c9ced1');
+    k.box(0.03, 0.1275, -0.03, 0.014, 0.013, 0.2, '#e58a2a');
+    k.box(0, 0.026, -0.1385, 0.004, 0.092, 0.002, DARK);
+  },
+  // Parcels and shops: a square body taller than its cab.
+  parcel: (k) => {
+    box(k, 0.276, 0.112, '#ffffff', 0.056);
+    soft(k, 0, 0.05, -0.043, 0.144, 0.112, 0.19, '#f4f5f3', 0.004);
+    for (const s of [-1, 1]) k.box(s * 0.0722, 0.09, -0.043, 0.0016, 0.036, 0.13, '#ffffff');
+    for (let i = 0; i < 5; i++) k.box(0, 0.058 + i * 0.02, -0.1385, 0.126, 0.0014, 0.0016, '#b6bcbf');
+  },
 } satisfies Record<string, Model>;
 export type VehicleKind = keyof typeof MODELS;
 export const FLEET = Object.keys(MODELS) as VehicleKind[];
@@ -384,10 +531,19 @@ export const PAINT = [
 ];
 /** Something at rest in a yard, triangle by triangle: corners, their normals, colour. No colour: the paint of its owner. */
 export type Still = { v: number[][]; n: number[][]; c: string }[];
-const STILL = { sedan, hatch, suv, sport },
+const STILL = { sedan, hatch, suv, sport, city, estate, mpv, grand },
   stills = new Map<string, Still>();
 /** Which car stands in a drive. `u`: 0 to 1. */
-export const stillOf = (u: number) => (u < 0.34 ? 'hatch' : u < 0.66 ? 'sedan' : u < 0.95 ? 'suv' : 'sport');
+export const stillOf = (u: number): keyof typeof STILL => PARKED.find(([to]) => u < to)?.[1] ?? 'sport';
+const PARKED = [
+  [0.2, 'hatch'],
+  [0.36, 'sedan'],
+  [0.52, 'suv'],
+  [0.66, 'city'],
+  [0.78, 'estate'],
+  [0.89, 'mpv'],
+  [0.96, 'grand'],
+] as const;
 /** The same cars as on the roads, for drives, forecourts and staff car parks: nothing in town is a box on four wheels. */
 export function still(kind: keyof typeof STILL | 'lorry' | 'tipper'): Still {
   let l = stills.get(kind);
@@ -411,14 +567,19 @@ export function still(kind: keyof typeof STILL | 'lorry' | 'tipper'): Still {
 }
 /** How common each kind is, out of a hundred. */
 const SHARE: Record<VehicleKind, number> = {
-  sedan: 26,
-  hatch: 28,
-  suv: 19,
-  sport: 4,
+  sedan: 14,
+  hatch: 17,
+  suv: 14,
+  sport: 3,
   taxi: 5,
-  pickup: 7,
-  van: 9,
+  pickup: 5,
+  van: 3,
   camper: 2,
+  city: 14,
+  estate: 9,
+  mpv: 8,
+  grand: 3,
+  veteran: 3,
   // Those belong to a company, or to the town: nobody goes shopping in them.
   lorry: 0,
   mixer: 0,
@@ -428,20 +589,79 @@ const SHARE: Record<VehicleKind, number> = {
   logger: 0,
   carrier: 0,
   police: 0,
+  // Those come with a trade.
+  crafts: 0,
+  parcel: 0,
 };
-/** The vehicle somebody drives, the same all their life. `u`: 0 to 1, drawn from their number. */
-export function vehicleOf(u: number): VehicleKind {
+/** What means, age and trade change to that: nobody poor drives a long saloon, and a farmer has a pick-up. */
+const TASTE: Record<string, Partial<Record<VehicleKind, number>>> = {
+  poor: { grand: 0, sport: 0, suv: 0.3, city: 1.8, hatch: 1.3, veteran: 4 },
+  rich: { grand: 9, sport: 4, suv: 1.8, city: 0.5, hatch: 0.4, veteran: 0.4, van: 0 },
+  young: { city: 1.8, hatch: 1.5, mpv: 0.1, estate: 0.3, grand: 0.2, camper: 2 },
+  elderly: { veteran: 4, sedan: 2, city: 1.6, sport: 0.2, mpv: 0.3, camper: 2 },
+  farmer: { pickup: 11, estate: 1.6, van: 3, grand: 0.2, sport: 0 },
+  builder: { pickup: 6, van: 5, sport: 0.3 },
+  // Two children in the back, and their bicycles behind: seats and a boot first.
+  brood: { mpv: 5, estate: 2.6, suv: 2, camper: 2, sport: 0, city: 0.15, hatch: 0.5, grand: 0.5, veteran: 0.2 },
+  suit: { grand: 3, sedan: 1.8, pickup: 0.2, van: 0, veteran: 0.4 },
+};
+/** Trades that lend a vehicle, how many out of a hundred go home with it, and the colours of the firms. */
+const FIRMS: Partial<Record<Garb, [share: number, kind: VehicleKind, hues: string[]]>> = {
+  worker: [16, 'crafts', ['#2f6fb0', '#f0b429', '#d9dde0', '#c8452f', '#3b8f5a']],
+  builder: [24, 'crafts', ['#e8892b', '#f0b429', '#d9dde0', '#2b5c8a']],
+  apron: [18, 'parcel', ['#7a4a2b', '#e4572e', '#2a7f62', '#f0c33c', '#2f5d8c', '#b03a5b']],
+};
+/**
+ * The vehicle somebody drives, the same for as long as their life does not change. `u`: 0 to 1, drawn from their number;
+ * `who`: what one sees of them, when it is known.
+ */
+export function vehicleOf(u: number, who?: Wear): VehicleKind {
+  const firm = who && FIRMS[who.garb];
   let left = u * 100;
-  for (const k of FLEET) {
-    left -= SHARE[k];
+  if (firm) {
+    if (left < firm[0]) return firm[1];
+    left = ((left - firm[0]) / (100 - firm[0])) * 100;
+  }
+  const l = tastes(who);
+  left *= l.reduce((a, [, n]) => a + n, 0) / 100;
+  for (const [k, n] of l) {
+    left -= n;
     if (left < 0) return k;
   }
   return 'sedan';
 }
+const weighed = new Map<string, [VehicleKind, number][]>();
+/** How likely each model is for this kind of person. */
+function tastes(who?: Wear) {
+  const are = who
+      ? [
+          ['poor', '', 'rich'][who.means],
+          ['', 'young', '', 'elderly'][who.age],
+          TASTE[who.garb] ? who.garb : '',
+          who.brood ? 'brood' : '',
+        ]
+      : [],
+    key = are.join();
+  let l = weighed.get(key);
+  if (!l) {
+    l = FLEET.map((k): [VehicleKind, number] => [k, are.reduce((n, t) => n * (TASTE[t]?.[k] ?? 1), SHARE[k])]);
+    l = l.filter(([, n]) => n > 0);
+    weighed.set(key, l);
+  }
+  return l;
+}
+/** Colour of the firm whose van it is. `v`: 0 to 1, the same for the same firm. */
+export function hueOf(k: VehicleKind, v: number, who?: Wear): string {
+  const firm = who && FIRMS[who.garb];
+  return firm && firm[1] === k ? firm[2][Math.floor(v * firm[2].length)] : (LIVERY[k] ?? '');
+}
 /** Colour a trade gives to its vehicles, or '' for the taste of the owner. */
 export const LIVERY: Partial<Record<VehicleKind, string>> = { taxi: '#f2b92e', police: '#f3f5f6', camper: '#3f8f8a' };
 /** Those one can sit in, and see somebody drive from the pavement (see saloon.ts). */
-const CABINS = { sedan, hatch, suv, sport, taxi: sedan, police: hatch, volt: pebble };
+const CABINS = {
+  ...{ sedan, hatch, suv, sport, city, estate, mpv, grand, veteran },
+  ...{ taxi: sedan, police: hatch, volt: pebble },
+};
 export type CarKind = keyof typeof CABINS;
 export const isCar = (k: VehicleKind | 'volt'): k is CarKind => k in CABINS;
 export const shapeOf = (k: CarKind): Shape => CABINS[k];
@@ -527,6 +747,7 @@ export const headlightMat = () =>
     blending: T.AdditiveBlending,
     depthWrite: false,
     side: T.DoubleSide,
+    forceSinglePass: true,
     polygonOffset: true,
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,

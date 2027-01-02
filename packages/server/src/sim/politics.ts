@@ -18,6 +18,7 @@ import { lose } from './exile.ts';
 import { mindOfAgent, tale } from './heritage.ts';
 import { has, lever } from './levers.ts';
 import { align, mark, remember, setJob } from './people.ts';
+import { leaning } from './persuade.ts';
 import { credible, handover } from './purse.ts';
 import { rigged } from './regime.ts';
 import { clamp } from './rng.ts';
@@ -84,6 +85,13 @@ export function personal(w: World, c: City, a: Agent, p: string): number {
   }
   return 0;
 }
+/** Most that trust alone brings to a mayor who runs again, what kept promises weigh, and what each term costs. */
+const CREDIT = 24,
+  WORD = 26,
+  STALE = 4;
+/** Share of the promises of the term that are kept today. Nothing promised, nothing to say. */
+export const record = (c: City) =>
+  c.promises.length ? c.promises.filter((p) => KEPT[p](c)).length / c.promises.length : 0.4;
 export function appeal(w: World, c: City, a: Agent, k: Candidate): number {
   let u = 0;
   for (const p of k.promises) u += align(a, PROMISES[p].vec) * 0.28 + personal(w, c, a, p);
@@ -91,7 +99,13 @@ export function appeal(w: World, c: City, a: Agent, k: Candidate): number {
   const inc = isIncumbent(c, k);
   u += align(a, k.stand) * 0.28;
   if (a.rum.length) u -= stain(w, a, k.id);
-  if (inc) u += (a.trust - 46) * 0.95;
+  if (k.player) u += leaning(a, k.name);
+  // Trust carries a mayor, up to a point: past it, people look at what was promised, and at how long it has lasted.
+  if (inc)
+    u +=
+      (a.trust > 46 ? CREDIT * (1 - Math.exp((46 - a.trust) / CREDIT)) : (a.trust - 46) * 0.95) +
+      (record(c) - 0.5) * WORD -
+      Math.min(4, c.mandate - 1) * STALE;
   else u += (46 - a.trust) * 0.25;
   if (k.player) {
     const p = w.players.find((q) => q.id === k.player);
@@ -117,10 +131,10 @@ export const isIncumbent = (c: City, k: Candidate) =>
   k.player ? c.player === k.player : !c.player && k.id === c.mayorAgent;
 
 export function autoProgram(w: World, c: City, a: Agent | null): string[] {
-  // A candidate promises what their ideas and the state of the city suggest.
+  // A candidate promises what their ideas and the state of the city suggest: to mend what is broken, or to keep what works.
   const s = Object.keys(PROMISES).map(
     (p) =>
-      [p, (a ? align(a, PROMISES[p].vec) * 0.5 : 0) + (KEPT[p](c) ? 0 : 14) + w.rng.range(0, 22)] as [string, number],
+      [p, (a ? align(a, PROMISES[p].vec) * 0.5 : 0) + (KEPT[p](c) ? 0 : 7) + w.rng.range(0, 22)] as [string, number],
   );
   return s
     .sort((x, y) => y[1] - x[1])
@@ -143,6 +157,8 @@ export function politicsDaily(w: World, c: City) {
   }
 }
 function openCampaign(w: World, c: City) {
+  // The books are opened before the ballot, not after: people vote knowing them.
+  judge(w, c);
   const add = (id: number, player: number, name: string, promises: string[]) =>
     c.candidates.push({ id, player, name, promises, push: 0, poll: 0, stand: {} });
   // Two terms, unless the town insists.
@@ -236,7 +252,6 @@ function vote(w: World, c: City) {
   const r = [...c.candidates].sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0)),
     win = r[0],
     pc = t ? Math.round((100 * (n.get(win) ?? 0)) / t) : 0;
-  judge(w, c);
   const same = isIncumbent(c, win);
   w.say(
     c.id,
@@ -250,7 +265,7 @@ function vote(w: World, c: City) {
 function judge(w: World, c: City) {
   if (!c.promises.length) return;
   const ok = c.promises.filter((p) => KEPT[p](c)),
-    share = ok.length / c.promises.length;
+    share = record(c);
   w.say(
     c.id,
     'politics',
@@ -377,6 +392,9 @@ export function atDesk(w: World, c: City) {
     m = c.player ? undefined : w.agents.get(c.mayorAgent);
   for (const a of w.people(c.id)) if (a.title === MAYOR && a.id !== m?.id) setJob(w, a, null);
   if (!m || !hall || m.city !== c.id || (m.job === hall.id && m.title === MAYOR)) return;
+  // No desk left: the last clerk hired makes room, and looks for work like anybody else.
+  const last = w.agents.get(hall.work[hall.work.length - 1]);
+  if (last && m.job !== hall.id && hall.work.length >= w.jobsOf(hall)) setJob(w, last, null);
   setJob(w, m, hall);
   m.title = MAYOR;
   if (!m.story.some(([, t]) => t === ELECTED)) mark(w, m, ELECTED);

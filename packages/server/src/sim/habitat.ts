@@ -109,6 +109,14 @@ export function browse(w: World, x: number, y: number) {
   w.tree[i] = 0;
   w.touch(i);
 }
+/** How much a windmill disturbs its own block and those around it. */
+const HUSH = [
+  [0, 0, 0.35],
+  [1, 0, 0.14],
+  [-1, 0, 0.14],
+  [0, 1, 0.14],
+  [0, -1, 0.14],
+] as const;
 export function sense(w: World) {
   const H = w.habitat;
   for (const k of Object.keys(H) as (keyof Habitat)[]) H[k].fill(0);
@@ -130,6 +138,12 @@ export function sense(w: World) {
     const at = blockAt(b.x, b.y),
       size = b.n;
     H.human[at] += (b.type === 'cabin' ? 0.3 : 1.6) * ((size * size) / n);
+    // Blades turn day and night: whoever has ears lives a little further away.
+    if (b.type === 'wind' && b.on)
+      for (const [u, v, k] of HUSH) {
+        const [X, Y] = [(at % SIDE) + u, Math.floor(at / SIDE) + v];
+        if (X >= 0 && Y >= 0 && X < SIDE && Y < SIDE) H.human[Y * SIDE + X] += k;
+      }
     // Uncollected waste is counted by the city, and lies where people live.
     if (b.type === 'dump') H.trash[at] += 0.5;
     else if (b.type === 'res')

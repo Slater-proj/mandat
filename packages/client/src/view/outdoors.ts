@@ -11,6 +11,7 @@ import { FOLK, furrow, stroll } from './gaits.ts';
 import type { Work } from './handtools.ts';
 import { SEA } from './life.ts';
 import { uni } from './look.ts';
+import { outline } from './outline.ts';
 import { TOOLS, type Tool, tool } from './tools.ts';
 import type { View } from './view.ts';
 
@@ -24,6 +25,8 @@ const SAW = 5,
   NEXT = SAW + FALL + 1.6,
   LOAD = 24,
   FELLED = 44,
+  /** Most trees of one shape in the air at once: a bomb in a wood fells dozens. */
+  FALLING = 160,
   /** One cell of lawn, and any other job. */
   MOWN = 7,
   JOB = 40;
@@ -74,8 +77,10 @@ export class Outdoors {
     }
   }
   /** Something begins. Mowers finish a lawn before they start the next one. */
-  begin(f: { t: string; x: number; y: number; d: number }) {
+  begin(f: { t: string; x: number; y: number; d: number; late?: number }) {
     let at = this.t + h1(f.x + f.y * 3) * 0.6;
+    // Blown over: all at once, as soon as the front gets there.
+    if (f.t === 'blown') at = this.t + (f.late ?? 0);
     if (f.t === 'mow')
       for (const o of this.toils)
         if (o.t === 'mow' && Math.hypot(o.x - f.x, o.z - f.y) < 4) at = Math.max(at, o.at + MOWN);
@@ -99,19 +104,26 @@ export class Outdoors {
       b = v.yAt(x - Math.sin(ry) * half, z - Math.cos(ry) * half);
     this.put(k, x, (a + b) / 2, z, ry, sc, -Math.atan2(a - b, half * 2));
   }
+  /** The forty patrol cars of a big town, door handles included, and what is left of them from the sky. */
+  private patrols: T.BufferGeometry[] = [];
   draw(wide: boolean, dt: number) {
     const v = this.v;
+    this.patrols[0] ??= this.m.patrol.geometry;
+    this.m.patrol.geometry =
+      v.zoom > 14 && !v.pilot.on ? (this.patrols[1] ??= outline(this.patrols[0])) : this.patrols[0];
     for (const k of TOOLS) this.n[k] = 0;
     const fell = new Map<number, { m: T.Matrix4; c: T.Color }[]>();
     if (v.beat) this.t += dt * Math.min(2, v.beat);
-    this.toils = this.toils.filter((o) => this.t < o.at + (o.t === 'fell' ? FELLED : o.t === 'mow' ? MOWN : JOB));
+    this.toils = this.toils.filter(
+      (o) => this.t < o.at + (o.t === 'fell' || o.t === 'blown' ? FELLED : o.t === 'mow' ? MOWN : JOB),
+    );
     if (!wide) {
       const R = v.zoom * 1.6 + 4,
         near = (x: number, z: number) => Math.abs(x - v.target.x) + Math.abs(z - v.target.z) < R;
       this.toils.forEach((o, i) => {
         if (this.t < o.at || !near(o.x, o.z)) return;
         const t = this.t - o.at;
-        if (o.t === 'fell' || o.t === 'theft') this.felling(o, t, fell);
+        if (o.t === 'fell' || o.t === 'theft' || o.t === 'blown') this.felling(o, t, fell);
         else if (o.t === 'mow') this.mowing(o, t);
         else if (o.t === 'slide') this.sliding(o, t);
         else this.gardening(o, t, i);
@@ -133,7 +145,7 @@ export class Outdoors {
       const [g, mat] = this.v.timber(kind);
       let m = this.falling.get(kind);
       if (!m) {
-        m = new T.InstancedMesh(g, mat, 40);
+        m = new T.InstancedMesh(g, mat, FALLING);
         m.frustumCulled = false;
         m.castShadow = m.receiveShadow = true;
         m.setColorAt(0, this.c.set('#ffffff'));
@@ -142,7 +154,7 @@ export class Outdoors {
       }
       // The quality of the picture may have changed since.
       m.geometry = g;
-      m.count = Math.min(40, q.length);
+      m.count = Math.min(FALLING, q.length);
       for (let i = 0; i < m.count; i++) {
         m.setMatrixAt(i, q[i].m);
         m.setColorAt(i, q[i].c);
@@ -156,11 +168,14 @@ export class Outdoors {
     const v = this.v,
       i = idx(Math.floor(o.x), Math.floor(o.z)),
       thief = o.t === 'theft',
+      blown = o.t === 'blown',
+      // Nobody saws them: they give way at once, and take less time to come down.
+      saw = blown ? 0 : SAW,
       count = thief ? 1 : 3,
       id = -(7e6 + i * 8),
       big = v.larger;
     for (let k = 0; k < count; k++) {
-      const u = t - k * NEXT,
+      const u = t - k * (blown ? 0.12 : NEXT),
         [x, z] = v.trunk(i, k),
         y = v.yAt(x, z),
         // Each its own way, more or less: three trees never lie on one another.
@@ -175,16 +190,17 @@ export class Outdoors {
         slope = Math.atan2(y - v.yAt(end[0], end[1]), tall),
         flat = Math.PI / 2 + slope - 0.06,
         // Slowly at first, then all at once, and one bounce on its branches.
-        f = (u - SAW) / FALL,
+        f = (u - saw) / (blown ? 1.2 : FALL),
         lean =
           f <= 0
-            ? u > SAW - 1
+            ? u > saw - 1 && !blown
               ? Math.sin(u * 22) * 0.006
               : 0
             : f < 1
               ? flat * f ** 2.6
               : flat - Math.abs(Math.sin((f - 1) * 5)) * 0.09 * Math.exp(-(f - 1) * 3),
-        bare = ease((u - SAW - FALL - 1) / LIMB);
+        // Nobody cuts the branches of those either before the clearing up.
+        bare = blown ? ease((t - LOAD) / LIMB) : ease((u - SAW - FALL - 1) / LIMB);
       if (bare < 1) {
         // It turns around its foot, towards `dir`; then its branches go, from the foot to the top.
         this.r.setFromAxisAngle(this.e2.set(Math.cos(dir), 0, -Math.sin(dir)), Math.max(0, lean));
@@ -200,7 +216,7 @@ export class Outdoors {
         out.set(kind, l);
       }
       // The log that comes out of it stays until the crane takes it.
-      const taken = LOAD + 3 + k * 2.6;
+      const taken = LOAD + (blown ? 10 : 3) + k * 2.6;
       if (bare > 0.15 && t < taken) {
         const lift = ease((t - taken + 1.6) / 1.6),
           L = tall * 0.8;
@@ -208,6 +224,7 @@ export class Outdoors {
       }
       if (f > 0.95 && f < 1.5) v.zoo.startle(end[0], end[1]);
     }
+    if (blown) return;
     // The lumberjack kneels at the foot of the tree, opposite to its fall; then walks along it to cut the branches.
     const k = Math.min(count - 1, Math.floor(t / NEXT)),
       u = t - k * NEXT,

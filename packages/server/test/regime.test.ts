@@ -10,7 +10,7 @@ beforeAll(() => {
   const { w } = withPlayer(42);
   run(w, 60);
   base = serialize(w);
-}, 60000);
+});
 const start = () => {
   const w = deserialize(base),
     c = w.cities[1];

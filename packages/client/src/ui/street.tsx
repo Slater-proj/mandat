@@ -68,6 +68,7 @@ export function StreetSheet() {
     price = isGod() ? 0 : jobCost(all, S.road, S.surf, dirt),
     one = isGod() ? 0 : jobCost([i], S.road, S.surf, false),
     level = S.road[i],
+    full = myCity()?.mine?.tight.find((q) => q.at === i || all.includes(q.at)),
     done = !dirt && all.every((j) => S.surf[j] < 4),
     at = { x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) },
     cost = (v: number) => (v ? ` (${eur(v)})` : '');
@@ -89,6 +90,16 @@ export function StreetSheet() {
           bad={stageOf(worst) > 1}
           note={`${100 - Math.min(100, worst)} %`}
         />
+      )}
+      {full && (
+        <>
+          <Bar label="Trafic" v={full.load} max={200} bad note={`${full.load} % de sa capacité`} />
+          <p class="state off">
+            {full.lv === 1
+              ? 'Trop petite pour ses voitures : une avenue en porte deux fois et demie plus, des bus en retirent.'
+              : 'Même en avenue, elle déborde : ouvrez une seconde route vers le même quartier, ou des lignes de bus.'}
+          </p>
+        </>
       )}
       {ours && (
         <div class="row">

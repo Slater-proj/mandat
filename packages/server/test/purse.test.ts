@@ -35,7 +35,7 @@ beforeAll(() => {
   const { w } = withPlayer(42);
   run(w, 40);
   base = serialize(w);
-}, 60000);
+});
 /** A town run by somebody of that kind, and in the red by `days` of revenue. */
 function town(k: PurseId, days = 0): { w: World; c: City; m: Agent } {
   const w = deserialize(base),

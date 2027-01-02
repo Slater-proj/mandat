@@ -3,7 +3,11 @@ import { expect } from 'vitest';
 import { createWorld, found, step } from '../src/sim/engine.ts';
 import { type Player, playerV2, playerV3, type World } from '../src/sim/world.ts';
 export const run = (w: World, days: number, here = false) => {
-  for (let i = 0; i < days * TICKS_PER_DAY; i++) step(w, { present: () => here });
+  for (let i = 0; i < days * TICKS_PER_DAY; i++) {
+    step(w, { present: () => here });
+    // Nobody is connected to be told of the journeys: a million of them after a few years.
+    if (w.newTrips.length > 20000) w.newTrips = [];
+  }
 };
 export const YEAR = DAYS_PER_YEAR;
 export function withPlayer(seed = 42) {

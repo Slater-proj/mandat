@@ -1,11 +1,12 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 
-import { type BType, BUILDINGS, CAR_PARKS, isFleetBase, isGreen, isMarvel } from '@mandat/shared';
+import { type BType, BUILDINGS, BURIED, CAR_PARKS, isFleetBase, isGreen, isMarvel, STEEL } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { civic, faces } from './civic.ts';
+import { coat } from './cladding.ts';
 import { estate, hasPlan } from './estates.ts';
 import { coach, finely, utility } from './fleet.ts';
 import { clipped, garden, SMALL } from './foliage.ts';
@@ -17,10 +18,14 @@ import { MATS } from './mats.ts';
 import { outpost } from './outposts.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
+import { prototype } from './protos.ts';
+import { outfit } from './rooftop.ts';
 import { vessel } from './ships.ts';
 import { green } from './squares.ts';
+import { stewards } from './stadium.ts';
 import { troop } from './troops.ts';
 import { annex, reskin } from './upgrades.ts';
+import type { Cut } from './walls.ts';
 import { warbird } from './warbirds.ts';
 import { waterworks } from './waterworks.ts';
 import { motion, wonder } from './wonders.ts';
@@ -41,10 +46,74 @@ function round(g: T.BufferGeometry) {
     (g as { parameters?: { widthSegments?: number; radialSegments?: number } }).parameters ?? {};
   return g.userData.round || (/Sphere/.test(g.type) && a >= 7) || (/Cylinder|Cone|Torus/.test(g.type) && b >= 12);
 }
+/** Corners of a shape, three by triangle, and the way each one faces: smooth when it is round, flat when it has edges. */
+function facets(geo: T.BufferGeometry) {
+  const I = geo.index?.array,
+    { array: P } = geo.attributes.position,
+    N = geo.attributes.normal?.array,
+    size = (I?.length ?? P.length / 3) * 3,
+    p = new Float32Array(size),
+    n = new Float32Array(size);
+  if (I)
+    for (let i = 0, k = 0; k < size; i++) {
+      for (let j = I[i] * 3, e = j + 3; j < e; j++, k++) {
+        p[k] = P[j];
+        if (N) n[k] = N[j];
+      }
+    }
+  else {
+    p.set(P);
+    if (N) n.set(N);
+  }
+  // Tanks, domes and drums are round; everything else has edges.
+  if (!round(geo))
+    for (let i = 0; i + 8 < size; i += 9) {
+      const [ax, ay, az] = [p[i] - p[i + 3], p[i + 1] - p[i + 4], p[i + 2] - p[i + 5]],
+        [cx, cy, cz] = [p[i + 6] - p[i + 3], p[i + 7] - p[i + 4], p[i + 8] - p[i + 5]],
+        [X, Y, Z] = [cy * az - cz * ay, cz * ax - cx * az, cx * ay - cy * ax],
+        l = Math.sqrt(X * X + Y * Y + Z * Z) || 1;
+      for (let j = i; j < i + 9; j += 3) {
+        n[j] = X / l;
+        n[j + 1] = Y / l;
+        n[j + 2] = Z / l;
+      }
+    }
+  return { p, n };
+}
+/** A box of one cell, and the room to size and turn a copy of it: a big building is made of thousands. */
+const BOX = facets(new T.BoxGeometry(1, 1, 1)),
+  BOXED = { p: new Float32Array(108), n: new Float32Array(108) },
+  { fround } = Math;
+type Drum = { p: Float32Array; n: Float32Array; at: ReturnType<typeof axisOf> };
+/** Cylinders already cut: posts, pipes and lamps come by the hundred, all alike. */
+const drums = new Map<string, Drum>(),
+  DRUMS = 1500;
+function drum(top: number, foot: number, h: number, sides: number, smooth: boolean): Drum {
+  const key = `${top},${foot},${h},${sides},${smooth}`;
+  let o = drums.get(key);
+  if (!o) {
+    const g = new T.CylinderGeometry(top, foot, h, sides);
+    if (smooth) g.userData.round = true;
+    if (drums.size >= DRUMS) drums.clear();
+    drums.set(key, (o = { ...facets(g), at: round(g) ? axisOf(g) : null }));
+  }
+  return o;
+}
 /** Ground of a building open to vehicles: `mouth` is the lane from the street (x, width, how far in), bays are x, z, heading. */
 export interface Yard {
   mouth: [number, number, number] | null;
   bays: [number, number, number][];
+  /** Where the vehicles of the house wait for a call: x, z, heading. */
+  ranks?: [number, number, number][];
+  /** What stands on the plot at the height of a bumper, and the way to each bay once somebody has asked: see lanes.ts. */
+  plan?: () => Cut | null;
+  /** Corners of the drawing: another number, other walls, and the ways are looked for again. */
+  sig?: number;
+  ways?: ([number, number][] | null)[];
+  /** Bays a lorry gets in and out of. The others are for cars. */
+  heavy?: boolean[];
+  /** Where the ramp of the car park under the building goes down. */
+  under?: [number, number];
   /** What stands at the end of the lane is only a wall: whoever finds no bay looks for a place in the street. */
   wall?: true;
   /** What stands there is the shutter of a garage, which goes up for whoever comes in or out. */
@@ -76,6 +145,8 @@ export const TREE = -0.3;
 export class Kit {
   /** Place, size and colour of each tree: x, y, z, size, r, g, b. */
   trees: number[] = [];
+  /** What comes and goes, like containers: x0, z0, x1, z1 of each. Nothing is ever built on it. */
+  loose: number[] = [];
   p: number[] = [];
   n: number[] = [];
   c: number[] = [];
@@ -102,21 +173,51 @@ export class Kit {
     return this.seed / 2147483647;
   }
   add(geo: T.BufferGeometry, c: C, glow = 0) {
-    const q = geo.index ? geo.toNonIndexed() : geo;
-    // Tanks, domes and drums are round; everything else has edges.
-    if (!round(geo)) q.computeVertexNormals();
-    const P = q.attributes.position,
-      N = q.attributes.normal;
-    const at = this.wraps && !this.cur.some(Boolean) && round(geo) ? axisOf(q.type === geo.type ? q : geo) : null;
+    const { p, n } = facets(geo);
+    return this.lay(p, n, this.wraps && !this.cur.some(Boolean) && round(geo) ? axisOf(geo) : null, c, glow);
+  }
+  /** Lays corners already cut into triangles, moved by x, y, z. `at`: axis of a round thing, before it is moved. */
+  private lay(
+    P: ArrayLike<number>,
+    N: ArrayLike<number>,
+    at: readonly [number, number, number] | null,
+    c: C,
+    glow: number,
+    x = 0,
+    y = 0,
+    z = 0,
+  ) {
     col.set(c);
-    for (let i = 0; i < P.count; i++) {
-      this.p.push(P.getX(i), P.getY(i), P.getZ(i));
-      this.n.push(N.getX(i), N.getY(i), N.getZ(i));
-      this.c.push(col.r, col.g, col.b);
-      this.g.push(glow || -(MATS[c] ?? 0));
-      this.w.push(...(at ? around(P.getX(i) - at[0], P.getZ(i) - at[1], at[2]) : this.cur));
+    const { r, g, b } = col,
+      { p, n, c: C, g: G, w } = this,
+      m = glow || -(MATS[c] ?? 0),
+      [u, v, q] = this.cur,
+      R = at ? around(0, 0, at[2])[2] : 0;
+    for (let i = 0; i < P.length; i += 3) {
+      // Whoever looks for walls and roofs compares corners: they are rounded as the graphics card rounds them.
+      p.push(fround(P[i] + x), fround(P[i + 1] + y), fround(P[i + 2] + z));
+      n.push(N[i], N[i + 1], N[i + 2]);
+      C.push(r, g, b);
+      G.push(m);
+      if (at) w.push(P[i] - at[0], P[i + 2] - at[1], R);
+      else w.push(u, v, q);
     }
     return this;
+  }
+  /** One flat face, corners counter-clockwise when seen from outside: what stands against a wall needs no back. */
+  quad(q: readonly (readonly number[])[], c: C) {
+    const [[ax, ay, az], [bx, by, bz], , [dx, dy, dz]] = q,
+      [ux, uy, uz, vx, vy, vz] = [bx - ax, by - ay, bz - az, dx - ax, dy - ay, dz - az],
+      [X, Y, Z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
+      l = Math.hypot(X, Y, Z) || 1,
+      n = [X / l, Y / l, Z / l];
+    return this.lay(
+      [...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]],
+      [...n, ...n, ...n, ...n, ...n, ...n],
+      null,
+      c,
+      0,
+    );
   }
   /** An aerial dish leaning by `lean`, with its hollow side too: seen from the front, a bare bowl would vanish. */
   dish(x: number, y: number, z: number, r: number, open: number, lean: number, c: C) {
@@ -141,24 +242,39 @@ export class Kit {
   }
   /** Standing box: x, z at the centre, y at the base. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, c: C, glow = 0, ry = 0) {
-    const g = new T.BoxGeometry(w, h, d);
-    if (ry) g.rotateY(ry);
-    g.translate(x, y + h / 2, z);
-    return this.add(g, c, glow);
+    const [co, si] = ry ? [Math.cos(ry), Math.sin(ry)] : [1, 0],
+      P = BOX.p,
+      // A box turned inside out keeps its walls lit from the outside.
+      t = Math.sign(w * h * d) || 1,
+      n = BOX.n;
+    for (let i = 0; i < 108; i += 3) {
+      const [X, Z, a, e] = [
+        fround(P[i] * w),
+        fround(P[i + 2] * d),
+        n[i] * t * Math.sign(w || 1),
+        n[i + 2] * t * Math.sign(d || 1),
+      ];
+      BOXED.p[i] = X * co + Z * si;
+      BOXED.p[i + 1] = P[i + 1] * h;
+      BOXED.p[i + 2] = Z * co - X * si;
+      BOXED.n[i] = a * co + e * si;
+      BOXED.n[i + 1] = n[i + 1] * t * Math.sign(h || 1);
+      BOXED.n[i + 2] = e * co - a * si;
+    }
+    return this.lay(BOXED.p, BOXED.n, null, c, glow, x, y + h / 2, z);
   }
   cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, c: C, seg = 10, glow = 0) {
     const r = Math.max(r0, r1),
       // Three or four sides, or eight wide ones, are meant. Anything else is a round thing: as many sides as its size asks.
       cut = seg < 5 || (seg < 9 && r > 0.07),
-      g = new T.CylinderGeometry(
+      o = drum(
         r1,
         r0,
         h,
         cut ? seg : Math.max(seg, r < 0.008 ? 6 : r < 0.02 ? 9 : r < 0.05 ? 14 : r < 0.15 ? 20 : 32),
+        !cut,
       );
-    if (!cut) g.userData.round = true;
-    g.translate(x, y + h / 2, z);
-    return this.add(g, c, glow);
+    return this.lay(o.p, o.n, this.wraps && !this.cur.some(Boolean) ? o.at : null, c, glow, x, y + h / 2, z);
   }
   /** A round plate facing the street: clock, seal, top of an arch. */
   disc(x: number, y: number, z: number, r: number, c: C, glow = 0) {
@@ -382,6 +498,11 @@ export class Kit {
     utility(this, x, z, ry + Math.PI / 2, long, c, band, c === '#ffffff' || c === '#d63427');
     return this;
   }
+  /** Where one of its own vehicles waits for a call, nose towards `a`: drawn there only while it is at home. */
+  rank(x: number, z: number, a = Math.PI / 2) {
+    this.yard.ranks = [...(this.yard.ranks ?? []), [x, z, a]];
+    return this;
+  }
   /** Where vehicles come in from the street, along the front, and the bays marked on the ground: see `Yard`. */
   yard: Yard = { mouth: null, bays: [] };
   build() {
@@ -422,6 +543,193 @@ export function driveway(k: Kit, L: number, x: number, w: number, to: number) {
     );
   for (let i = 0; i < 4; i++) k.box(x + w * (0.08 + i * 0.12), 0.0312, L + 0.21, w * 0.075, 0.001, 0.014, '#f3f4f2');
 }
+/** A hedge or a railing along the street: no taller than this, in cells, and no further in. */
+const [HEDGE, EDGE] = [0.36, 0.34];
+/**
+ * How far the front of what stands between `x0` and `x1` comes towards the street, kerbs and markings aside. `open`: a
+ * gate may be cut in what runs along the pavement.
+ */
+function front(k: Kit, x0: number, x1: number, L: number, open: boolean) {
+  let far = -9;
+  for (let i = 0; i < k.p.length; i += 9) {
+    const [a, c, e] = [k.p[i], k.p[i + 3], k.p[i + 6]];
+    if ((a >= x1 && c >= x1 && e >= x1) || (a <= x0 && c <= x0 && e <= x0)) continue;
+    const [u, v, w] = [k.p[i + 1], k.p[i + 4], k.p[i + 7]];
+    if (Math.max(u, v, w) < 0.036 || Math.min(u, v, w) > 0.24) continue;
+    const [z0, z1, z2] = [k.p[i + 2], k.p[i + 5], k.p[i + 8]];
+    if (open && Math.max(u, v, w) < HEDGE && Math.min(z0, z1, z2) > L - EDGE) continue;
+    // The posts of a gate stand on the pavement.
+    if (Math.min(z0, z1, z2) < L - 0.002) far = Math.max(far, z0, z1, z2);
+  }
+  return far;
+}
+/** Lines painted on the ground there: a court, a playground. */
+function painted(k: Kit, x0: number, x1: number, z0: number, z1: number) {
+  for (let i = 0; i < k.p.length; i += 9) {
+    const [a, b] = [Math.min(k.p[i + 1], k.p[i + 4], k.p[i + 7]), Math.max(k.p[i + 1], k.p[i + 4], k.p[i + 7])];
+    if (a < 0.0205 || b > 0.036) continue;
+    const [u0, u1] = [Math.min(k.p[i], k.p[i + 3], k.p[i + 6]), Math.max(k.p[i], k.p[i + 3], k.p[i + 6])],
+      [v0, v1] = [Math.min(k.p[i + 2], k.p[i + 5], k.p[i + 8]), Math.max(k.p[i + 2], k.p[i + 5], k.p[i + 8])];
+    if (Math.min(u1 - u0, v1 - v0) < 0.03 && u1 > x0 && u0 < x1 && v1 > z0 && v0 < z1) return true;
+  }
+  return false;
+}
+/** Cuts a gate between `x0` and `x1` in whatever runs along the street, with a pillar at both ends. */
+function gate(k: Kit, x0: number, x1: number, L: number) {
+  const [p, n, c, g, w] = [k.p, k.n, k.c, k.g, k.w].map((l) => l.splice(0));
+  while (w.length < p.length) w.push(0);
+  const at = (i: number) => [
+      ...p.slice(i * 3, i * 3 + 3),
+      ...n.slice(i * 3, i * 3 + 3),
+      ...c.slice(i * 3, i * 3 + 3),
+      g[i],
+      ...w.slice(i * 3, i * 3 + 3),
+    ],
+    push = (v: number[]) => {
+      k.p.push(v[0], v[1], v[2]);
+      k.n.push(v[3], v[4], v[5]);
+      k.c.push(v[6], v[7], v[8]);
+      k.g.push(v[9]);
+      k.w.push(v[10], v[11], v[12]);
+    };
+  let [tall, z] = [0, L - 0.05];
+  /** Edges left bare on each side, to be closed. */
+  const ends: number[][][][] = [[], []];
+  for (let i = 0; i < g.length; i += 3) {
+    const t = [at(i), at(i + 1), at(i + 2)],
+      [low, high] = [Math.min(...t.map((v) => v[0])), Math.max(...t.map((v) => v[0]))],
+      top = Math.max(...t.map((v) => v[1])),
+      near = Math.min(...t.map((v) => v[2]));
+    if (high <= x0 || low >= x1 || top < 0.036 || top > HEDGE || near < L - EDGE) {
+      t.forEach(push);
+      continue;
+    }
+    if (top > tall) [tall, z] = [top, near];
+    for (const [X, s] of [
+      [x0, 1],
+      [x1, -1],
+    ]) {
+      const out: number[][] = [],
+        edge: number[][] = [];
+      for (let e = 0; e < 3; e++) {
+        const [a, b] = [t[e], t[(e + 1) % 3]],
+          [ia, ib] = [(a[0] - X) * s <= 0, (b[0] - X) * s <= 0];
+        if (ia) out.push(a);
+        if (ia !== ib) {
+          const u = (X - a[0]) / (b[0] - a[0]);
+          // The material is a number of a list: never blended.
+          const v = a.map((q, j) => (j === 9 || j === 12 ? q : q + (b[j] - q) * u));
+          out.push(v);
+          if (ia) edge.unshift(v);
+          else edge.push(v);
+        }
+      }
+      if (edge.length === 2) ends[s > 0 ? 0 : 1].push(edge);
+      for (let e = 2; e < out.length; e++) for (const v of [out[0], out[e - 1], out[e]]) push(v);
+    }
+  }
+  // A hedge cut open is still a closed shape: whoever looks for walls counts what goes in and what comes out.
+  ends.forEach((l, side) => {
+    const meet = (a: number[], b: number[]) => Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-5,
+      left = [...l];
+    while (left.length) {
+      // One bar at a time: the corners that follow each other all belong to the same one.
+      const ring = [left.pop()!];
+      for (let k = 0; k < ring.length; k++)
+        for (let j = left.length - 1; j >= 0; j--)
+          if (ring[k].some((u) => left[j].some((v) => meet(u, v)))) ring.push(...left.splice(j, 1));
+      const from = ring[0][0];
+      for (const [out, back] of ring) {
+        if (meet(out, from) || meet(back, from)) continue;
+        for (const v of [from, back, out])
+          push(v.map((q, j) => (j === 3 ? (side ? -1 : 1) : j === 4 || j === 5 ? 0 : q)));
+      }
+    }
+  });
+  if (tall)
+    for (const x of [x0 - 0.018, x1 + 0.018])
+      k.box(x, 0.02, z + 0.02, 0.05, tall + 0.012, 0.06, '#c9c6bd').box(
+        x,
+        tall + 0.032,
+        z + 0.02,
+        0.06,
+        0.01,
+        0.07,
+        '#e3e0d6',
+      );
+}
+/** Depth of the shelter over a ramp, width of the ramp, and the least room a car needs in front of it. */
+const [RAMP, LANE, APRON] = [0.36, 0.2, 0.09];
+/**
+ * Way down to the car park under a building: a shelter whose roof covers the slope, dark inside, with its blue sign. It
+ * stands at the end of the lane, or wherever the front leaves room for one; against a wall only its mouth shows. `keep`:
+ * where people stand all day.
+ */
+export function ramp(k: Kit, L: number, keep: readonly (readonly number[])[] = []): boolean {
+  const old = k.yard.mouth,
+    // The lane of a yard with marked places leads to these: the ramp has a gate of its own.
+    m = old && !k.yard.bays.length ? old : null,
+    side = LANE / 2 + 0.045,
+    // Outer edge of the shelter and its depth, when one fits at `x`.
+    fit = (x: number, open = false): [number, number, number] | null => {
+      const far = side + (open ? 0.08 : 0),
+        wall = front(k, x - far, x + far, L, open) + 0.004,
+        z = Math.max(wall + 0.06, Math.min(m ? m[2] : 9, L - 0.3));
+      return z > L - APRON ? null : [x, z, Math.min(RAMP, z - wall)];
+    };
+  let at: [number, number, number] | null = null;
+  if (m) at = fit(m[0]);
+  for (const [open, swap, over] of [
+    [false, false, false],
+    [true, false, false],
+    [false, false, true],
+    [true, false, true],
+    [true, true, true],
+  ]) {
+    if (at) break;
+    for (let u = L - 0.34; u > 0.24; u -= 0.05)
+      for (const x of [u, -u]) {
+        if (old && Math.abs(x - old[0]) < old[1] / 2 + 0.32) continue;
+        const q = fit(x, open);
+        if (q && !swap && k.yard.bays.some(([X, Z]) => Math.abs(X - x) < 0.3 && Z > q[1] - q[2] - 0.3)) continue;
+        if (q && keep.some(([X, Z]) => Math.abs(X - x) < side + 0.08 && Z > q[1] - q[2] - 0.08)) continue;
+        if (q && !over && painted(k, x - side, x + side, q[1] - q[2], L - 0.02)) continue;
+        // The deepest one, and near a corner when they are all alike.
+        if (q && (!at || q[2] > at[2] + 0.05)) at = q;
+      }
+    if (at && open) gate(k, at[0] - side - 0.07, at[0] + side + 0.07, L);
+    // Two or three places in the open air make way for a hundred under cover.
+    if (at && swap) {
+      const [x, z, deep] = at;
+      k.yard.bays = k.yard.bays.filter(([X, Z]) => Math.abs(X - x) >= 0.3 || Z <= z - deep - 0.3);
+    }
+  }
+  if (!at) return false;
+  const [x, z, deep] = at,
+    w = LANE,
+    wall = '#c9c6bd';
+  if (!m || at[0] !== m[0]) driveway(k, L, x, 0.22, z);
+  if (old) k.yard.mouth = old;
+  k.yard.under = [x, z];
+  for (const s of [-1, 1]) k.box(x + s * (w / 2 + 0.012), 0.02, z - deep / 2, 0.024, 0.17, deep, wall);
+  if (deep > 0.2) k.box(x, 0.02, z - deep + 0.012, w, 0.15, 0.024, wall);
+  // The slab, its bright edge with the height one passes under, and the night below.
+  k.box(x, 0.19, z - deep / 2, w + 0.06, 0.018, deep + 0.02, '#8b9094');
+  k.box(x, 0.158, z - 0.004, w, 0.032, 0.012, '#f2c335').box(x, 0.168, z + 0.003, w * 0.4, 0.012, 0.004, '#2b2f33');
+  k.box(x, 0.022, z - deep / 2 - 0.012, w, 0.134, Math.max(0.02, deep - 0.06), '#15181b');
+  for (const s of [-1, 1]) k.box(x + s * w * 0.28, 0.146, z + 0.001, 0.03, 0.006, 0.004, '#fff1cf', 0.9);
+  // P, white on blue, above the way in.
+  const X = x + w / 2 + 0.012;
+  k.box(X, 0.208, z - 0.03, 0.012, 0.07, 0.012, '#8b979d').box(X, 0.27, z - 0.03, 0.075, 0.075, 0.012, '#1f5fae');
+  for (const f of [0.0068, -0.0068]) {
+    const q = Math.sign(f);
+    k.box(X - q * 0.014, 0.281, z - 0.03 + f, 0.009, 0.053, 0.002, '#ffffff');
+    k.box(X + q * 0.002, 0.325, z - 0.03 + f, 0.026, 0.009, 0.002, '#ffffff');
+    k.box(X + q * 0.002, 0.302, z - 0.03 + f, 0.026, 0.009, 0.002, '#ffffff');
+    k.box(X + q * 0.0155, 0.302, z - 0.03 + f, 0.009, 0.032, 0.002, '#ffffff');
+  }
+  return true;
+}
 /** Services with vehicles of their own whose ground is open to the street: where these come out, how wide, how deep. */
 const DRIVES: Partial<Record<BType, [number, number, number]>> = {
   fire: [-0.1, 0.7, 0.22],
@@ -450,14 +758,20 @@ export function model(
   ext = 0,
   gen = 0,
   avenue = false,
+  rag = false,
 ): T.BufferGeometry {
   const k = shape(type, lv, v, n),
     d = DRIVES[type as BType];
   if (d && !k.yard.mouth && n >= (BUILDINGS[type as BType]?.size ?? 1)) driveway(k, n / 2, ...d);
+  if (BURIED[type as BType] && n >= (BUILDINGS[type as BType]?.size ?? 1))
+    ramp(k, n / 2, type === 'stadium' ? stewards(n) : []);
+  if (type !== 'site') outfit(k, type, n);
   // A marvel stays as it was drawn, whatever the century.
   if (type !== 'site' && !isMarvel(type)) {
     reskin(k, 0, 0, gen, type.length);
-    annex(k, CAR_PARKS[type as BType] ? 0 : ext, gen, n);
+    if (rag) coat(k, 0, 0, STEEL, true, type.length);
+    // No panels among the machines of a rig.
+    annex(k, CAR_PARKS[type as BType] ? 0 : ext, type === 'rig' ? 0 : gen, n);
   }
   // The carriageway of an avenue is wider: the way in stops at its kerb, not on the tarmac.
   if (avenue && k.yard.mouth)
@@ -474,9 +788,17 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
     green(k, n, v & 0x1ffff, v >> 17);
     return k;
   }
+  if (type === 'proto') {
+    prototype(k, v);
+    return k;
+  }
   if (outpost(k, type)) return k;
   if (n === 2 && institution(k, type, v)) return k;
-  if (n >= (isFleetBase(type as BType) ? 5 : (BUILDINGS[type as BType]?.size ?? 1)) && estate(k, type, n, v)) return k;
+  if (
+    n >= (isFleetBase(type as BType) ? 5 : type === 'stadium' ? 4 : (BUILDINGS[type as BType]?.size ?? 1)) &&
+    estate(k, type, n, v)
+  )
+    return k;
   if (n > 1 && parcel(k, type, lv, n, v)) return k;
   if (type !== 'hall' && civic(k, type, v)) return k;
   switch (type) {
@@ -557,7 +879,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
       k.cyl(0.2, 0.52, -0.3, 0.01, 0.006, 0.42, '#8b979d', 5)
         .cyl(-0.42, 0.02, 0.36, 0.006, 0.005, 0.5, '#d5d9da', 5)
         .box(-0.375, 0.44, 0.36, 0.08, 0.06, 0.006, '#2453a6');
-      k.van(0.22, 0.4, '#f4f4f0', '#2453a6', 0.23).van(0.38, 0.22, '#f4f4f0', '#2453a6', 0.21, Math.PI / 2);
+      k.rank(0.22, 0.4).rank(0.38, 0.2, 0);
       break;
     case 'fire':
       base(k, 0.98, PAVE);
@@ -585,9 +907,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .box(0.37, 0.9, -0.26, 0.2, 0.02, 0.23, '#f3efe6')
         .hip(0.37, 0.97, -0.26, 0.23, 0.12, 0.26, '#5d7180', 0.05)
         .cyl(0.37, 1.09, -0.26, 0.007, 0.004, 0.14, '#8b979d', 5);
-      k.van(-0.1, 0.32, '#d63427', '#f3efe6', 0.3, -Math.PI / 2)
-        .box(-0.1, 0.112, 0.3, 0.03, 0.012, 0.24, '#d5d9da')
-        .van(0.3, 0.4, '#d63427', '#f2b43c', 0.22);
+      k.rank(-0.245, 0.4).rank(0.245, 0.4);
       break;
     case 'clinic':
       base(k, 0.98, PAVE);
@@ -609,7 +929,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .box(-0.12, 0.02, 0.275, 0.2, 0.18, 0.01, '#26445a')
         .box(-0.12, 0.21, 0.36, 0.34, 0.018, 0.18, '#3aa57c');
       for (const x of [-0.27, 0.03]) k.box(x, 0.02, 0.43, 0.014, 0.19, 0.014, '#dfe3e2');
-      k.vent(0.32, 0.28, -0.25).vent(0.32, 0.28, -0.12).van(0.27, 0.4, '#ffffff', '#23a36f', 0.23).tree(-0.4, 0.4, 0.9);
+      k.vent(0.32, 0.28, -0.25).vent(0.32, 0.28, -0.12).rank(0.27, 0.4).tree(-0.4, 0.4, 0.9);
       break;
     case 'school':
       base(k, 1.96, '#d8c79f');
@@ -1014,7 +1334,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
 /** Different drawings of the same building. Only those in use are ever built. */
 export const variants = (t: string) => (t === 'farm' ? 12 : hasPlan(t) ? 6 : LARGE.has(t) ? 6 : faces(t));
 /** Zoned kinds: on more than one cell they have a plan each, see parcels.ts. */
-const LARGE = new Set(['res', 'com', 'ind']);
+const LARGE = new Set(['res', 'com', 'off', 'ind']);
 /** One blade of a wind turbine: round at the hub, widest at a fifth of its length, thin and twisted at the tip. */
 function blade(): T.BufferGeometry {
   const RINGS = 14,

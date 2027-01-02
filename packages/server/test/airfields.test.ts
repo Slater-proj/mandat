@@ -6,8 +6,10 @@ import type { World } from '../src/sim/world.ts';
 import { withPlayer } from './helpers.ts';
 
 const ALL: [string, number][] = [
+    ['airport', 12],
     ['airport', 8],
     ['airport', 5],
+    ['intl', 18],
     ['intl', 12],
     ['intl', 7],
   ],
@@ -39,7 +41,9 @@ describe('aéroports', () => {
           expect([was.x, was.z]).toEqual([0, f.runway]);
           for (let t = 0; t <= 2 * TAXI; t += 0.05) {
             const q = rolling(f, i, side, t, 2 * TAXI - t);
-            expect(Math.hypot(q.x - was.x, q.z - was.z), `${type} ${n} saut à ${t}`).toBeLessThan(0.6);
+            expect(Math.hypot(q.x - was.x, q.z - was.z), `${type} ${n} saut à ${t}`).toBeLessThan(
+              Math.max(0.6, f.scale * 0.32),
+            );
             was = q;
             let near = 9,
               far = 0;

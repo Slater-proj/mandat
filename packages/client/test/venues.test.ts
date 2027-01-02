@@ -7,12 +7,13 @@ const { Access, depthOn, flight, GATES, stones } = await import('../src/view/acc
 const { model } = await import('../src/view/models.ts');
 const { IN_LINE, Match, Play } = await import('../src/view/play.ts');
 const { COURT, PITCH } = await import('../src/view/venues.ts');
-const { berth, FIELD, STEWARDS } = await import('../src/view/stadium.ts');
+const { berth, groundOf, stewards } = await import('../src/view/stadium.ts');
 const { route, slice, within } = await import('../src/view/walls.ts');
 
 const FIELDS = [
   [PITCH, 14, 2.4],
   [COURT, 8, 1.9],
+  [groundOf(8).size.field, 22, groundOf(8).size.pace],
 ] as const;
 describe('lieux de sortie', () => {
   it('tous ont une entrée à pied et un accès pour les voitures', () => {
@@ -36,40 +37,45 @@ describe('lieux de sortie', () => {
       }
   });
   it('au stade, chaque spectateur a son siège, et l’équipe un chemin du portail à la pelouse', () => {
-    const n = BUILDINGS.stadium.size,
-      seen = new Set<string>();
-    let last = 0;
-    for (let i = 0; ; i++) {
-      const s = berth(i);
-      if (!s) break;
-      last = i;
-      seen.add(`${s.x.toFixed(3)} ${s.z.toFixed(3)}`);
-      // Around the grass, inside the plot, looking at the game.
-      expect(Math.abs(s.x) > FIELD.w || Math.abs(s.z - FIELD.z) > FIELD.d).toBe(true);
-      expect(Math.max(Math.abs(s.x), Math.abs(s.z))).toBeLessThan(n / 2 - 0.2);
-      expect(Math.sin(s.a) * s.x + Math.cos(s.a) * (s.z - FIELD.z)).toBeLessThan(0);
-    }
-    expect(last).toBeGreaterThan(1200);
-    expect(seen.size).toBe(last + 1);
-    for (const v of [0, 1]) {
-      const geo = model('stadium', 1, v, n),
-        q = slice({ geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at: null }, [0.055, 0.1])!,
-        spots: [number, number][] = [
-          [0, 0.95],
-          ...STEWARDS.map(([x, z]): [number, number] => [x, z]),
-          ...Array.from({ length: 14 }, (_, i): [number, number] => {
-            const p = new Match(7, 3, 14, FIELD, 2.4).player(i);
-            return [p.x, p.z];
-          }),
-        ];
-      for (const [x, z] of spots) {
-        expect(within(q, x, z), `${x} ${z}`).toBe(false);
-        const way = [[0, n / 2 - 0.05] as [number, number], ...route(q, [0, n / 2 - 0.05], [x, z])];
-        for (let k = 1; k < way.length; k++)
-          for (let u = 0; u <= 40; u++) {
-            const [X, Z] = [0, 1].map((e) => way[k - 1][e] + ((way[k][e] - way[k - 1][e]) * u) / 40);
-            expect(within(q, X, Z), `${v} vers ${x} ${z} : ${X.toFixed(2)} ${Z.toFixed(2)}`).toBe(false);
-          }
+    for (const n of [4, BUILDINGS.stadium.size]) {
+      const { field: FIELD, pace, team, curve, wall } = groundOf(n).size,
+        seen = new Set<string>();
+      let last = 0;
+      for (let i = 0; ; i++) {
+        const s = berth(n, i);
+        if (!s) break;
+        last = i;
+        seen.add(`${s.x.toFixed(3)} ${s.z.toFixed(3)}`);
+        // Around the grass, inside the plot, looking at the game.
+        expect(Math.abs(s.x) > FIELD.w || Math.abs(s.z - FIELD.z) > FIELD.d).toBe(true);
+        expect(Math.max(Math.abs(s.x), Math.abs(s.z))).toBeLessThan(n / 2 - 0.1);
+        expect(Math.sin(s.a) * s.x + Math.cos(s.a) * (s.z - FIELD.z)).toBeLessThan(0);
+      }
+      expect(last).toBeGreaterThan(1200);
+      expect(seen.size).toBe(last + 1);
+      for (const v of [0, 1]) {
+        const geo = model('stadium', 1, v, n),
+          q = slice(
+            { geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at: null },
+            [0.055, 0.1],
+          )!,
+          spots: [number, number][] = [
+            [0, FIELD.z + curve[1] + wall - 0.25],
+            ...stewards(n).map(([x, z]): [number, number] => [x, z]),
+            ...Array.from({ length: team }, (_, i): [number, number] => {
+              const p = new Match(7, 3, team, FIELD, pace).player(i);
+              return [p.x, p.z];
+            }),
+          ];
+        for (const [x, z] of spots) {
+          expect(within(q, x, z), `${x} ${z}`).toBe(false);
+          const way = [[0, n / 2 - 0.05] as [number, number], ...route(q, [0, n / 2 - 0.05], [x, z])];
+          for (let k = 1; k < way.length; k++)
+            for (let u = 0; u <= 40; u++) {
+              const [X, Z] = [0, 1].map((e) => way[k - 1][e] + ((way[k][e] - way[k - 1][e]) * u) / 40);
+              expect(within(q, X, Z), `${v} vers ${x} ${z} : ${X.toFixed(2)} ${Z.toFixed(2)}`).toBe(false);
+            }
+        }
       }
     }
   });

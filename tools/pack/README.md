@@ -8,6 +8,7 @@ play, build or deploy: run them only to add a person, a movement or a material. 
 git clone https://github.com/microsoft/Microsoft-Rocketbox   # 2.5 GB
 cd tools/pack && npm install
 node people.mjs <Rocketbox> <out>/people                      # bodies, skeletons, clips
+node steps.mjs <Rocketbox> <out>/people/moves.bin              # setting off, stopping, turning (after people.mjs)
 python3 -I skins.py <Rocketbox> <out>/people people.txt       # atlases of colour and relief
 node lods.mjs <out>/people                                    # lighter lists of triangles, for the street and the roofs
 python3 -I tones.py <out>/people/ ../../packages/client/src/view/tones.ts   # average colours, for the portraits

@@ -11,7 +11,7 @@ import { fire, now, S } from '../state.ts';
 import { CREW, crew, van } from './crew.ts';
 import type { Deed } from './crowd.ts';
 import { type P3, rod, skin } from './forge.ts';
-import { fray, gassed, torched } from './fray.ts';
+import { fray, gassed, shell, torched } from './fray.ts';
 import { hash } from './gaits.ts';
 import { FRAY, wreck } from './heap.ts';
 import { uni } from './look.ts';
@@ -124,7 +124,7 @@ const NAMES = [...Object.keys(PROPS), ...Object.keys(WHOLE)] as Prop[],
     stone: 90,
     bottle: 30,
     can: 60,
-    wreck: 24,
+    wreck: 90,
   },
   CLOTHS = ['#c94f3d', '#e6e0d2', '#4d7fa8', '#e2b13c', '#7a9a55', '#efe9df'];
 interface Happening {
@@ -222,6 +222,7 @@ export class Streets {
         near = (x: number, z: number) => Math.abs(x - v.target.x) + Math.abs(z - v.target.z) < R;
       for (const m of S.wild.marches) if (m.w.length && m.way.length > 1) this.march(m, near, signs, used);
       for (const o of this.l) if (near(o.x, o.z)) this.mark(o);
+      for (const h of S.wild.hulks) if (near(h.x, h.y)) shell(this, h, now());
       if (v.zoom < 40) this.squats(near, used);
     }
     for (const k of NAMES) {

@@ -214,7 +214,9 @@ export class Fighter {
     } else {
       this.guns = (TURRETS[k] ?? ['twin']).map((g) => new Gun(GUNS[g as GunKey]));
       if (k === 'heli') {
-        this.copter = new Copter(u.X, u.Y, u.Z, u.a);
+        // Taken in hand as it leaves, it is already above whatever stands there.
+        const over = v.landing(u.X, u.Z) ? 0 : v.clearance(u.X, u.Z);
+        this.copter = new Copter(u.X, Math.max(u.Y, v.yAt(u.X, u.Z) + 0.08 + over), u.Z, u.a);
         this.chopper = new Chopper(team);
         v.scene.add(this.chopper.group);
       } else {
@@ -504,7 +506,8 @@ export class Fighter {
       deep: (x, z) => {
         const X = Math.floor(x),
           Z = Math.floor(z);
-        if (!inMap(X, Z) || S.road[idx(X, Z)] || S.at[idx(X, Z)]) return 0;
+        if (inMap(X, Z) && S.at[idx(X, Z)]) return s.deep(x, z);
+        if (!inMap(X, Z) || S.road[idx(X, Z)]) return 0;
         return Math.max(0, (sea - this.v.yAt(x, z)) / M);
       },
       blocks: (x, z) => this.blocks(x, z),
@@ -1222,6 +1225,7 @@ export class Fighter {
     // Soldiers count one by one, not squad by squad.
     this.bulks = this.v.near(b, -1).filter((o) => o.tall !== MAN.tall || o.unit === undefined);
     if (this.foot) this.bulks.push(...this.v.men(b.x, b.z));
+    this.works.sync(S.wild.heaps);
     this.works.draw(b.x, b.z);
     s.cover = !!f && !!this.works.cover(f.x, f.z);
     if (sec - this.said > 0.28) {

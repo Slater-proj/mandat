@@ -8,7 +8,7 @@ export const GRADES = ['Logement social', 'Logement modeste', 'Belle maison', 'V
 export const DEALS = {
   energy: {
     name: 'Électricité',
-    unit: 'MW',
+    unit: 'kW',
     flow: true,
     fair: 0.9,
     max: 600,
@@ -273,6 +273,7 @@ export const POWERS = {
   herd: { name: 'Animaux', desc: 'Une harde apparaît' },
   fire: { name: 'Incendie', desc: 'Met le feu à cet endroit' },
   quake: { name: 'Séisme', desc: 'La terre tremble ici' },
+  crash: { name: 'Accident', desc: 'Deux voitures se percutent dans cette rue' },
   bolt: { name: 'Foudre', desc: 'Un éclair, précis' },
   flood: { name: 'Crue', desc: 'Les rivières montent' },
   legend: { name: 'Légende', desc: 'Fait paraître la légende qui se plaît à cet endroit' },
@@ -283,5 +284,6 @@ export const POWERS = {
   rain: { name: 'Pluie', desc: 'Il pleut' },
   snow: { name: 'Neige', desc: 'Il neige' },
   storm: { name: 'Orage', desc: 'Le ciel se fâche' },
+  meteor: { name: 'Météorite', desc: 'Un rocher tombe ici et creuse un cratère' },
 } as const;
 export type Power = keyof typeof POWERS;

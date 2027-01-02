@@ -14,6 +14,7 @@ import {
   type Vec,
 } from '@mandat/shared';
 import { BRAIN_ACTS } from './brain.ts';
+import { sellFlat } from './estate.ts';
 import { raise } from './heritage.ts';
 import { clamp } from './rng.ts';
 import { CONVICTION } from './views.ts';
@@ -124,8 +125,8 @@ export function makeAgent(
   for (const q of p) q.kids.push(a.id);
   return a;
 }
-export function remember(w: World, a: Agent, t: string, v: number) {
-  a.mem.push({ d: w.day, t, v });
+export function remember(w: World, a: Agent, t: string, v: number, i?: number) {
+  a.mem.push(i === undefined ? { d: w.day, t, v } : { d: w.day, t, v, i });
   // Memory keeps the most striking recollections, with a bonus for recent ones.
   if (a.mem.length > 10) {
     let k = 0,
@@ -248,13 +249,22 @@ export function removeAgent(w: World, a: Agent) {
   // Property goes to the partner, or to the first child.
   const p = w.agents.get(a.partner),
     heir = p ?? a.kids.map((k) => w.agents.get(k)).find(Boolean);
+  // The flat stays with the one who lives there; the others sell it and share.
+  if (a.flat && p && !p.flat && p.home === a.flat) [p.flat, p.loan] = [a.flat, a.loan];
+  else if (a.flat && w.buildings.has(a.flat)) sellFlat(w, a);
   for (const id of a.owns) {
     const b = w.buildings.get(id);
     if (!b) continue;
     b.owner = heir?.id ?? 0;
     heir?.owns.push(id);
   }
-  if (heir && a.money > 0) heir.money += a.money * 0.6;
+  // The rest, or everything when nobody is left, goes to the common fund.
+  if (a.money > 0) {
+    const kept = heir ? a.money * 0.6 : 0;
+    if (heir) heir.money += kept;
+    const t = w.cities[a.city]?.till;
+    if (t) t.social += a.money - kept;
+  }
   if (p) p.partner = 0;
   for (const g of w.cities[a.city]?.gangs ?? []) g.members = g.members.filter((x) => x !== a.id);
   w.agents.delete(a.id);

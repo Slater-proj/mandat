@@ -75,7 +75,9 @@ describe('engins', () => {
       a = v.arm!,
       flat = v.pitch;
     dig(go);
-    expect(v.pitch).toBeLessThan(flat - 0.05);
+    // Twenty tons lean on the teeth: the tracks feel it, the machine does not rear up.
+    expect(v.pitch).toBeLessThan(flat - 0.01);
+    expect(v.pitch).toBeGreaterThan(flat - 0.07);
     go({ stick: -1, boom: 0.15 }, 200);
     go({ bucket: -1 }, 80);
     go({ boom: 1 }, 120);
@@ -100,6 +102,74 @@ describe('engins', () => {
     // Opened too low, against the ground: the boom gives way and the bucket empties all the same.
     go({ stick: 1, bucket: 1 }, 300);
     expect(a.load).toBeLessThan(0.01);
+  });
+  it('une seule touche creuse, ferme et lève ; la même vide : autant de terre que de vrais engins', () => {
+    for (const [k, o, least] of [
+      ['shovel', {}, 2.2],
+      ['shovel', { frost: 1 }, 1.8],
+      ['loader', {}, 0.5],
+      ['loader', { rocky: 0.8 }, 0.35],
+    ] as [Machine, object, number][]) {
+      const s = site(o),
+        { v, go } = work(k, s),
+        a = v.arm!,
+        m = s.mass(),
+        say = `${k} ${JSON.stringify(o)}`;
+      v.arming = true;
+      let steps = 0,
+        out = 0,
+        tilt = 0;
+      const until = (q: Record<string, number>, done: () => boolean, most: number) => {
+        for (let i = 0; i < most * 60 && !done(); i++, steps++) {
+          go(q, 1);
+          tilt = Math.max(tilt, Math.abs(v.pitch), Math.abs(v.roll));
+        }
+        go({}, 6);
+      };
+      until({ dig: 1 }, () => a.pass === 'done', 14);
+      steps = 0;
+      for (let n = 0; n < 2; n++) {
+        const load = a.load;
+        expect((load * Soil.bulk(a.tone)) / a.cap, say).toBeGreaterThan(0.75);
+        until({ swing: 1 }, () => a.swing < -1.2, 7);
+        until({ dig: 1 }, () => a.load < 0.01, 5);
+        expect(a.load, say).toBeLessThan(0.02);
+        out += load;
+        until({ swing: -1 }, () => a.swing > -0.15, 7);
+        until({ dig: 1 }, () => a.pass === 'done', 14);
+      }
+      // Cubic metres in the ground per minute: a real excavator of this size moves two to three, a backhoe nearly one.
+      expect((out / steps) * 3600, say).toBeGreaterThan(least);
+      // Heavy machines stay on their feet.
+      expect(tilt, say).toBeLessThan(0.13);
+      expect(s.mass() + a.load / METRES ** 3, say).toBeCloseTo(m, 6);
+    }
+  });
+  it('tirer le balancier creuse toujours, même la flèche appuyée à fond', () => {
+    for (const k of ['shovel', 'loader'] as const) {
+      const { v, go } = work(k, site()),
+        a = v.arm!;
+      v.arming = true;
+      go({ legs: k === 'loader' ? 1 : 0 }, 170);
+      go({ stick: 1, bucket: 1 }, 110);
+      go({ boom: -1 }, 260);
+      const pulled = a.stick;
+      go({ stick: -1 }, 200);
+      expect(a.stick, k).toBeLessThan(pulled - 0.5);
+      expect((a.load * Soil.bulk(a.tone)) / a.cap, k).toBeGreaterThan(0.6);
+    }
+  });
+  it('un godet avant se remplit en quelques mètres, avec ou sans la touche unique', () => {
+    for (const k of ['wheeler', 'loader'] as const)
+      for (const q of [{ dig: 1 }, { go: 1, lift: -1 }] as Record<string, number>[]) {
+        const { v, go } = work(k, site(), 6, 3),
+          f = v.front!,
+          z = v.z;
+        go({ lift: -1 }, 55);
+        for (let i = 0; i < 540 && f.fill < 0.94; i++) go(q, 1);
+        expect(f.fill, k).toBeGreaterThan(0.93);
+        expect((v.z - z) * METRES, k).toBeLessThan(11);
+      }
   });
   it('la chargeuse et le bulldozer déplacent des mètres cubes, au poids qu’ils supportent', () => {
     const s = site(),
@@ -163,7 +233,7 @@ describe('engins', () => {
     expect(b).toBeGreaterThan(c);
     expect(c).toBeGreaterThan(0);
     expect(passes(true)[2]).toBeGreaterThan(c * 1.1);
-  }, 20000);
+  });
   it('on a beau appuyer, l’engin repose sur son godet : il ne se cabre pas et ne se couche pas', () => {
     const slope = (x: number) => 2 + (x - 6) * 0.2;
     for (const ground of [() => 2, slope])
@@ -181,7 +251,7 @@ describe('engins', () => {
           }
         expect(v.over).toBe(false);
       }
-  }, 20000);
+  });
   it('la charrue ameublit, la faucheuse coupe l’herbe', () => {
     for (const h of ['plough', 'mower'] as const) {
       const s = site(),
@@ -268,6 +338,39 @@ describe('engins', () => {
     const bent = push(1500, 3000);
     expect(bent.rooted).toBe(true);
     expect(bent.lean).toBeGreaterThan(0);
+  });
+  it('la flèche ne traverse pas un tronc, et un arbre qui tombe s’arrête sur la cabine', () => {
+    const s = site(),
+      l = new Plants(s),
+      t = l.add(6, s.y(6, 5), 5, 0.6, 0.12, true),
+      still = { z: 5, a: 0, v: 0, half: 0.1, nose: 0.15, tail: 0.15, high: 0.9, mass: 17000 },
+      y = s.y(6, 5);
+    // The boom sweeps sideways, two metres up.
+    let first = 0;
+    for (let i = 0; i < 200 && t.rooted; i++) {
+      const x = 5.7 + i * 0.002,
+        up = y + 0.14;
+      l.step(DT, {
+        ...still,
+        x: 5.2,
+        limbs: [
+          [x, up, 4.8],
+          [x, up, 5.2],
+        ],
+      });
+      if (t.lean && !first) first = x;
+    }
+    expect(first).toBeGreaterThan(5.96);
+    expect(t.rooted).toBe(false);
+    expect(Math.sin(t.a)).toBeGreaterThan(0.9);
+    // It falls over a machine parked there: the trunk lies on the roof, and comes down once the machine has left.
+    const under = { ...still, x: 6.3, roof: y + 0.2 };
+    for (let i = 0; i < 400; i++) l.step(DT, under);
+    expect(t.lean).toBeGreaterThan(0.3);
+    expect(t.y + Math.cos(t.lean) * (0.2 / Math.sin(t.lean))).toBeGreaterThan(y + 0.17);
+    const held = t.lean;
+    for (let i = 0; i < 400; i++) l.step(DT, { ...under, x: 3 });
+    expect(t.lean).toBeGreaterThan(held + 0.2);
   });
 });
 describe('commandes', () => {

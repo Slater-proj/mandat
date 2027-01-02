@@ -8,7 +8,9 @@ import {
   COST,
   CRAFTS,
   calendar,
+  climbs,
   craftLevel,
+  FLOOR_CHOICES,
   featOf,
   GIFTS,
   GRANTS,
@@ -20,6 +22,7 @@ import {
   NETS,
   type Net,
   NUISANCE,
+  nextProto,
   POWERS,
   type Power,
   RAZE,
@@ -30,6 +33,7 @@ import {
   SURVEY,
   TICKS_PER_DAY,
   WEATHERS,
+  ZONES,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -59,12 +63,17 @@ import { Tribune } from './charter.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory } from './crafts.tsx';
+import { HoverTag } from './doing.tsx';
+import { Growth } from './growth.tsx';
 import { LorrySheet } from './haulers.tsx';
+import { Headline } from './headline.tsx';
 import { BICO } from './icons.ts';
+import { LAYERS, LayerButton } from './layers.tsx';
 import { Login } from './lobby.tsx';
+import { Marks } from './marks.tsx';
 import { Arrival, MainMenu, setMenu } from './menu.tsx';
 import { type Find, Finder, Nav } from './nav.tsx';
-import { Info, LAYERS, Layers, NewsList, net, Panels } from './panels.tsx';
+import { Info, NewsList, net, Panels } from './panels.tsx';
 import { Climb, Controls, Gate } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
 import { crated } from './plunder.tsx';
@@ -82,6 +91,7 @@ const PICO: Record<Power, Ico> = {
   herd: I.PawPrint,
   fire: I.Flame,
   quake: I.Activity,
+  crash: I.CarFront,
   bolt: I.Zap,
   flood: I.Waves,
   legend: I.Ghost,
@@ -92,6 +102,7 @@ const PICO: Record<Power, Ico> = {
   rain: I.CloudRain,
   snow: I.Snowflake,
   storm: I.CloudLightning,
+  meteor: I.Orbit,
 };
 interface Cat {
   id: string;
@@ -257,6 +268,20 @@ const CATS: Cat[] = [
         icon: I.Factory,
         cost: `${COST.zone} €`,
         desc: 'Beaucoup d’emplois, et de la pollution. À éloigner des maisons.',
+      },
+      {
+        t: { k: 'zone', zone: 4 },
+        name: 'Bureaux',
+        icon: I.Building,
+        cost: `${COST.zone} €`,
+        desc: 'Des emplois calmes et bien payés pour les diplômés, sans fumée. Les sociétés arrivent vers 150 habitants.',
+      },
+      {
+        t: { k: 'densify' },
+        name: 'Densifier',
+        icon: I.Building2,
+        cost: 'une partie des travaux',
+        desc: 'Glissez sur un quartier : des immeubles remplacent les petites maisons, le reste monte d’une étape, commerces et bureaux compris. Les familles sont rachetées et relogées s’il reste des logements libres.',
       },
       {
         t: { k: 'zone', zone: 0 },
@@ -520,36 +545,6 @@ function Pace() {
     </select>
   );
 }
-function LayerButton() {
-  const [o, setO] = useState(false);
-  return (
-    <>
-      <button type="button" class={S.layerId ? 'on' : ''} aria-expanded={o} onClick={() => setO(!o)}>
-        <I.Layers size={21} />
-        <span>Calques</span>
-      </button>
-      {o && (
-        <div class="pop">
-          <header>
-            <b>Calques</b>
-            <button
-              type="button"
-              class="x"
-              aria-label="Fermer"
-              onClick={() => {
-                setO(false);
-                if (S.layerId) setLayer(S.layerId);
-              }}
-            >
-              <I.X size={18} />
-            </button>
-          </header>
-          <Layers />
-        </div>
-      )}
-    </>
-  );
-}
 /** The marvel that already stands, or is being built, somewhere on the map: there is one of each. */
 const standing = (t: Tool): BuildingDTO | undefined =>
   t.k === 'build' && isMarvel(t.type) && !crated(t.type)
@@ -562,6 +557,14 @@ function locked(t: Tool): string {
     n = NEEDS[t.type as BType],
     c = myCity();
   if (k && !S.me?.feats.includes(k)) return featOf(k).name;
+  if (t.type === 'proto')
+    return c &&
+      nextProto(
+        c.tech.done,
+        [...S.buildings.values()].filter((b) => b.type === 'proto' && b.city === c.id).map((b) => b.look),
+      )
+      ? ''
+      : 'Découverte « Au-delà »';
   return n && c && S.options.progress && craftLevel(c.crafts[n[0]].xp) < n[1] ? `${CRAFTS[n[0]].name} ${n[1]}` : '';
 }
 /** Where the marvel already is, for its button. */
@@ -601,10 +604,10 @@ const shortcuts = (): Find[] => [
         })),
       )
     : []),
-  ...LAYERS.map(([k, name]) => ({
+  ...LAYERS.map(([k, name, icon]) => ({
     name,
     kind: 'Calque de la carte',
-    icon: I.Layers,
+    icon,
     also: 'calque voir carte',
     go: () => S.layerId !== k && setLayer(k),
   })),
@@ -628,6 +631,19 @@ function Tuning() {
           }}
         />
       )}
+      {t?.k === 'zone' && climbs(ZONES[t.zone]) && (
+        <>
+          <span aria-hidden="true">Étages au plus</span>
+          <Pick
+            label="Étages au plus"
+            of={FLOOR_CHOICES.map((n) => [n, n ? String(n) : 'Libre'] as [number, string])}
+            on={e.floors}
+            set={(v) => {
+              e.floors = v;
+            }}
+          />
+        </>
+      )}
       {e.quote > 0 && <output>≈ {eur(e.quote)}</output>}
       <span class="chips back">
         <button type="button" title="Annuler (Ctrl+Z)" aria-label="Annuler" onClick={() => cmd({ k: 'undo' })}>
@@ -647,6 +663,8 @@ const HOW = {
 };
 function Build({ view }: { view: View }) {
   const [cat, setCat] = useState(''),
+    // Only read on a phone, where the shelves leave the map to itself until they are needed.
+    [shown, setShown] = useState(false),
     god = isGod(),
     cats = shelves(),
     c = cats.find((x) => x.id === cat),
@@ -670,7 +688,7 @@ function Build({ view }: { view: View }) {
   }, [!!myCity(), S.command]);
   if ((!myCity() && !god) || S.command) return null;
   return (
-    <div class="build" ref={bar}>
+    <div class={`build ${shown || cat || S.tool ? '' : 'folded'}`} ref={bar}>
       <Drawing />
       {c && (
         <div class="tools">
@@ -730,7 +748,23 @@ function Build({ view }: { view: View }) {
           </div>
         </div>
       )}
+      <button type="button" class="hammer" onClick={() => setShown(true)}>
+        <I.Hammer size={20} />
+        Construire
+      </button>
       <div class="cats">
+        <button
+          type="button"
+          class="fold"
+          onClick={() => {
+            setTool(null);
+            setCat('');
+            setShown(false);
+          }}
+        >
+          <I.X size={21} />
+          <span>Fermer</span>
+        </button>
         {cats.map((x) => (
           <button
             type="button"
@@ -755,11 +789,11 @@ function Steps() {
   const c = myCity();
   if (!c || c.pop > 60) return <Tracker />;
   if (S.panel || S.agent || S.building || S.street >= 0 || S.tool) return null;
-  const z = [0, 0, 0, 0];
+  const z = [0, 0, 0, 0, 0];
   for (let i = 0; i < S.zone.length; i++) if (S.zone[i] && S.owner[i] === c.id + 1) z[S.zone[i]]++;
   const l: [boolean, string][] = [
       [c.linked, 'Tracez une avenue de la mairie jusqu’au bord de la carte'],
-      [c.power[0] > 0, 'Installez une éolienne le long d’une route'],
+      [c.power[0] > 0, 'Construisez une centrale le long d’une route : éolienne, charbon ou solaire'],
       [c.water[0] > 0, 'Ajoutez une station de pompage'],
       [z[1] > 5, 'Zonez de l’habitat au bord des rues'],
       [z[2] + z[3] > 3, 'Zonez commerces et ateliers pour l’emploi'],
@@ -786,12 +820,22 @@ function Steps() {
 function Crisis() {
   const c = myCity(),
     k = c?.mine?.crises[0],
-    [hide, setHide] = useState(0);
+    [hide, setHide] = useState(0),
+    [asked, setAsked] = useState(0),
+    // A festival can wait until the tornado has gone: it knocks at the door, and the mayor opens when they like.
+    busy = !!S.wrath && S.tick < S.wrath.until;
   // One dialog at a time: the story speaks first.
   if (!k || S.report || sceneOpen()) return null;
-  if (hide === k.id)
+  if (hide === k.id || (busy && asked !== k.id))
     return (
-      <button type="button" class="crisis-pill" onClick={() => setHide(0)}>
+      <button
+        type="button"
+        class="crisis-pill"
+        onClick={() => {
+          setHide(0);
+          setAsked(k.id);
+        }}
+      >
         <I.TriangleAlert size={17} />
         {k.title}
       </button>
@@ -982,6 +1026,24 @@ const Toasts = () => (
     ))}
   </div>
 );
+/** The town is being built: how far it is. */
+const Dawn = () =>
+  S.waking < 1 ? (
+    <div class="dawn" role="progressbar" aria-valuenow={Math.round(S.waking * 100)} aria-label="La ville s’éveille">
+      <strong>La ville s’éveille</strong>
+      <i>
+        <b style={{ width: `${Math.max(4, S.waking * 100)}%` }} />
+      </i>
+      <small>{STAGES[Math.min(STAGES.length - 1, Math.floor(S.waking * STAGES.length))]}</small>
+    </div>
+  ) : null;
+const STAGES = [
+  'On relève le terrain...',
+  'On trace les rues...',
+  'On monte les murs...',
+  'On plante les forêts...',
+  'On allume les lumières...',
+];
 export function App({ view }: { view: View }) {
   useS();
   const [finding, setFinding] = useState(false);
@@ -1013,13 +1075,16 @@ export function App({ view }: { view: View }) {
     );
   return (
     <div class={`hud ${S.panel || S.agent || S.building || S.street >= 0 ? 'has-sheet' : ''}`}>
+      <Dawn />
       <Labels view={view} />
       <Pins view={view} />
+      <Marks view={view} />
       <Top view={view} />
       <Nav find={() => setFinding(true)}>
         <LayerButton />
       </Nav>
       <Steps />
+      <Headline view={view} />
       <Ticker view={view} />
       <Build view={view} />
       <Command view={view} />
@@ -1028,12 +1093,14 @@ export function App({ view }: { view: View }) {
       <Info view={view} />
       <StreetSheet />
       <LorrySheet />
+      <HoverTag />
       <Sky />
       <March view={view} />
       <Ultimatum />
       <Crisis />
       <SceneDialog />
       <DebateStage />
+      <Growth />
       <Tribune view={view} />
       <LapseBar />
       <Gate view={view} />

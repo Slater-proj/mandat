@@ -1,5 +1,5 @@
 /** What the charter of a town changes in every other system: read-only, and light enough to be asked anywhere. */
-import { type ArticleId, articleOf, LEVERS, type Lever } from '@mandat/shared';
+import { type ArticleId, articleOf, type BType, BUILDINGS, LEVERS, type Lever } from '@mandat/shared';
 import type { City } from './world.ts';
 
 /** Value of a lever in this town: factors multiply, points add up. */
@@ -21,6 +21,8 @@ export function sealed(c: City, law: string, on: boolean): string {
   const k = on ? barring(c, law) : holding(c, law);
   return k ? `La charte ${on ? 'l’interdit' : 'la garantit'} : « ${articleOf(k).name} »` : '';
 }
+/** What a town may pay for with its last coins, golden rule or not: light, water, care, schools and safety. */
+export const vital = (t: BType) => ['energy', 'services', 'order'].includes(BUILDINGS[t].cat);
 /** Money the golden rule keeps in the till: two days of expenses. */
 export function nestEgg(c: City): number {
   if (!has(c, 'golden')) return 0;

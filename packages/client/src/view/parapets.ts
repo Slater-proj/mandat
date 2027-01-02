@@ -514,6 +514,25 @@ export class Works {
     this.around.i = -1;
     this.stale = true;
   }
+  /** Those the world knows of, piled up by anybody: they come, and they go when the town clears them. */
+  private known: readonly (readonly [number, number, number])[] = [];
+  sync(l: readonly (readonly [number, number, number])[]) {
+    if (l === this.known) return;
+    const here = new Set<number>();
+    for (const [x, z, a] of l) {
+      const i = idx(Math.floor(x), Math.floor(z));
+      here.add(i);
+      if (!this.all.get(i)?.own) this.build(x, z, a);
+    }
+    for (const [x, z] of this.known) {
+      const i = idx(Math.floor(x), Math.floor(z));
+      if (here.has(i)) continue;
+      this.all.delete(i);
+      this.around.i = -1;
+      this.stale = true;
+    }
+    this.known = l;
+  }
   /** Once per picture. */
   draw(x: number, z: number) {
     const i = Math.floor(z) * MAP + Math.floor(x);

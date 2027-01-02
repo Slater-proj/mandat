@@ -104,7 +104,7 @@ const DRESS: [Paint, Paint][] = [
 
 function school(k: Kit, v: number) {
   const m = new Mason(k, DRESS[v % 4][0], TRIM, DRESS[v % 4][1]);
-  m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#d9d4c6', 6], { top: ['#d5cdb8', 6] });
+  m.rise(rect(1.998, 1.998), -1.2, 0.02, ['#d9d4c6', 6], { top: ['#d5cdb8', 6] });
   const rows: Rows = [
     [0.13, 0.085, 0.18, 'cap'],
     [0.4, 0.085, 0.17, 'cap'],
@@ -221,7 +221,7 @@ function school(k: Kit, v: number) {
 function courthouse(k: Kit, v: number) {
   const wall: Paint = ([STONE, ['#e8e4da', 5], ['#dccba6', 5]] as Paint[])[v % 3],
     m = new Mason(k, wall, TRIM, v % 2 ? ['#7fa593', 2] : SLATE);
-  m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#d9d4c6', 6]);
+  m.rise(rect(1.998, 1.998), -1.2, 0.02, ['#d9d4c6', 6]);
   const [z, w, d, h] = [-0.36, 1.66, 0.8, 0.86];
   m.rise(rect(w + 0.08, d + 0.08, 0, z), 0.01, 0.16, ['#b0a999', 5]).rise(rect(w, d, 0, z), 0.16, h, STONE);
   for (const [on, l, s] of sides(0, z, w, d)) {
@@ -308,7 +308,7 @@ function courthouse(k: Kit, v: number) {
 
 function exchange(k: Kit, v: number) {
   const m = new Mason(k, STONE, TRIM, ['#7fa593', 2]);
-  m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#d9d4c6', 6]);
+  m.rise(rect(1.998, 1.998), -1.2, 0.02, ['#d9d4c6', 6]);
   // A temple to trade, and the tower that outgrew it: glass between fins, two set-backs, a mast.
   for (const [w, d, y0, y1] of [
     [1.36, 0.56, 0.02, 1.5],
@@ -375,7 +375,7 @@ function exchange(k: Kit, v: number) {
 
 function station(k: Kit, v: number) {
   const m = new Mason(k, DRESS[v % 4][0], TRIM, SLATE);
-  m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#cfcdc4', 6]);
+  m.rise(rect(1.998, 1.998), -1.2, 0.02, ['#cfcdc4', 6]);
   const rows: Rows = [[0.12, 0.09, 0.24, 'arch']];
   for (const s of [-1, 1]) {
     const x = s * 0.58,
@@ -478,7 +478,7 @@ function market(k: Kit, v: number) {
   const ROOF = (['#5d7180', '#5f8f7e', '#7d4a38'] as const)[v % 3],
     m = new Mason(k, ['#a5573f', 3], TRIM, [ROOF, 2]),
     [z, w, d, h] = [-0.42, 1.74, 0.92, 0.46];
-  m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#d9d4c6', 6]);
+  m.rise(rect(1.998, 1.998), -1.2, 0.02, ['#d9d4c6', 6]);
   // A hall of the iron age: brick up to the waist, tall panes in iron frames, louvres and a lantern along the ridge.
   m.rise(rect(w, d, 0, z), 0.01, 0.12, m.wall);
   for (const [on, l, s] of sides(0, z, w - 0.03, d - 0.03)) {

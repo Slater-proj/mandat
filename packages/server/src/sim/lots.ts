@@ -3,6 +3,7 @@
  * they go. The size of a plot follows what the town needs there: a corner shop or a shopping centre, a cottage, a villa
  * in its grounds or an estate of flats. The planning rules of the mayor set the largest plot allowed.
  */
+
 import {
   cx,
   cy,
@@ -12,6 +13,8 @@ import {
   LOTS,
   type Lots,
   MAP,
+  riverbed,
+  steepAt,
   stretchOf,
   TOWN,
   TRACK,
@@ -19,6 +22,7 @@ import {
   taken,
 } from '@mandat/shared';
 import { classOf, landPrice } from './estate.ts';
+import { allowed } from './heights.ts';
 import { remember, setHome } from './people.ts';
 import { clamp } from './rng.ts';
 import { abandon } from './works.ts';
@@ -34,7 +38,8 @@ export const vacant = (w: World, c: City, i: number) =>
   !taken(w.span[i]) &&
   !w.wall[i] &&
   !w.rubble[i] &&
-  !w.isWater(i);
+  !w.isWater(i) &&
+  !inBed(w, i);
 
 /** Inhabitants from which shops, then workshops, of each size open. */
 const SHOPS: [number, number][] = [
@@ -50,6 +55,8 @@ const SHOPS: [number, number][] = [
     [400, 3],
     [150, 2],
   ],
+  /** Offices climb instead of spreading. */
+  OFFICES: [number, number][] = [],
   /** Estates of flats. */
   FLATS: [number, number][] = [
     [1400, 4],
@@ -61,8 +68,8 @@ const REACH = [0, 0, 170, 420, 850, 1300, 1700, 2200, 2700];
 
 /** Largest plot of a kind that this town can feed today, from 1 up. */
 export function largest(w: World, c: City, zone: number): number {
-  const steps = [FLATS, SHOPS, PLANTS][zone],
-    type = (['res', 'com', 'ind'] as const)[zone];
+  const steps = [FLATS, SHOPS, PLANTS, OFFICES][zone],
+    type = (['res', 'com', 'ind', 'off'] as const)[zone];
   for (const [pop, n] of steps) {
     if (c.pop < pop || n > c.plu.lots) continue;
     if (w.of(c.id, type).filter((b) => b.n >= n).length < c.pop / REACH[n]) return n;
@@ -86,7 +93,18 @@ export function wanted(w: World, c: City, zone: number, i: number, owner: Agent 
   // Flats go up where many people of modest means look for a roof.
   const crowded = c.demand[0] > 22 || c.homeless > 3,
     modest = w.value[i] < 52 || c.policies.includes('socialHousing');
-  return c.plu.height > 1 && crowded && modest && w.rng.chance(0.5) ? largest(w, c, 0) : 1;
+  return allowed(w, c, cx(i), cy(i)) > 1 && crowded && modest && w.rng.chance(0.5) ? largest(w, c, 0) : 1;
+}
+/** Would a house there need more wall or more digging than anybody pays for, or stand in a river? */
+export const steep = (w: World, x: number, y: number, n: number) =>
+  steepAt(w, x, y, n) || w.footprint(x, y, n).some((i) => inBed(w, i));
+const beds = new WeakMap<World, { v: number; land: number; l: Set<number> }>();
+/** Does a river run there? Its bed is kept clear, and read again only when a stream or the ground has moved. */
+export function inBed(w: World, i: number): boolean {
+  let k = beds.get(w);
+  if (k?.v !== w.placesVersion || k.land !== w.landVersion)
+    beds.set(w, (k = { v: w.placesVersion, land: w.landVersion, l: riverbed(w.places, w.height) }));
+  return k.l.has(i);
 }
 /** Corner of a plot of `n` cells a side that holds cell `i`, stands on a street and hardly slopes. -1 when there is none. */
 export function plotAt(w: World, c: City, i: number, n: number, taken: (i: number) => boolean): number {
@@ -101,14 +119,14 @@ export function plotAt(w: World, c: City, i: number, n: number, taken: (i: numbe
       if (l.some((j) => w.zone[j] !== z || !vacant(w, c, j) || taken(j)) || w.roadBeside(x, y, n) < 0) continue;
       const h = l.map((j) => w.height[j]),
         slope = Math.max(...h) - Math.min(...h);
-      if (slope > n + 1 || slope >= top || locks(w, c, x, y, n)) continue;
+      if (slope > n + 1 || slope >= top || locks(w, c, x, y, n) || steep(w, x, y, n)) continue;
       top = slope;
       best = idx(x, y);
     }
   return best;
 }
 /** Would this plot shut a neighbour, or waiting land, away from every street? */
-function locks(w: World, c: City, x: number, y: number, n: number): boolean {
+export function locks(w: World, c: City, x: number, y: number, n: number): boolean {
   const inside = (i: number) => cx(i) >= x && cx(i) < x + n && cy(i) >= y && cy(i) < y + n;
   for (let k = -1; k <= n; k++)
     for (const [a, b] of [
@@ -195,7 +213,7 @@ export function paveEstates(w: World, c: City) {
     for (const j of l)
       for (const d of [1, -1, MAP, -MAP]) {
         const b = w.buildings.get(w.at[j + d]);
-        if (b && !b.dead && (b.type === 'res' || b.type === 'com')) homes.add(b.id);
+        if (b && !b.dead && (b.type === 'res' || b.type === 'com' || b.type === 'off')) homes.add(b.id);
       }
     // A long lane to a lone farm stays what it is.
     if (homes.size < ESTATE || homes.size * 3 < l.length) continue;
@@ -215,7 +233,7 @@ export function stranded(w: World, c: City) {
   for (const b of [...w.buildings.values()]) {
     if (b.city !== c.id || b.dead || b.keep || b.road >= 0) continue;
     // Whoever lives in a cabin chose it for that: they walk there.
-    if (b.type !== 'res' && b.type !== 'com' && b.type !== 'ind') continue;
+    if (b.type !== 'res' && b.type !== 'com' && b.type !== 'off' && b.type !== 'ind') continue;
     if (rescueTrack(w, c, b)) continue;
     b.cut = (b.cut ?? 0) + 1;
     if (b.cut < CUT_OFF) continue;

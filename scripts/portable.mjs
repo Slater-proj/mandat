@@ -14,7 +14,7 @@ if (fs.existsSync(out)) {
 fs.mkdirSync(to('scripts'), { recursive: true });
 fs.cpSync(from('packages/server/dist'), to('server'), { recursive: true });
 fs.cpSync(from('packages/client/dist'), to('web'), { recursive: true });
-fs.copyFileSync(from('scripts/start.mjs'), to('scripts/start.mjs'));
+for (const f of ['scripts/start.mjs', 'scripts/speech.mjs']) fs.copyFileSync(from(f), to(f));
 fs.copyFileSync(process.execPath, to(path.basename(process.execPath)));
 fs.writeFileSync(to('package.json'), '{ "type": "module" }\n');
 if (process.platform === 'win32') {

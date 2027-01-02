@@ -6,6 +6,7 @@ import { CRISES, openCrisis } from '../src/sim/crises.ts';
 import { step } from '../src/sim/engine.ts';
 import { impeach } from '../src/sim/politics.ts';
 import { reflect, shift } from '../src/sim/views.ts';
+import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer, YEAR } from './helpers.ts';
 
 const grown = () => {
@@ -29,6 +30,27 @@ describe('vie politique', () => {
       expect(p.city).toBe(wins ? 0 : -1);
       expect(c.electionDay).toBeGreaterThan(w.day + 50);
     }
+  });
+  it('un maire qui a promis de baisser les impôts le fait, tant que la caisse le permet', () => {
+    // How many days until the rate is down, `days` at most.
+    const town = serialize(grown().w);
+    const wait = (promises: string[], days: number) => {
+      const w = deserialize(town),
+        c = w.cities.find((q) => q.founded && !q.player)!;
+      c.promises = promises;
+      c.electionDay = w.day + 90;
+      c.taxes.income = 11;
+      let d = 0;
+      while (d < days && c.taxes.income > 8) {
+        c.money = 20000;
+        run(w, 1);
+        d++;
+      }
+      return d;
+    };
+    const kept = wait(['lowTaxes'], 48);
+    expect(kept).toBeLessThan(48);
+    expect(wait([], kept)).toBe(kept);
   });
   it('un maire travaille à la mairie, en semaine et en journée, et rend son bureau en partant', () => {
     const { w } = grown(),

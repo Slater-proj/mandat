@@ -1,5 +1,6 @@
+import { sunHeight, sunHours } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { along, awake, lean, mostly, phase, sunHeight, sunHours, turning } from '../src/view/almanac.ts';
+import { along, awake, lean, mostly, phase, turning } from '../src/view/almanac.ts';
 
 describe('le passage du temps', () => {
   it('une saison glisse vers la suivante sans aucun saut', () => {

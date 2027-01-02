@@ -1,5 +1,6 @@
+import type { Wear } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { FLEET, vehicle, vehicleOf } from '../src/view/fleet.ts';
+import { FLEET, hueOf, vehicle, vehicleOf } from '../src/view/fleet.ts';
 import { CARS } from '../src/view/gaits.ts';
 import { footOf } from '../src/view/hulls.ts';
 import { moto as afoot } from '../src/view/twowheels.ts';
@@ -38,15 +39,47 @@ describe('véhicules', () => {
       expect(Math.min(front, back), k).toBeGreaterThan(moto.wide + 0.006);
     }
   });
+  it('chacun conduit ce qui lui ressemble', () => {
+    const share = (kinds: string[], who: Partial<Wear>) => {
+      let n = 0;
+      for (let i = 0; i < 1000; i++)
+        if (kinds.includes(vehicleOf(i / 1000, { woman: false, age: 2, garb: 'plain', means: 1, ...who }))) n++;
+      return n / 10;
+    };
+    expect(share(['grand', 'sport'], { means: 0 })).toBe(0);
+    expect(share(['grand', 'sport'], { means: 2 })).toBeGreaterThan(20);
+    // A family fills its car.
+    const roomy = ['mpv', 'estate', 'suv', 'camper'];
+    expect(share(roomy, { brood: true })).toBeGreaterThan(65);
+    expect(share(roomy, { brood: true })).toBeGreaterThan(share(roomy, {}) * 1.7);
+    expect(share(['sport'], { brood: true, means: 2 })).toBe(0);
+    expect(share(['pickup'], { garb: 'farmer' })).toBeGreaterThan(30);
+    expect(share(['crafts'], { garb: 'worker' })).toBeCloseTo(16, 0);
+    expect(share(['parcel'], { garb: 'apron' })).toBeCloseTo(18, 0);
+    expect(share(['crafts', 'parcel'], { garb: 'suit' })).toBe(0);
+    expect(hueOf('crafts', 0.5, { woman: false, age: 2, garb: 'worker', means: 1 })).toMatch(/^#/);
+  });
   it('le parc est varié, et chacun garde le même véhicule', () => {
     const n = new Map<string, number>();
     for (let i = 0; i < 1000; i++) n.set(vehicleOf(i / 1000), (n.get(vehicleOf(i / 1000)) ?? 0) + 1);
     // Lorries belong to companies and patrol cars to the town: no citizen owns one.
     expect([...n.keys()].sort()).toEqual(
       FLEET.filter(
-        (k) => !['lorry', 'tipper', 'tanker', 'logger', 'carrier', 'mixer', 'flatbed', 'police'].includes(k),
+        (k) =>
+          ![
+            'lorry',
+            'tipper',
+            'tanker',
+            'logger',
+            'carrier',
+            'mixer',
+            'flatbed',
+            'police',
+            'crafts',
+            'parcel',
+          ].includes(k),
       ).sort(),
     );
-    for (const [k, v] of n) expect(v, k).toBeLessThan(300);
+    for (const [k, v] of n) expect(v, k).toBeLessThan(200);
   });
 });

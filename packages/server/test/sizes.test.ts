@@ -17,9 +17,10 @@ describe('taille de la carte', () => {
           for (const b of w.sites.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(40);
         }
         expect(new Set(w.cities.map((c) => c.name)).size).toBe(s.towns);
-        for (let t = 0; t < 40; t++) step(w, { present: () => false });
+        // Twelve towns do not need forty steps to show that they live.
+        for (let t = 0; t < (s.side > 256 ? 8 : 40); t++) step(w, { present: () => false });
       }
-  }, 90000);
+  }, 240000);
   it('relit une partie d’une autre taille que celle en cours', () => {
     const big = createWorld(5, 208);
     for (let t = 0; t < 300; t++) step(big, { present: () => false });

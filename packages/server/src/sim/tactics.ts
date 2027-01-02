@@ -9,7 +9,7 @@
  * Losers also study those who beat them. No player needs to be there.
  */
 import { type BType, BUILDINGS, cx, cy, idx, MAP, POSTURE_KEYS, type Posture, TOWERS, UNITS } from '@mandat/shared';
-import { cell, d2, enemyOf, fullHp, hall, isLand, side, unitsOf } from './battle.ts';
+import { campaign, cell, d2, enemyOf, fullHp, hall, isLand, side, unitsOf } from './battle.ts';
 import { quarters } from './garrison.ts';
 import { clamp, Rng } from './rng.ts';
 import { DRILLED } from './tactics-weights.ts';
@@ -123,7 +123,7 @@ export function survey(w: World, k: War, c: City): number[] {
     k.fatigue[1 - s] / 60 - 0.5,
     mine ? sum(far) / mine : 0,
     them.length ? them.filter((u) => u.k === 'rocket' || u.k === 'aa').length / them.length : 0,
-    Math.min(1, (w.day - k.start) / 25),
+    Math.min(1, Math.floor(campaign(w, k)) / 25),
     s ? -1 : 1,
     k.siege[s] / 4,
     k.siege[1 - s] / 4,
@@ -165,10 +165,12 @@ function assembly(w: World, c: City, F: City): number {
 const GUT = 0.25;
 /** Headquarters at work: a new posture for each side when it is time. */
 export function command(w: World, k: War) {
-  if ((w.beat + k.id) % LOOK) return;
+  // One staff now, the other half a watch later: the town never waits for both.
+  const due = [k.a, k.b].filter((_, s) => (w.beat + k.id + s * (LOOK / 2)) % LOOK === 0);
+  if (!due.length) return;
   const meet = [k.a, k.b].map((id) => assembly(w, w.cities[id], w.cities[enemyOf(k, id)])) as [number, number],
     spots = meet.map((i) => ({ x: cx(i), y: cy(i) })) as Table['meet'];
-  for (const id of [k.a, k.b]) {
+  for (const id of due) {
     const c = w.cities[id],
       g = c.general,
       F = w.cities[enemyOf(k, id)];

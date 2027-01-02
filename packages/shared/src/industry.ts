@@ -274,6 +274,11 @@ export const WRATHS = {
     warn: 2,
   },
   deluge: { name: 'Déluge', desc: 'Des jours de pluie. Les quartiers bas ont de l’eau jusqu’aux fenêtres.', warn: 2 },
+  meteor: {
+    name: 'Météorite',
+    desc: 'Un rocher venu de l’espace. Dans le cercle rouge, rien ne tiendra, et le relief changera pour toujours.',
+    warn: 4,
+  },
 } as const;
 export type WrathId = keyof typeof WRATHS;
 /** What a mayor can order when the sky turns. `cut`: share of the harm avoided. */
@@ -283,7 +288,21 @@ export const MEASURES = {
     desc: 'Écoles et gymnases ouverts, rues vides.',
     perCap: 5,
     cut: 0.7,
-    on: ['hurricane', 'tornado', 'deluge'],
+    on: ['hurricane', 'tornado', 'deluge', 'meteor'],
+  },
+  evacuate: {
+    name: 'Évacuer le cercle rouge',
+    desc: 'Cars et trains vident tout ce qui est visé.',
+    perCap: 12,
+    cut: 0.93,
+    on: ['meteor'],
+  },
+  deflect: {
+    name: 'Envoyer une fusée la dévier',
+    desc: 'Une chance sur deux, davantage avec chaque vol déjà réussi. Il faut avoir lancé un satellite.',
+    perCap: 40,
+    cut: 1,
+    on: ['meteor'],
   },
   secure: {
     name: 'Consolider les bâtiments',

@@ -14,6 +14,8 @@ import {
   cy,
   DAYS_PER_YEAR,
   fallsOf,
+  filled,
+  headrace,
   idx,
   inMap,
   isCarPark,
@@ -30,6 +32,7 @@ import {
   NET_KEYS,
   NETS,
   outlookOf,
+  PICKY,
   POLICIES,
   purseDef,
   slopeMax,
@@ -39,23 +42,26 @@ import {
 import { forge } from './atom.ts';
 import { beachOf } from './beach.ts';
 import { foreman } from './builders.ts';
-import { gust } from './city.ts';
-import { annex, apply, siteIssue } from './commands.ts';
+import { annex, apply, siteIssue, toShow } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
 import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
+import { expropriation } from './estate.ts';
 import { maintain } from './evolve.ts';
+import { unsafe } from './files.ts';
 import { revenue } from './finance.ts';
 import { dreamOfHeights, ofHamlet } from './hamlets.ts';
 import { taste } from './heritage.ts';
-import { sealed } from './levers.ts';
+import { lever, nestEgg, sealed, vital } from './levers.ts';
 import { conserve } from './listing.ts';
-import { largest, plotsFor } from './lots.ts';
+import { largest, plotsFor, steep } from './lots.ts';
 import { legacy } from './marvels.ts';
 import { cellsOf, type Deposit, veinUnder } from './minerals.ts';
 import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
+import { becalmed, CALM, gust, powerOf } from './plants.ts';
+import { KEPT } from './politics.ts';
 import { grantFor, knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
 import { tend } from './ranger.ts';
@@ -88,8 +94,9 @@ const STEEP: Record<string, number> = {
   oneParty: 52,
   martial: 60,
 };
-const CALM = 0.85,
-  LARGE = 8500,
+const LARGE = 8500,
+  /** Windmills beyond which even a poor town saves for a real plant. */
+  MILLS = 7,
   /** Crime or mafia, out of a hundred, that no mayor can look away from. */
   ALARM = 42;
 const has = (w: World, c: City, t: BType) => w.of(c.id, t).length;
@@ -122,6 +129,7 @@ const TREATS = new Set<BType>(
 function comforts(w: World, c: City, plan: Plan) {
   // One treat at a time, next to the works that keep the town going.
   if (c.projects.length > 2 || c.projects.some((q) => TREATS.has(q.type)) || w.threat?.city === c.id) return;
+  if (unsafe(w, c, 'police') || unsafe(w, c, 'prison')) return;
   const P = c.pop,
     p = plan.persona,
     sight = () => scenic(w, c),
@@ -130,18 +138,18 @@ function comforts(w: World, c: City, plan: Plan) {
       ['nursery', P > 130 ? 0.8 + P / 900 : 0],
       ['library', P > 150 ? 0.8 + P / 900 : 0],
       ['cemetery', P > 180 ? 0.9 + p.tradition / 300 : 0],
-      ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
-      ['pool', P > 280 ? 0.8 + P / 1600 : 0],
+      ['stadium', filled('stadium', P) ? 0.6 + P / 1400 : 0],
+      ['pool', filled('pool', P) ? 0.8 + P / 1600 : 0],
       ['pitch', P > 170 ? 0.7 + P / 900 : 0],
-      ['gym', P > 230 ? 0.7 + P / 1300 : 0],
-      ['cinema', P > 260 ? 0.8 + P / 1500 : 0],
-      ['bowling', P > 340 ? 0.7 + P / 1800 : 0],
-      ['arcade', P > 400 ? 0.7 + P / 1900 : 0],
-      ['range', P > 460 ? 0.6 + p.security / 220 : 0],
-      ['mall', P > 560 ? 0.7 + P / 2400 - p.eco / 300 : 0],
-      ['museum', P > 380 ? 1 : 0],
-      ['zoo', P > 520 ? 1 + p.eco / 400 : 0],
-      ['fair', P > 620 ? 1 : 0],
+      ['gym', filled('gym', P) ? 0.7 + P / 1300 : 0],
+      ['cinema', filled('cinema', P) ? 0.8 + P / 1500 : 0],
+      ['bowling', filled('bowling', P) ? 0.7 + P / 1800 : 0],
+      ['arcade', filled('arcade', P) ? 0.7 + P / 1900 : 0],
+      ['range', filled('range', P) ? 0.6 + p.security / 220 : 0],
+      ['mall', filled('mall', P) ? 0.7 + P / 2400 - p.eco / 300 : 0],
+      ['museum', filled('museum', P) ? 1 : 0],
+      ['zoo', filled('zoo', P) ? 1 + p.eco / 400 : 0],
+      ['fair', filled('fair', P) ? 1 : 0],
       // A clean beach and warm summers: the neighbours would pay for that.
       ['riviera', P > 200 && (beachOf(w, c)?.q ?? 0) > 62 ? 1 + p.eco / 500 : 0],
       // A mountain at the door is a trade like another.
@@ -186,6 +194,7 @@ function whim(w: World, c: City, plan: Plan) {
     'fair',
     'museum',
   ] as BType[]);
+  if (!filled(t, c.pop)) return;
   if (lockOf(w, c, t) || c.projects.length || c.money < priceHere(w, c, t) * 1.8 + plan.reserve) return;
   if (place(w, c, t, { ...plan, later: BUILDINGS[t].cost > LARGE }))
     w.say(c.id, 'politics', `${c.mayorName} a eu une idée cette nuit : ${BUILDINGS[t].name.toLowerCase()} à ${c.name}`);
@@ -211,55 +220,93 @@ export function govern(w: World, c: City, plan: Plan) {
   // Plants under construction or being paid for count: no point in ordering the same one every morning.
   const coming = (u: 'power' | 'water') => {
     let s = 0;
+    // Panels light nobody's evening until the town knows how to keep the sun.
+    const vain = (t: BType) => u === 'power' && t === 'solar' && !knows(c, 'storage');
     for (const b of w.buildings.values())
-      if (b.city === c.id && b.ready > w.tick) s += Math.max(0, BUILDINGS[b.type][u]) * (b.type === 'wind' ? CALM : 1);
-    for (const q of c.projects) s += Math.max(0, BUILDINGS[q.type][u]);
+      if (b.city === c.id && b.ready > w.tick && !vain(b.type))
+        s += Math.max(0, BUILDINGS[b.type][u]) * (b.type === 'wind' ? CALM : 1);
+    for (const q of c.projects) if (!vain(q.type)) s += Math.max(0, BUILDINGS[q.type][u]);
     return s;
   };
   // Judged on an average day: a calm morning is no reason to buy yet another windmill.
   let lull = 0;
   for (const b of w.of(c.id, 'wind')) if (b.on) lull += BUILDINGS.wind.power * (CALM - gust(w));
-  const supply = c.power[0] + lull + coming('power'),
+  // A river plant without a river is a mistake of the past: something better is built first, then it comes down.
+  const idle = w.of(c.id, 'hydro').filter((b) => !b.listed && becalmed(w, b)),
+    idles = idle.reduce((s, b) => s + (b.on ? powerOf(w, b) : 0), 0);
+  if (idle.length && c.power[0] + lull - idles > c.power[1] * 1.2 + 30) {
+    const { x, y } = idle[0];
+    if (apply(w, c, { k: 'bulldoze', only: 'building', x0: x, y0: y, x1: x, y1: y }).ok)
+      w.say(c.id, 'politics', `${c.name} démonte une centrale hydraulique construite loin de toute rivière`, { x, y });
+  }
+  const supply = c.power[0] + lull - idles + coming('power'),
     dark = c.power[1] > 0 && supply < c.power[1] * 1.04 + 20;
   if (supply < c.power[1] * 1.25 + 45) {
-    const big: BType =
-      knows(c, 'fusion') && c.pop > 700
-        ? 'fusion'
-        : p.eco > 15
-          ? 'solar'
-          : c.gas[0] - c.gas[1] > 120
-            ? 'gasplant'
-            : 'coal';
+    // The best of what this town knows how to build: whoever waits for a gas plant out of reach ends up with fifteen windmills.
+    const kinds: BType[] = [
+        ...(knows(c, 'fusion') && c.pop > 700 ? (['fusion'] as const) : []),
+        ...(p.eco > 15 && knows(c, 'storage') ? (['solar'] as const) : []),
+        ...(c.gas[0] - c.gas[1] > 120 ? (['gasplant'] as const) : []),
+        'coal',
+        ...(knows(c, 'storage') ? (['solar'] as const) : []),
+      ],
+      big = kinds.find((t) => !lockOf(w, c, t)) ?? kinds[0];
     // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.
     // It may be paid for alongside one other site, never two power stations at once.
     // With long sites already on the list, whoever has the money pays for it at once instead of adding one more windmill.
-    const none = !c.projects.some((q) => BUILDINGS[q.type].cat === 'energy'),
-      later = { ...plan, later: c.projects.length < 2 },
-      plant = c.pop > 170 && !lockOf(w, c, big) && none && net(c) > BUILDINGS[big].cost / 30;
+    // A pump on the list is no power station, and a lone windmill does not put a real plant off.
+    const none = !c.projects.some((q) => BUILDINGS[q.type].power > 0 && q.type !== 'wind'),
+      mills = has(w, c, 'wind') + c.projects.filter((q) => q.type === 'wind').length,
+      // A dozen windmills is enough: from there on, the savings go to a real plant, unless lights are going out.
+      forest = mills >= 12,
+      later = { ...plan, later: c.projects.length < 2 || supply < c.power[1] * 1.1 },
+      plant =
+        c.pop > 170 &&
+        !lockOf(w, c, big) &&
+        none &&
+        // In the dark with a dozen windmills already, a town has nothing better to save for.
+        (net(c) > BUILDINGS[big].cost / (mills < MILLS ? 30 : forest ? 240 : 90) || (forest && dark));
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
-    } else if (dark || c.pop <= 170) place(w, c, 'wind', plan);
+    } else if (
+      (forest ? supply < c.power[1] * 0.85 : dark || c.pop <= 170) &&
+      !place(w, c, 'mill', plan) &&
+      !place(w, c, 'wind', plan) &&
+      none &&
+      supply < c.power[1] * 1.1
+    )
+      place(w, c, 'wind', { ...plan, later: true });
   }
-  if (c.water[0] + coming('water') < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
+  // A poor town pays for its pump day after day, before anything else: without it, nothing gets built.
+  const drink = c.water[0] + coming('water');
+  if (drink < c.water[1] * 1.25 + 30 && !place(w, c, 'water', plan) && drink < c.water[1] * 1.1)
+    place(w, c, 'water', { ...plan, later: true });
   orbitPlan(w, c, 1500);
   if (goal?.build === 'silo' && !c.heads && !c.forge && c.money > ATOM.cost + 2500) forge(w, c);
   const n = (t: BType) => has(w, c, t) + c.projects.filter((q) => q.type === t).length,
     P = c.pop,
     hunt = hunted(w, c),
+    /** What was promised and is not there yet comes sooner than the town alone would ask for. */
+    word = (p: string) => (c.promises.includes(p) && !KEPT[p](c) ? 1.35 : 1),
     want: [BType, number][] = [
-      ['clinic', P / 260 + (P > 45 ? 0.5 : 0)],
-      ['school', c.kids / 85 + (P > 55 ? 0.5 : 0)],
+      ['clinic', (P / 260 + (P > 45 ? 0.5 : 0)) * word('healthcare')],
+      ['school', (c.kids / 85 + (P > 55 ? 0.5 : 0)) * word('schooling')],
       ['fire', P / 420 + (P > 75 ? 0.5 : 0)],
-      ['police', P / 300 + (P > 70 ? 0.5 : 0) + c.crime / 60 + p.security / 160],
-      ['park', P / 70 + p.eco / 60],
+      // One more station where every street is already watched changes nothing: what is missing then is a cell.
+      [
+        'police',
+        (P / 300 + (P > 70 ? 0.5 : 0) + ((c.cover.police ?? 0) < 90 ? c.crime / 60 : 0) + p.security / 160) *
+          word('safety'),
+      ],
+      ['park', (P / 70 + p.eco / 60) * word('greenCity')],
       // The first one comes early, while there is still room before the town hall.
       ['square', P > 45 ? P / 330 + 0.6 : 0],
       ['plaza', P > 120 ? P / 900 + 0.6 : 0],
       ['garden', P > 260 ? P / 800 + 0.5 + p.eco / 250 : 0],
       ['esplanade', P > 650 ? 0.8 + P / 4000 : 0],
-      ['culture', P / 420 + (P > 110 ? 0.4 : 0)],
-      ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200],
-      ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250 + (P > 220 ? c.traffic / 90 : 0)],
+      ['culture', (P / 420 + (P > 110 ? 0.4 : 0)) * word('culture')],
+      ['temple', (P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200) * word('roots')],
+      ['bus', (P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250 + (P > 220 ? c.traffic / 90 : 0)) * word('transport')],
       // Drivers going round in circles ask for a car park, and downtown for one with floors.
       ['carpark', P > 160 && hunt.n > 6 ? n('carpark') + (n('carpark') < P / 160 ? Math.min(1.5, hunt.n / 16) : 0) : 0],
       ['garage', P > 520 && hunt.n > 25 ? n('garage') + (n('garage') < P / 500 ? Math.min(1.5, hunt.n / 45) : 0) : 0],
@@ -272,7 +319,7 @@ export function govern(w: World, c: City, plan: Plan) {
       ],
       // Research drives everything else: it comes before the next stadium.
       ['univ', P > 260 ? 1.7 + P / 800 : 0],
-      ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
+      ['stadium', filled('stadium', P) ? 0.6 + P / 1400 : 0],
       ['port', P > 200 ? 1 + P / 500 : 0],
       ['airport', P > 480 ? 0.9 + P / 800 : 0],
       ['farm', P > 55 ? P / 260 + 0.45 : 0],
@@ -307,12 +354,12 @@ export function govern(w: World, c: City, plan: Plan) {
   // nor without a fire engine, as soon as one house can set the next street alight. And once
   // the streets are lost, a police station and a cell come before an airport: a town can shrink under the old threshold and drown there.
   const basic = (t: BType) =>
-    !n(t) &&
-    (((t === 'school' || t === 'clinic') && P > 90) ||
-      (t === 'fire' && P > 180) ||
-      // Streets full from wall to wall: the first buses do more than any wider road.
-      (t === 'bus' && P > 380 && c.traffic > 26) ||
-      ((t === 'police' || t === 'prison') && P > 120 && c.crime > 50));
+    (!n(t) &&
+      (((t === 'school' || t === 'clinic') && P > 90) ||
+        (t === 'fire' && P > 180) ||
+        // Streets full from wall to wall: the first buses do more than any wider road.
+        (t === 'bus' && P > 380 && c.traffic > 26))) ||
+    (unsafe(w, c, t) && !c.projects.some((q) => q.type === t));
   for (const q of want) if (basic(q[0])) q[1] = Math.max(q[1], 1) + 1;
   const open = want.filter(([t]) => !lockOf(w, c, t)),
     shut = want.filter(([t, q]) => q >= 0.5 && lockOf(w, c, t)).map((q) => q[0]);
@@ -323,7 +370,10 @@ export function govern(w: World, c: City, plan: Plan) {
     const t = legacy(w, c, net(c));
     if (t && !place(w, c, t, { ...plan, later: true })) c.cool.marvel = w.day + DAYS_PER_YEAR;
   }
-  let saving = 0;
+  let saving = 0,
+    // A town hall with a thousand clerks follows more than one file a day.
+    hands = 1 + Math.floor(P / 3000);
+  const more = Math.floor(P / 2500);
   open.sort((a, b) => n(a[0]) - a[1] - (n(b[0]) - b[1]));
   for (const [t, q] of open)
     if (q - n(t) >= 0.5 && (c.cool[`site-${t}`] ?? 0) <= w.day) {
@@ -339,9 +389,16 @@ export function govern(w: World, c: City, plan: Plan) {
         // What cannot wait is paid for alongside whatever is already under way: factories always find a reason to come first.
         // A mine has its own budget (see steward.ts) and does not make a school wait.
         const under = c.projects.filter((q) => !LEASABLE.includes(q.type)).length;
-        if (under > (basic(t) ? 2 : urgent ? 1 : 0) || c.projects.some((q) => q.type === t) || net(c) < price / 130)
+        if (c.projects.some((q) => q.type === t) || net(c) < price / 130) continue;
+        if (under > (basic(t) ? 2 : urgent ? 1 : 0) + more) {
+          // The queue is full of dreams while the streets are lost: the least advanced one gives up its place, money back.
+          const dream = unsafe(w, c, t) && c.projects.filter((q) => !vital(q.type)).sort((a, b) => a.paid - b.paid)[0];
+          if (!dream || !apply(w, c, { k: 'dropProject', id: dream.id }).ok) continue;
+        }
+        if (place(w, c, t, { ...plan, later: true })) {
+          if (--hands < 1) break;
           continue;
-        if (place(w, c, t, { ...plan, later: true })) break;
+        }
         c.cool[`site-${t}`] = w.day + 12;
         continue;
       }
@@ -352,7 +409,7 @@ export function govern(w: World, c: City, plan: Plan) {
         if (!place(w, c, t, { ...plan, reserve: kept })) {
           if (c.money > price * 1.3 + kept + 1200) c.cool[`site-${t}`] = w.day + 12;
           else saving = price * 1.3;
-        }
+        } else if (--hands > 0) continue;
         break;
       }
       // Saving for what the city needs most: new districts wait, unless people have nowhere to live.
@@ -378,7 +435,7 @@ export function govern(w: World, c: City, plan: Plan) {
   if (!c.player && !saving && r.chance(0.3)) dreamOfHeights(w, c, Math.min(plan.reserve, 4000));
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
   // Extend the city when lots run short. The heart of a block has no street: nothing will ever open a door there.
-  const lots = [0, 0, 0];
+  const lots = [0, 0, 0, 0];
   for (let i = 0; i < CELLS; i++)
     if (
       w.owner[i] === c.id + 1 &&
@@ -392,7 +449,8 @@ export function govern(w: World, c: City, plan: Plan) {
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)),
     z = need.indexOf(Math.max(...need));
   // A town lives by growing: a wanted district pays for itself, so it never waits for the next public building.
-  if (need[z] > 0 && c.money > 900 + Math.min(plan.reserve, 600)) {
+  // Under a golden rule, two times in three the streets wait until the savings are there: or they never would be.
+  if (need[z] > 0 && c.money > 900 + Math.min(plan.reserve, 600) && (c.money > nestEgg(c) || r.chance(0.35))) {
     expand(w, c, z);
     // Booming towns open two sites at once.
     if (c.demand[z] > 45 && need[z] > 4 && c.money > 2500 + plan.reserve) expand(w, c, z);
@@ -409,6 +467,8 @@ export function govern(w: World, c: City, plan: Plan) {
     }
     lineBuilder(w, c, p, plan.reserve);
     unclog(w, c, plan.reserve);
+    // Something to be proud of: a prosperous town shows what it has just found.
+    if (c.money > BUILDINGS.proto.cost * 3 + plan.reserve && r.chance(0.1) && toShow(w, c)) place(w, c, 'proto', plan);
     industrialist(w, c, p, plan.reserve + saving, (t, v) =>
       t === 'rig'
         ? !!v && platform(w, c, v)
@@ -436,6 +496,14 @@ export function govern(w: World, c: City, plan: Plan) {
     } else if (c.money > 45000 && flow > 400) {
       t.income = Math.max(5 + Math.max(0, p.social / 40), t.income - 0.5);
       t.business = Math.max(6, t.business - 0.25);
+    }
+    // Their word on taxes holds for as long as the coffers do: homes pay for it rather than wages.
+    if (c.promises.includes('lowTaxes') && c.money > 1500) {
+      if (t.income > c.taxes.income && t.income > 8) t.income = Math.max(8, c.taxes.income);
+      else if (t.income > 8 && r.chance(0.4)) {
+        t.income = Math.max(8, t.income - 0.5);
+        t.property = Math.min(14, t.property + 0.25);
+      }
     }
     if (t.income !== c.taxes.income || t.business !== c.taxes.business) apply(w, c, { k: 'tax', ...t });
   }
@@ -838,7 +906,7 @@ export function outskirts(
             (bad ? near * 0.8 + Math.abs(dist - 22) * 0.8 : dist * 1.1 - Math.min(near, 14) * 0.5) +
             w.rng.range(0, 4) -
             (FRAIL.has(t) ? Math.min(60, w.nuisance[idx(x, y)]) * 0.9 : 0);
-        if (!best || score > best.score) best = { x, y, end: i, score };
+        if ((!best || score > best.score) && (isHarbour(t) || !steep(w, x, y, n))) best = { x, y, end: i, score };
       }
     return seen >= (on ? 8 : SITES);
   };
@@ -1014,6 +1082,55 @@ function neighbours(w: World, x: number, y: number, n: number) {
   return k;
 }
 /** Finds the best free spot along a connected road. */
+/**
+ * A town built up to its last plot still needs a police station: the mayor buys out one small house where the service is
+ * missed most, a ruin if there is one. Same price and same anger as when a player does it.
+ */
+function makeRoom(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
+  const d = BUILDINGS[t];
+  if (d.size > 1 || !d.service || c.pop < 260) return false;
+  const lay = w.cover[d.service];
+  let best: Building | null = null,
+    top = -1e9;
+  for (const b of w.of(c.id, 'res')) {
+    if (b.n > 1 || b.lv > 1 || b.listed || b.site || b.fire || b.road < 0 || ofHamlet(w, w.cellOf(b))) continue;
+    const s = (b.dead ? 25 : 0) - lay[w.cellOf(b)] * 0.55 - Math.hypot(b.x - c.x, b.y - c.y) * 0.3 - b.res.length * 2;
+    if (s > top) [top, best] = [s, b];
+  }
+  if (!best) return false;
+  const { x, y } = best,
+    due = best.dead ? 0 : expropriation(w, best) * lever(c, 'seize');
+  if (c.money < due + 200 + (plan.later ? 0 : priceHere(w, c, t) + plan.reserve)) return false;
+  if (!apply(w, c, { k: 'bulldoze', only: 'building', x0: x, y0: y, x1: x, y1: y }).ok) return false;
+  return apply(w, c, { k: 'build', type: t, x, y, plan: plan.later }).ok;
+}
+/** Megawatts from which a fall beats a windmill. */
+const WORTH = 40;
+/** The best fall of its own land next to a street, or -1. */
+function fallFor(w: World, c: City): number {
+  const seen = new Set<number>(),
+    kept = staked(w, c);
+  let best = WORTH - 1,
+    at = -1;
+  for (const p of w.places) {
+    if (!p.line) continue;
+    for (let k = 0; k + 1 < p.line.length; k += 2)
+      for (let b = -1; b <= 1; b++)
+        for (let a = -1; a <= 1; a++) {
+          const [x, y] = [Math.round(p.line[k]) + a, Math.round(p.line[k + 1]) + b];
+          if (!inMap(x, y)) continue;
+          const i = idx(x, y);
+          if (seen.has(i)) continue;
+          seen.add(i);
+          if (w.owner[i] !== c.id + 1 || kept.has(i) || w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.isWater(i))
+            continue;
+          if (taken(w.span[i]) || w.roadBeside(x, y, 1) < 0) continue;
+          const mw = headrace(w.places, w.height, x, y)?.mw ?? 0;
+          if (mw > best && !siteIssue(w, c, 'mill', x, y)) [best, at] = [mw, i];
+        }
+  }
+  return at;
+}
 export function place(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
   const d = BUILDINGS[t];
   if (lockOf(w, c, t)) return false;
@@ -1028,11 +1145,15 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         .sort((a, b) => a[1] - b[1]);
     for (const [v] of l.slice(0, 3)) if (outskirts(w, c, t, plan, v)) return true;
   }
+  if (t === 'mill') {
+    const at = fallFor(w, c);
+    return at >= 0 && apply(w, c, { k: 'build', type: t, x: cx(at), y: cy(at), plan: plan.later }).ok;
+  }
   if (d.size > 2 && !isGreen(t)) {
     if (outskirts(w, c, t, plan)) return true;
     // No desert within reach: closer, and too bad for those who sleep there.
     if (t === 'spaceport' && outskirts(w, c, t, { ...plan, near: true })) return true;
-    if (d.shore || d.minH || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;
+    if (d.shore || d.minH || PICKY.has(t) || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;
     return false;
   }
   const comp = w.roads.components(),
@@ -1068,7 +1189,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         )
       )
         continue;
-      if ((d.shore || d.minH || t === 'lumber' || t === 'ski') && siteIssue(w, c, t, x, y)) continue;
+      if ((d.shore || d.minH || PICKY.has(t) || t === 'lumber' || t === 'ski') && siteIssue(w, c, t, x, y)) continue;
       if (t === 'lookout' && !outlookOf(falls, x, y, d.size)) continue;
       const h = f.map((i) => w.height[i]);
       if (Math.max(...h) - Math.min(...h) > slopeMax(d.size)) continue;
@@ -1094,7 +1215,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
       s += w.rng.range(0, 6);
       // Looking for a way through the hills takes time: only for a plot that would be chosen.
       if (t === 'trail' && (s <= best || ++tried > 15 || siteIssue(w, c, t, x, y))) continue;
-      if (s > best) {
+      if (s > best && !steep(w, x, y, d.size)) {
         best = s;
         bx = x;
         by = y;
@@ -1103,10 +1224,11 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
   // No square is worth having in the middle of nowhere.
   if (bx < 0 && isGreen(t)) return false;
   if (bx < 0 && (d.shore || d.size > 1) && outskirts(w, c, t, plan)) return true;
-  if (bx < 0 && (d.shore || d.minH || t === 'lumber' || t === 'lookout' || t === 'trail')) {
+  if (bx < 0 && (d.shore || d.minH || PICKY.has(t) || t === 'lumber' || t === 'lookout' || t === 'trail')) {
     c.lessons[t] = 0.6;
     return false;
   }
+  if (bx < 0 && makeRoom(w, c, t, plan)) return true;
   if (bx < 0) {
     expand(w, c, dirty ? 2 : 0, true);
     return false;
@@ -1240,7 +1362,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
   ])
     apply(w, c, {
       k: 'road',
-      level: (bi === 0 && a === e && a === c.x) || (b === f && b === c.y) ? 2 : 1,
+      level: (a === e && a === c.x) || (b === f && b === c.y) ? 2 : 1,
       x0: a,
       y0: b,
       x1: e,

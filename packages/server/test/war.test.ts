@@ -1,8 +1,9 @@
-import { BUILDINGS, idx } from '@mandat/shared';
+import { BUILDINGS, idx, ROUNDS } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cityDTO } from '../src/dto.ts';
 import { detonate } from '../src/sim/atom.ts';
 import { apply } from '../src/sim/commands.ts';
+import { step } from '../src/sim/engine.ts';
 import {
   atWar,
   boom,
@@ -12,6 +13,8 @@ import {
   might,
   order,
   recruit,
+  review,
+  round,
   unitCost,
   unitsOf,
   warTick,
@@ -24,7 +27,7 @@ beforeAll(() => {
   const { w } = withPlayer(42);
   run(w, 70);
   base = serialize(w);
-}, 60000);
+});
 /** Two cities face to face, with bases placed from the start. */
 function front(mine: number, theirs: number) {
   const w = deserialize(base),
@@ -90,14 +93,58 @@ describe('war', () => {
     for (const q of w.of(1, 'barracks')) w.removeBuilding(q);
     expect(apply(w, a, { k: 'war', city: 1, goal: 'tribute' }, p).ok).toBe(true);
     apply(w, a, { k: 'stance', v: 'attack' }, p);
+    // Everybody marches and nobody keeps the house: a few volunteers left behind them could take it meanwhile.
+    for (const u of unitsOf(w, 1).slice(2)) w.units.delete(u.id);
     let d = 0;
     while (atWar(w, 0) && d++ < 70) run(w, 1);
-    expect(d).toBeGreaterThan(3);
-    expect(d).toBeLessThan(65);
-    expect(w.news.filter((n) => n.kind === 'war').at(-1)?.text).toContain(`${a.name} l’emporte`);
+    // A campaign: a few days, neither an hour nor a season.
+    expect(d).toBeGreaterThan(0);
+    expect(d).toBeLessThan(8);
+    // Foreign powers make war news of their own.
+    expect(w.news.some((n) => n.kind === 'war' && n.text.includes(`${a.name} l’emporte`))).toBe(true);
     expect(w.of(1, 'hall')).toHaveLength(1);
     expect(b.truce).toBeGreaterThan(w.day);
     healthy(w);
+  });
+  it('la guerre suit l’horloge de la ville : autant d’échanges par tick à ×1 qu’à ×16', () => {
+    const { w, a, b } = front(6, 6);
+    declareWar(w, a, b, 'tribute');
+    step(w, { present: () => false });
+    expect(w.beat % ROUNDS).toBe(0);
+    // Slow: the server plays a few rounds while the tick lasts. Fast: the tick plays them all.
+    for (const early of [0, 4, 9]) {
+      const from = w.beat;
+      for (let n = 0; n < early; n++) round(w);
+      step(w, { present: () => false });
+      expect(w.beat - from).toBe(ROUNDS);
+    }
+    // At peace nobody fights, and the count stays right.
+    w.wars = [];
+    w.units.clear();
+    const from = w.beat;
+    step(w, { present: () => false });
+    expect(w.beat - from).toBe(ROUNDS);
+  });
+  it('une poignée de volontaires ne prend pas une ville dont l’armée est intacte', () => {
+    const { w, a, b } = front(16, 1),
+      H = w.of(0, 'hall')[0],
+      far = w.of(1, 'hall')[0];
+    declareWar(w, b, a, 'tribute');
+    // However many the town could call up, four of them went.
+    for (const u of unitsOf(w, 1).slice(4)) w.units.delete(u.id);
+    const k = w.wars[0],
+      s = k.a === 1 ? 0 : 1,
+      ring = () => {
+        for (const u of unitsOf(w, 0)) Object.assign(u, { x: far.x, y: far.y });
+        for (const u of unitsOf(w, 1)) Object.assign(u, { x: H.x + 2, y: H.y + 2 });
+        review(w);
+      };
+    ring();
+    expect(k.siege[s]).toBe(0);
+    // Once that army has melted away, the same few hold the square.
+    for (const u of unitsOf(w, 0).slice(3)) w.units.delete(u.id);
+    ring();
+    expect(k.siege[s]).toBe(1);
   });
   it('une bombe creuse le sol, casse le mur et les bâtiments, jamais la mairie', () => {
     const { w, b } = front(0, 0),

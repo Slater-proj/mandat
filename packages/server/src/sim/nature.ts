@@ -30,9 +30,9 @@ const NEXT: Partial<Record<Weather, Partial<Record<Weather, number>>>> = {
   hail: { rain: 2, clear: 1.5, heatwave: 0, coldsnap: 0, fog: 0.2, hail: 0 },
   wind: { clear: 1.6, rain: 1.6, storm: 1.4, hail: 0.3, fog: 0, wind: 0.1 },
   fog: { clear: 2.2, cloudy: 1.4, storm: 0, hail: 0, wind: 0.4, fog: 0 },
-  snow: { coldsnap: 2.2, clear: 1.4, cloudy: 1.2, snow: 0.3, rain: 0.4, storm: 0, hail: 0 },
-  coldsnap: { clear: 2, snow: 1.6, rain: 0.1, drizzle: 0.2, storm: 0, hail: 0, fog: 1.4, coldsnap: 0.1 },
-  heatwave: { storm: 5, hail: 3, clear: 1.6, rain: 0.8, heatwave: 0.1, fog: 0 },
+  snow: { heatwave: 0, coldsnap: 2.2, clear: 1.4, cloudy: 1.2, snow: 0.3, rain: 0.4, storm: 0, hail: 0 },
+  coldsnap: { heatwave: 0, clear: 2, snow: 1.6, rain: 0.1, drizzle: 0.2, storm: 0, hail: 0, fog: 1.4, coldsnap: 0.1 },
+  heatwave: { storm: 5, hail: 3, clear: 1.6, rain: 0.8, heatwave: 0.1, fog: 0, snow: 0, coldsnap: 0 },
 };
 /** Shortest and longest spell, in hours. */
 const SPELL: Record<Weather, [number, number]> = {

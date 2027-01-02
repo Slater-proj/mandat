@@ -5,6 +5,7 @@ export type BType =
   | MarvelId
   | 'res'
   | 'com'
+  | 'off'
   | 'ind'
   | 'hall'
   | 'coal'
@@ -66,6 +67,7 @@ export type BType =
   | 'biogas'
   | 'gasplant'
   | 'hydro'
+  | 'mill'
   | 'sewer'
   | 'station'
   | 'intl'
@@ -75,6 +77,7 @@ export type BType =
   | 'arch'
   | 'glasshouse'
   | 'observatory'
+  | 'proto'
   | 'lighthouse'
   | 'memorial'
   | 'library'
@@ -157,6 +160,11 @@ export const BUILDINGS: Record<BType, BDef> = {
     desc: 'Maison, immeuble puis tour selon la demande.',
   }),
   com: b('Commerce', 'zone', 1, 0, 0, [3, 7, 15], { desc: 'Boutiques, cafés et bureaux ouverts par des habitants.' }),
+  off: b('Bureaux', 'zone', 1, 0, 0, [6, 14, 30], {
+    edu: 1,
+    power: -3,
+    desc: 'Banques, études, agences et studios : des emplois calmes et bien payés, pour qui a fait des études.',
+  }),
   ind: b('Industrie', 'zone', 1, 0, 0, [6, 11, 18], {
     power: -4,
     water: -3,
@@ -167,19 +175,19 @@ export const BUILDINGS: Record<BType, BDef> = {
   coal: b('Centrale thermique', 'energy', 4, 9000, 90, [10], {
     power: 420,
     pollution: 22,
-    desc: '420 MW, très polluante. Brûle du charbon chaque jour : le vôtre, ou celui du marché.',
+    desc: '420 kW, très polluante. Brûle du charbon chaque jour : le vôtre, ou celui du marché.',
   }),
   wind: b('Éolienne', 'energy', 1, 3200, 25, [1], {
     power: 70,
     water: 0,
     edu: 1,
-    desc: '70 MW propres. Production variable selon le vent.',
+    desc: '70 kW propres. Production variable selon le vent.',
   }),
   solar: b('Parc solaire', 'energy', 4, 11000, 55, [3], {
     power: 190,
     water: 0,
     edu: 1,
-    desc: '190 MW propres, moins en hiver.',
+    desc: '190 kW propres en plein jour, moins en hiver. Rien la nuit, sauf avec le stockage géant.',
   }),
   water: b('Station de pompage', 'energy', 1, 3500, 50, [3], {
     water: 330,
@@ -273,7 +281,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: -2,
     desc: 'La place où toute la ville se retrouve, devant sa mairie. Sol, plantes et monument au choix.',
   }),
-  stadium: b('Stade', 'leisure', 4, 12000, 190, [24], {
+  stadium: b('Stade', 'leisure', 8, 12000, 190, [24], {
     service: 'leisure',
     radius: 26,
     desc: 'Sport, concerts et fierté locale. Une petite ville à lui seul.',
@@ -293,7 +301,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: 1400,
     edu: 3,
     tech: 'fusion',
-    desc: '1 400 MW sans fumée. L’aboutissement d’une longue recherche.',
+    desc: '1 400 kW sans fumée. L’aboutissement d’une longue recherche.',
   }),
   mine: b('Mine à ciel ouvert', 'economy', 5, 8000, 60, [16], {
     power: -8,
@@ -307,7 +315,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     shore: true,
     desc: 'Un quai de 110 mètres en eau profonde : cargos sous les portiques, ferries, bateaux de pêche. Se bâtit sur le rivage, en partie gagné sur l’eau.',
   }),
-  airport: b('Aéroport régional', 'economy', 8, 32000, 260, [16], {
+  airport: b('Aéroport régional', 'economy', 12, 32000, 260, [16], {
     power: -9,
     pollution: 5,
     edu: 1,
@@ -371,7 +379,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     tech: 'atom',
     desc: 'Fabrique et garde deux ogives. Les voisins hésitent à vous attaquer, et vous évitent.',
   }),
-  spaceport: b('Centre spatial', 'economy', 8, 58000, 420, [26], {
+  spaceport: b('Centre spatial', 'economy', 12, 58000, 420, [26], {
     power: -24,
     edu: 3,
     desc: 'Essaie des moteurs, assemble des fusées et les lance. Dix missions, du banc d’essai à l’Arche.',
@@ -503,14 +511,19 @@ export const BUILDINGS: Record<BType, BDef> = {
     gas: -110,
     pollution: 8,
     edu: 1,
-    desc: '340 MW, trois fois moins de fumée que le charbon. S’arrête sans gaz.',
+    desc: '340 kW, trois fois moins de fumée que le charbon. S’arrête sans gaz.',
   }),
-  hydro: b('Barrage au fil de l’eau', 'energy', 3, 16000, 90, [5], {
+  hydro: b('Centrale au fil de l’eau', 'energy', 3, 16000, 90, [5], {
     power: 260,
     water: 0,
-    shore: true,
     edu: 1,
-    desc: '260 MW propres. Produit plus après la pluie, moins en pleine sécheresse. Au bord de l’eau.',
+    desc: 'Dévie une partie d’une rivière vers trois turbines, et la lui rend plus bas : 230 à 340 kW propres selon le débit. Plus après la pluie, moins en pleine sécheresse. Se bâtit le long d’une rivière.',
+  }),
+  mill: b('Petite centrale hydraulique', 'energy', 1, 4200, 30, [1], {
+    power: 45,
+    water: 0,
+    edu: 1,
+    desc: 'Capte un ruisseau en amont et le fait descendre dans un tuyau : plus la chute est haute et le débit fort, plus elle produit. Au bord d’un torrent ou d’une cascade.',
   }),
   sewer: b('Station d’épuration', 'services', 2, 5600, 85, [5], {
     power: -5,
@@ -524,7 +537,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -6,
     desc: 'Pose des rails jusqu’à une autre gare ou jusqu’au bord de la carte : des trains circulent, des voyageurs arrivent.',
   }),
-  intl: b('Aéroport international', 'economy', 12, 84000, 640, [48], {
+  intl: b('Aéroport international', 'economy', 18, 84000, 640, [48], {
     power: -30,
     water: -8,
     pollution: 7,
@@ -573,14 +586,22 @@ export const BUILDINGS: Record<BType, BDef> = {
     radius: 26,
     power: -2,
     water: 0,
-    desc: 'Une coupole tournée vers les étoiles. Les nuits claires, on y fait la queue.',
+    desc: 'Une coupole tournée vers les étoiles. Les nuits claires, on y fait la queue. À bâtir à l’écart des lumières de la ville.',
   }),
   lighthouse: b('Phare', 'wonder', 1, 7000, 25, [0], {
     service: 'leisure',
     radius: 18,
     power: -3,
     water: 0,
-    desc: 'Même loin de la mer, il rassure. Son faisceau balaie la ville toute la nuit.',
+    desc: 'Guide les bateaux et rassure les terriens : son faisceau balaie la ville toute la nuit. Se dresse au bord de la mer.',
+  }),
+  // One for each far discovery, see proto.ts.
+  proto: b('Prototype', 'wonder', 1, 6500, 20, [0], {
+    service: 'leisure',
+    radius: 14,
+    power: -2,
+    water: 0,
+    desc: 'La dernière découverte de la ville, exposée en pleine rue. Une par découverte « Au-delà », et jamais deux pareilles.',
   }),
   memorial: b('Mémorial Vauclair', 'wonder', 1, 3000, 5, [0], {
     service: 'faith',
@@ -711,7 +732,7 @@ export const BUILDINGS: Record<BType, BDef> = {
   ...marvelDefs(),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];
-export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall', 'cabin'].includes(t));
+export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'off', 'ind', 'hall', 'cabin'].includes(t));
 export const RES_NAMES = ['Maison', 'Immeuble', 'Tour d’habitation'];
 export const COM_NAMES = ['Boutique', 'Galerie marchande', 'Immeuble de bureaux'];
 export const IND_NAMES = ['Atelier', 'Usine', 'Complexe industriel'];
@@ -754,13 +775,35 @@ export const ROADWORKS = [
 ] as const;
 export type Roadworks = 0 | 1 | 2;
 /** Vehicles a cell absorbs before it jams, and time needed to cross it (a street is 1). */
+/**
+ * Places under the building, reached by a ramp from the street, where more people come than its ground could ever hold:
+ * about one for three visitors at the busiest hour. For a plot of the usual size.
+ */
+export const BURIED: Partial<Record<BType, number>> = {
+  ...{ stadium: 160, mall: 120, hospital: 60, univ: 60, station: 80, airport: 80, intl: 300, fair: 120, zoo: 80 },
+  ...{ cinema: 40, bowling: 24, arcade: 16, gym: 16, pool: 30, museum: 40, market: 40, sports: 20, hall: 20 },
+  ...{ courthouse: 20, school: 12, exchange: 30, opera: 140, louvre: 120, marina: 160, eiffel: 80, atomium: 60 },
+  ...{ empire: 120, chrysler: 120, burj: 180, petronas: 180, shard: 120, shanghai: 160, flatiron: 30 },
+  ...{ cntower: 60, colosseum: 60, bosco: 60 },
+};
+/** Places marked on the ground of each facility, and of a plot of `n` cells a side: see lots.test.ts, which counts them. */
+export const MARKED: Partial<Record<BType, number>> = {
+  ...{ stadium: 32, fusion: 4, mine: 6, port: 22, airport: 38, navy: 9, spaceport: 50, refinery: 6, chipworks: 3 },
+  ...{ hospital: 4, rescue: 17, gasplant: 5, intl: 248, pitch: 3, mall: 30, ski: 9, lookout: 4, riviera: 6 },
+};
+export const MARKED_ZONE: Partial<Record<BType, readonly number[]>> = {
+  res: [0, 0, 8, 14, 19, 19, 30, 30, 42],
+  com: [0, 0, 5, 5, 18, 18, 87, 87, 202],
+  off: [0, 0, 5, 5, 18, 18, 87, 87, 202],
+  ind: [0, 0, 4, 6, 8, 8, 13, 13, 17],
+};
 /** Places in each kind of car park. */
 export const CAR_PARKS: Partial<Record<BType, number>> = { carpark: 20, garage: 140 };
 export const isCarPark = (t: BType) => t in CAR_PARKS;
 export const ROAD_CAPACITY = [1, 36, 90, 240];
 export const ROAD_TIME = [1, 1, 0.75, 0.5];
 export const HIGHWAY = 3;
-export const ZONES = ['', 'res', 'com', 'ind'] as const;
+export const ZONES = ['', 'res', 'com', 'ind', 'off'] as const;
 
 /** Opinion axes, from -100 to 100. */
 export const AXES = ['eco', 'security', 'social', 'tradition', 'liberty'] as const;
@@ -1235,7 +1278,12 @@ export const TECHS: Record<string, TechDef> = {
     year: 2030,
   },
   eschool: { name: 'École numérique', desc: 'Plus de jeunes obtiennent leur bac.', cost: 170, year: 2030 },
-  prefab: { name: 'Préfabrication', desc: 'Les chantiers vont 20 % plus vite.', cost: 180, year: 2031 },
+  prefab: {
+    name: 'Préfabrication',
+    desc: 'Les chantiers vont 20 % plus vite. On bâtit en bois lamellé.',
+    cost: 180,
+    year: 2031,
+  },
   signals: {
     name: 'Feux intelligents',
     desc: 'Les rues absorbent un quart de voitures en plus avant de bloquer.',
@@ -1271,7 +1319,7 @@ export const TECHS: Record<string, TechDef> = {
   },
   storage: {
     name: 'Stockage géant',
-    desc: 'Éoliennes et panneaux solaires fournissent 30 % de plus.',
+    desc: 'Des batteries gardent le soleil de midi pour la nuit : les panneaux éclairent la ville à toute heure. Éoliennes : 30 % de plus.',
     cost: 750,
     year: 2047,
   },
@@ -1286,7 +1334,7 @@ export const TECHS: Record<string, TechDef> = {
   medicine: { name: 'Médecine préventive', desc: 'On tombe deux fois moins malade.', cost: 650, year: 2045 },
   materials: {
     name: 'Matériaux vivants',
-    desc: 'Débloque le style Futur, industrie plus propre.',
+    desc: 'Débloque le style Futur et les façades plantées, industrie plus propre.',
     cost: 800,
     year: 2050,
   },
@@ -1302,7 +1350,7 @@ export const TECHS: Record<string, TechDef> = {
   fusion: { name: 'Fusion compacte', desc: 'Débloque le réacteur à fusion.', cost: 1800, year: 2070 },
   solarRoofs: {
     name: 'Tuiles solaires',
-    desc: 'Les logements produisent la moitié de leur courant. Les toits changent.',
+    desc: 'Les logements produisent la moitié de leur courant. Toits et façades en verre solaire.',
     cost: 300,
     year: 2034,
   },
@@ -1314,7 +1362,12 @@ export const TECHS: Record<string, TechDef> = {
     cost: 900,
     year: 2050,
   },
-  robotics: { name: 'Robotique souple', desc: 'Les usines produisent 50 % de plus.', cost: 850, year: 2052 },
+  robotics: {
+    name: 'Robotique souple',
+    desc: 'Les usines produisent 50 % de plus. Les murs se réparent seuls.',
+    cost: 850,
+    year: 2052,
+  },
   sentinel: {
     name: 'Forêt connectée',
     desc: 'Les feux sont repérés dès la première fumée : secours deux fois plus rapides.',
@@ -1339,7 +1392,18 @@ export const GRANTS: Partial<Record<BType, number>> = {
   intl: 0.35,
 };
 /** Works that may stand far from any street, at the end of a line or of a pipe. */
-export const REMOTE = new Set<BType>(['wind', 'solar', 'water', 'hydro', 'nest', 'turret', 'pulse', 'sam', 'radar']);
+export const REMOTE = new Set<BType>([
+  'wind',
+  'solar',
+  'water',
+  'hydro',
+  'mill',
+  'nest',
+  'turret',
+  'pulse',
+  'sam',
+  'radar',
+]);
 /** Steepest ground a site can be levelled on, in steps of height: big works start with big earthworks. */
 export const slopeMax = (size: number) => (size > 4 ? 6 : size > 2 ? 4 : 2);
 /** Price of a building for a city that already owns `owned` of them. */

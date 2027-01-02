@@ -12,6 +12,7 @@ import {
   mindOf,
   type Order,
   QUEUE,
+  ROUNDS,
   regimeAt,
   TECHS,
   UNITS,
@@ -19,13 +20,33 @@ import {
 } from '@mandat/shared';
 import { absorb, fall, scarred, tide } from './ages.ts';
 import { despair } from './atom.ts';
-import { atWar, cell, d2, enemyOf, flies, hall, hostile, isLand, isSea, mid, post, side, unitsOf } from './battle.ts';
+import {
+  atWar,
+  campaign,
+  cell,
+  d2,
+  dusk,
+  enemyOf,
+  flies,
+  hall,
+  holds,
+  hostile,
+  isLand,
+  isSea,
+  mid,
+  post,
+  side,
+  stirring,
+  unitsOf,
+  warTick,
+} from './battle.ts';
 import { release, ruleOver, subdue } from './bonds.ts';
 import { fame, learn, lockOf, mayorOf, talent, unitLock } from './crafts.ts';
 import { openCrisis, rel } from './crises.ts';
 import { closed, heldBy, isFoot, nooks, roomLeft, stepOut, vacate } from './garrison.ts';
 import { belligerence, feudOf, grudge, tale } from './heritage.ts';
 import { has, lever } from './levers.ts';
+import { patch } from './matter.ts';
 import { remember } from './people.ts';
 import { victory } from './plunder.ts';
 import { impeach } from './politics.ts';
@@ -335,6 +356,7 @@ export function declareWar(w: World, a: City, b: City, goal: Goal) {
     b: b.id,
     goal,
     start: w.day,
+    since: w.beat,
     fatigue: [0, 0],
     land: [0, 0],
     dead: [0, 0],
@@ -478,7 +500,7 @@ export function askPeace(w: World, k: War, from: City): string {
     e = edge(w, k, o.id);
   if (o.player) {
     if (k.asked > w.day) return 'Votre dernière offre attend une réponse';
-    k.asked = w.day + 4;
+    k.asked = w.day + 1;
     openCrisis(w, o, 'peace');
     return 'Offre transmise au maire adverse';
   }
@@ -505,6 +527,8 @@ export function warDaily(w: World) {
     for (let i = 0; i < c.rancor.length; i++) c.rancor[i] = Math.max(0, c.rancor[i] - 0.03); // it takes a generation to forget
     for (const b of w.buildings.values())
       if (b.city === c.id && b.hp < 100 && !b.dead && !b.fire && !atWar(w, c.id)) {
+        // Holes are closed one by one, with whatever is at hand.
+        if (b.hp < 75) patch(w, b, true);
         b.hp = Math.min(100, b.hp + 4);
         if (b.hp === 100 || w.day % 4 === 0) w.dirtyBuildings.add(b.id);
       }
@@ -513,10 +537,28 @@ export function warDaily(w: World) {
       w.units.delete(w.rng.pick(up).id);
     }
   }
+}
+/**
+ * One round of battle: a second of the players' at the usual pace. Everything a war is made of is counted in rounds: marches,
+ * shots, sieges, weariness. The town plays ROUNDS of them in a tick whatever its speed, so that the same war ends the same
+ * way at ×1, at ×16 and in a simulation without a screen.
+ */
+export function round(w: World) {
+  warTick(w);
+  if (w.wars.length && dusk(w)) review(w);
+}
+/** What is left of the rounds of this tick: the server may have played some of them already, one by one. */
+export function battle(w: World) {
+  round(w);
+  if (stirring(w)) while (w.beat % ROUNDS) round(w);
+  else w.beat = Math.ceil(w.beat / ROUNDS) * ROUNDS;
+}
+/** The day of a campaign ends: weariness, sieges, surrender. */
+export function review(w: World) {
   for (const k of [...w.wars]) {
     const A = w.cities[k.a],
       B = w.cities[k.b],
-      len = w.day - k.start;
+      len = Math.round(campaign(w, k));
     for (const [s, c] of [
       [0, A],
       [1, B],
@@ -531,8 +573,10 @@ export function warDaily(w: World) {
       const H = hall(w, o.id);
       if (!H) continue;
       const us = unitsOf(w, c.id).filter((u) => isLand(u) && u.k !== 'eng' && d2(u, H) < 5).length,
-        def = unitsOf(w, o.id).filter((u) => isLand(u) && d2(u, H) < 9).length;
-      k.siege[s] = us > 0 && us > def ? k.siege[s] + 1 : 0;
+        theirs = unitsOf(w, o.id).filter(isLand),
+        def = theirs.filter((u) => d2(u, H) < 9).length;
+      // A handful of volunteers may slip through; they do not hold a town whose army is whole.
+      k.siege[s] = holds(us, def, theirs.length) ? k.siege[s] + 1 : 0;
       if (k.siege[s] === 1) w.say(o.id, 'war', `La mairie de ${o.name} est encerclée`, { big: true, x: H.x, y: H.y });
       if (k.siege[s] >= 4) {
         endWar(w, k, c.id, 'la mairie est tombée');

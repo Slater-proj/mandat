@@ -12,6 +12,7 @@ import {
   ringAt,
   ringBusy,
   signal,
+  told,
   type Walker,
   wrap,
   yields,
@@ -168,6 +169,17 @@ describe('voies fermées', () => {
       expect(l[0].x, `départ à ${gap}`).toBeGreaterThan(7);
       expect(l[1].x).toBeLessThan(3);
     }
+  });
+  it('un agent fait passer un sens après l’autre, sans arrêter ceux qui sont déjà engagés', () => {
+    const way = (side: 0 | 1 | -1) => ({ x: 5, z: 0, half: 1, side }),
+      [east, west] = [car(3.25, 1), car(6.75, -1)];
+    expect([told(east, way(0)), told(west, way(0))]).toEqual([9, 0]);
+    expect([told(east, way(1)), told(west, way(1))]).toEqual([0, 9]);
+    expect([told(east, way(-1)), told(west, way(-1))]).toEqual([0, 0]);
+    expect(told(car(4.5, 1), way(-1))).toBe(9);
+    expect(told(car(6.5, 1), way(-1))).toBe(9);
+    // In the next street nobody looks at them.
+    expect(told({ ...east, z: 1 }, way(1))).toBe(9);
   });
   it('dans l’autre sens la voie est libre : personne ne ralentit', () => {
     expect(dodge(car(7, -1), [trench], [])).toEqual({ go: 9, to: 0 });

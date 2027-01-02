@@ -13,7 +13,11 @@ const w = createWorld(arg('seed', 42), arg('side', 160)),
   years = arg('years', 10),
   t0 = performance.now();
 for (let y = 1; y <= years; y++) {
-  for (let t = 0; t < DAYS_PER_YEAR * TICKS_PER_DAY; t++) step(w, { present: () => false });
+  for (let t = 0; t < DAYS_PER_YEAR * TICKS_PER_DAY; t++) {
+    step(w, { present: () => false });
+    // Without this, twenty years of journeys nobody collects fill the memory.
+    w.hush();
+  }
   if (y % arg('every', 1) === 0)
     console.log(
       `An ${y} — ${w.agents.size} habitants, ${w.buildings.size} bâtiments, ${((performance.now() - t0) / 1000).toFixed(1)} s`,

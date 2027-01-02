@@ -115,7 +115,7 @@ export function brawl(w: World, c: City) {
   for (const a of [...A, ...B]) {
     a.need.health = clamp(a.need.health - r.range(4, 34));
     hurt++;
-    remember(w, a, `Rixe contre ${a.gang === g.id ? h.name : g.name}`, -9);
+    remember(w, a, `Rixe contre ${a.gang === g.id ? h.name : g.name}`, -9, cell);
     if (r.chance(0.018)) {
       dead++;
       die(w, c, a, 'rixe');

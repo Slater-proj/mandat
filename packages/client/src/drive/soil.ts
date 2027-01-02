@@ -633,6 +633,7 @@ export class Soil {
       below = rest > 0 ? this.stratum(i, Math.max(0, this.was[i] - this.h[i] + this.loose[i]) + rest * 0.5) : 0;
     this.kind = bank > 0 ? ((crumbs / (1 + this.air[i])) * this.tone[i] + rest * below) / bank : 0;
     this.h[i] -= deep;
+    if (this.h[i] < this.sea) this.dry = false;
     this.loose[i] -= crumbs;
     if (rest > 0) this.tone[i] = below;
     if (this.loose[i] < 1e-6) this.loose[i] = this.air[i] = 0;
@@ -1460,8 +1461,11 @@ export class Soil {
       }
     }
   }
+  /** Nothing is wet and nothing was dug below the rivers: there is no water to reckon. */
+  private dry = false;
   /** Water finds its level: flow between neighbours, driven by the difference of surface. */
   private flow(dt: number, rain: number) {
+    if (this.dry && rain <= 0) return;
     const { water: w, fx, fz, h } = this,
       cell = D * COARSE,
       pull = (GRAVITY * dt) / cell,
@@ -1474,6 +1478,7 @@ export class Soil {
         this.pipe(fz, i, z < POOL - 1 ? i + POOL : -1, g[i], z < POOL - 1 ? g[i + POOL] : 0, pull, cell / (4 * dt));
       }
     const k = dt / cell;
+    let some = rain > 0;
     for (let z = 0; z < POOL; z++)
       for (let x = 0; x < POOL; x++) {
         const i = z * POOL + x,
@@ -1485,7 +1490,9 @@ export class Soil {
           d += Math.min((0.004 + this.sink[i] * 2) * dt, this.sea - low - d);
         else if (d) d -= Math.min(d, this.sink[i] * dt);
         w[i] = Math.max(0, d);
+        if (w[i] > 0 || low < this.sea) some = true;
       }
+    this.dry = !some;
   }
   /** Flow through one face, driven by the difference of surface and limited to what the giving side holds. */
   private pipe(f: Float32Array, i: number, j: number, gi: number, gj: number, pull: number, share: number) {

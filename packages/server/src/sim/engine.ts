@@ -2,6 +2,7 @@
 
 import {
   CELLS,
+  crowdFor,
   cultureOf,
   cx,
   cy,
@@ -12,6 +13,7 @@ import {
   MIND_IDS,
   resize,
   SITE_DAY,
+  STEEL,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
 } from '@mandat/shared';
@@ -19,6 +21,7 @@ import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
 import { bondsDaily } from './bonds.ts';
 import { buildersDaily } from './builders.ts';
+import { burnHourly } from './bunkers.ts';
 import { charterDaily } from './charter.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { apply } from './commands.ts';
@@ -30,6 +33,7 @@ import { creedLine, creedsDaily } from './creeds.ts';
 import { crimeDaily, MAFIAS } from './crime.ts';
 import { crisesDaily } from './crises.ts';
 import { debateDaily } from './debate.ts';
+import { rebuildDaily } from './densify.ts';
 import { directorDaily } from './director.ts';
 import { marketDaily } from './economy.ts';
 import { wearDaily } from './evolve.ts';
@@ -57,11 +61,13 @@ import { livesDaily, seedHermits } from './lives.ts';
 import { paveEstates, stranded } from './lots.ts';
 import { marchesDaily, marchesHourly, of as marchOf, temper } from './marches.ts';
 import { marvelsDaily } from './marvels.ts';
+import { matterDaily } from './matter.ts';
 import { handler, mediaDaily } from './media.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
 import { skyTick } from './nature.ts';
+import { sightsHourly } from './onlookers.ts';
 import { orbitDaily, orbitTick } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { pioneersDaily } from './pioneers.ts';
@@ -87,12 +93,13 @@ import { starsDaily, starsHourly } from './stars.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
-import { cartHourly, crewsOut, runsTick } from './trucks.ts';
+import { cartHourly, coalHourly, crewsOut, runsTick } from './trucks.ts';
 import { parley, unionsDaily } from './unions.ts';
 import { cityV21 } from './upgrade21.ts';
 import { cityV22 } from './upgrade22.ts';
 import { caution, steered, visionDaily } from './vision.ts';
-import { produce, warDaily, warTick } from './war.ts';
+import { battle, produce, warDaily } from './war.ts';
+import { wardsHourly } from './wards.ts';
 import { derelictDaily } from './works.ts';
 import {
   type City,
@@ -122,6 +129,8 @@ const NAMES = [
   'Saint-Florent-des-Eaux',
   'Castelnoir',
   'Aigremont',
+  'Fontgrise',
+  'Merlecombe',
 ];
 export interface EngineOpts {
   /** Is a player connected to this city? */
@@ -140,6 +149,7 @@ export function createWorld(seed: number, side = 160, kind?: Landscape, virgin =
     r = w.rng,
     names = [...r.shuffle(NAMES.slice(0, 8)), ...NAMES.slice(8)];
   w.tick = 8 * TICKS_PER_HOUR; // the world wakes up at 8 am
+  w.opts.people = crowdFor(side);
   w.sites.forEach((s, i) => {
     const c = blankCity(w, i, i ? names[i] : 'Votre ville');
     c.founded = i > 0 && !virgin;
@@ -164,6 +174,8 @@ export function blankCity(w: World, i: number, name: string): City {
     y: s.y,
     founded: false,
     linked: false,
+    matter: STEEL,
+    pinch: 0,
     player: 0,
     mayorAgent: 0,
     mayorName: 'Intérim',
@@ -203,7 +215,7 @@ export function blankCity(w: World, i: number, name: string): City {
     traffic: 0,
     power: [0, 0],
     water: [0, 0],
-    demand: [60, 10, 20],
+    demand: [60, 10, 20, 0],
     prisonCap: 0,
     prisoners: 0,
     mafia: { name: MAFIAS[i % MAFIAS.length], power: 3, pact: false },
@@ -235,7 +247,8 @@ export function blankCity(w: World, i: number, name: string): City {
     boost: 0,
     land: 0,
     buzz: 0,
-    axis: { bx: r.int(5, 9), by: r.pick([3, 3, 4, 4, 5]) },
+    // Blocks deep enough for two rows of homes back to back, with their gardens: three cells between two streets is a lane.
+    axis: { bx: r.int(6, 9), by: r.pick([4, 5, 5]) },
     ...cityV2(w.sites.length, i),
     ...cityV3(),
     ...cityV4(),
@@ -271,12 +284,14 @@ export function found(w: World, c: City, name: string, player = 0) {
   const x = c.x,
     y = c.y;
   // Streets around the hall. A neighbour's lie on its own grid, or the next block would lay a second street alongside.
-  const deep = player ? 3 : Math.max(3, c.axis.by);
+  // The two avenues of the town cross at its corner; the other two sides are streets like any other.
+  const deep = player ? 3 : c.axis.by,
+    wide = player ? 3 : c.axis.bx;
   for (let b = 0; b <= deep; b++)
-    for (let a = 0; a <= 3; a++) {
+    for (let a = 0; a <= wide; a++) {
       const i = (y + b) * MAP + x + a;
       w.height[i] = Math.max(4, w.height[i]);
-      if (!a || !b || a === 3 || b === deep) w.setRoad(i, 2);
+      if (!a || !b || a === wide || b === deep) w.setRoad(i, player || !a || !b ? 2 : 1);
     }
   for (const i of w.footprint(x + 1, y + 1, 2)) w.height[i] = Math.max(4, w.height[i]);
   w.addBuilding(c.id, 'hall', x + 1, y + 1).ready = 0;
@@ -306,9 +321,12 @@ export function step(w: World, o: EngineOpts) {
   runsTick(w);
   if (w.tick % TICKS_PER_HOUR === 0) {
     hazardsHourly(w);
+    wardsHourly(w);
     lorriesHourly(w);
     if ((w.tick / TICKS_PER_HOUR) % 24 === SITE_DAY[0]) crewsOut(w);
     cartHourly(w, (w.tick / TICKS_PER_HOUR) % 24);
+    burnHourly(w);
+    coalHourly(w, (w.tick / TICKS_PER_HOUR) % 24);
     sitesHourly(w);
     lootHourly(w);
     wrathHourly(w);
@@ -318,6 +336,7 @@ export function step(w: World, o: EngineOpts) {
     produce(w);
     marchesHourly(w);
     gatheringsHourly(w);
+    sightsHourly(w);
     starsHourly(w);
     if ((w.tick / TICKS_PER_HOUR) % 24 === LIFT_OFF) for (const c of w.cities) if (c.founded) orbitDaily(w, c);
   }
@@ -329,7 +348,7 @@ export function step(w: World, o: EngineOpts) {
     complete(w, a);
     if (w.agents.has(id)) decide(w, a);
   }
-  warTick(w);
+  battle(w);
   atomTick(w);
   orbitTick(w);
   powersTick(w);
@@ -339,6 +358,8 @@ export function step(w: World, o: EngineOpts) {
   if (w.marches.length) riotTick(w);
   speechTick(w);
   legendsTick(w, () => w.players.some(o.online ?? (() => true)));
+  // Drivers hear about jams within two hours, not the day after.
+  if (w.tick % (TICKS_PER_HOUR * 2) === 0) w.roads.watch();
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
     utilities(w);
     refreshLines(w);
@@ -376,6 +397,7 @@ const REGION: Job[] = [
     derelictDaily(w);
     wearDaily(w);
     renewalDaily(w);
+    for (const c of w.cities) if (c.founded) rebuildDaily(w, c);
     treatiesDaily(w);
     lootDaily(w);
   },
@@ -386,6 +408,7 @@ const REGION: Job[] = [
     contractsDaily(w);
     wavesDaily(w);
     warDaily(w);
+    matterDaily(w);
     exileDaily(w);
     atomDaily(w);
     powersDaily(w, o.present);

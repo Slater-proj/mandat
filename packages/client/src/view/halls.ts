@@ -9,8 +9,7 @@ import type { Kit } from './models.ts';
 const BLOOMS = ['#f4efe2', '#f2c84b', '#d9566a'];
 
 const TRIM = '#fbf5e6',
-  GLASS = '#48607a',
-  HEX = (c: Paint) => (typeof c === 'string' ? c : c[0]);
+  GLASS = '#48607a';
 /** A mast with its ball, and a cloth caught in the wind: waves that grow away from the mast, the same on both faces. */
 const flag = (k: Kit, x: number, y: number, z: number) => {
   k.cyl(x, y, z, 0.008, 0.005, 0.37, '#e4e6e6', 12).add(
@@ -571,7 +570,7 @@ export function hall(k: Kit, look: number, regime: number) {
       );
       for (const u of [-0.24, -0.08, 0.08, 0.24]) {
         m.column(u, 0.395, cz + 0.1, 0.014, 0.34, m.trim, 12);
-        k.box(u, 0.29, cz + 0.12, 0.03, 0.08, 0.08, HEX(m.trim));
+        m.scroll(on, u, 0.37, 0.026, 0.085, 0.092);
       }
       m.cornice(0, cz + 0.02, 0.52, 0.18, 0.74, 0.05, 0.03);
       m.clock(on, 0, 0.9, 0.085, 0.01);
@@ -649,7 +648,7 @@ export function hall(k: Kit, look: number, regime: number) {
         0.066,
         -0.022,
       );
-      for (const u of [-0.232, -0.078, 0.078, 0.232]) k.box(u, 0.31, cz + 0.12, 0.028, 0.076, 0.08, HEX(m.trim));
+      for (const u of [-0.232, -0.078, 0.078, 0.232]) m.scroll(on, u, 0.386, 0.024, 0.08, 0.082);
       m.cornice(0, cz, 0.5, 0.16, h + 0.02, 0.05, 0.035);
       // Pediment, with the hour in the middle of it.
       const y = h + 0.07;
@@ -826,9 +825,18 @@ function square(k: Kit, yard: number) {
       founder(k, 0, 0.256, 0.74, '#4f8a78');
       break;
     case 3:
-      for (let i = 0; i < 6; i++)
-        for (let j = 0; j < 2; j++)
-          k.box(-0.75 + i * 0.3, 0.02, 0.58 + j * 0.26, 0.27, 0.006, 0.23, (i + j) % 2 ? '#c6bca6' : '#e2dac8');
+      // A chequered floor: slabs of two metres, side by side, a thumb above the joints.
+      for (let i = 0; i < 12; i++)
+        for (let j = 0; j < 4; j++)
+          k.box(
+            -0.825 + i * 0.15,
+            0.016,
+            0.49 + j * 0.145,
+            0.1475,
+            0.0065,
+            0.1425,
+            (i + j) % 2 ? '#c6bca6' : '#e2dac8',
+          );
       for (const x of [-0.86, -0.4, 0.24, 0.64]) k.lantern(x, 0.9, 0.3, 0.028, 0.02, '#39424a', 0.9);
       break;
     case 4: {

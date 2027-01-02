@@ -6,7 +6,7 @@ import * as T from 'three';
 import { LANE, type Marks, type Pole, type Survey, wired } from '../drive/roadwork.ts';
 import { METRES } from '../drive/scale.ts';
 import { FINE, NODES, SITE, type Soil } from '../drive/soil.ts';
-import { mast, WIRES, wireAt } from './rigs.ts';
+import { mast, WIRES, wireAt } from './poles.ts';
 import { Body } from './shop.ts';
 
 /** A stake of pale wood, its head sprayed orange, sixty centimetres out of the ground. */
@@ -157,7 +157,7 @@ export class Works {
         side = Math.sign(Math.cos(p.a) * Math.cos(q.a) + Math.sin(p.a) * Math.sin(q.a)) || 1;
       for (const x of WIRES) {
         const end = (o: Pole, k: number) =>
-            new T.Vector3((x * k) / METRES, wireAt(x) / METRES, x ? 0.01 : 0)
+            new T.Vector3((x * k) / METRES, wireAt(x) / METRES, x ? 0.1 / METRES : 0)
               .applyAxisAngle(UP, o.a)
               .add(this.v3.set(o.x, o.y, o.z)),
           [A, B] = [end(p, 1), end(q, side)];

@@ -14,6 +14,7 @@ import {
   FAITHS,
   FEELINGS,
   FUNDS,
+  fleetOf,
   HELD_COST,
   HOBBIES,
   hoursOf,
@@ -34,9 +35,6 @@ import {
   starCost,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
-  UNITS_OF,
-  VEIN_KEYS,
-  VEINS,
 } from '@mandat/shared';
 import { Crosshair, MapPin, Search } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
@@ -59,7 +57,6 @@ import {
   setPanel,
   toast,
 } from '../state.ts';
-import { isFlow, isReach, tally } from '../view/beacons.ts';
 import type { View } from '../view/view.ts';
 import { TestButton } from './bench.tsx';
 import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
@@ -79,9 +76,10 @@ import { Me } from './home.tsx';
 import { Lab } from './lab.tsx';
 import { Nature, Population } from './life.tsx';
 import { Media } from './media.tsx';
-import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
+import { Charges, Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Ideas, Office } from './office.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
+import { Plant } from './plant.tsx';
 import { Spoils } from './plunder.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
@@ -92,103 +90,18 @@ import { Lend, Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Stars, starLine } from './stars.tsx';
 import { Networks, Upkeep } from './street.tsx';
+import { Takings } from './takings.tsx';
 import { Tongues } from './tongue.tsx';
 import { Twin } from './twin.tsx';
 import { Squat, Unions } from './unrest.tsx';
 import { Wheel } from './wheel.tsx';
 import { WorldPanel } from './world.tsx';
 
-export const LAYERS: [string, string][] = [
-  ['territory', 'Territoires'],
-  ['veins', 'Gisements'],
-  ['needs', 'Besoins'],
-  ['value', 'Attractivité'],
-  ['standing', 'Niveau de vie'],
-  ['price', 'Prix du terrain'],
-  ['pollution', 'Pollution'],
-  ['noise', 'Bruit'],
-  ['nuisance', 'Nuisances'],
-  ['danger', 'Insécurité'],
-  ['traffic', 'Trafic'],
-  ['rumour', 'Rumeurs'],
-  ['power', 'Électricité'],
-  ['water', 'Eau'],
-  ['gas', 'Gaz'],
-  ['underground', 'Vue en coupe'],
-  ['police', 'Police'],
-  ['fire', 'Pompiers'],
-  ['health', 'Soins'],
-  ['edu', 'Écoles'],
-  ['study', 'Université'],
-  ['green', 'Parcs'],
-  ['leisure', 'Loisirs'],
-  ['transit', 'Bus'],
-  ['faith', 'Spirituel'],
-];
-const LAYER_GROUPS: [string, (id: string) => boolean][] = [
-  ['Eau, gaz, électricité', (id) => isFlow(id) || id === 'underground'],
-  ['Zones d’action des services', isReach],
-  ['La ville', (id) => !isFlow(id) && !isReach(id) && id !== 'underground'],
-];
-/** What the colours of the current layer mean, and what the town lacks. */
-function Legend() {
-  const id = S.layerId,
-    c = myCity(),
-    flow = isFlow(id);
-  if (!flow && !isReach(id)) return null;
-  const n = c && S.layer ? tally(id, c.id) : null,
-    [made, used] = isFlow(id) && c ? c[id] : [0, 0];
-  return (
-    <>
-      <ul class="hues">
-        {(flow
-          ? [
-              ['#1f6fd0', 'Production'],
-              ['#40c4ff', 'Réseau alimenté'],
-              ['#787e86', 'Réseau vide'],
-              ['#42b670', 'Bâtiment servi'],
-              ['#f09628', 'Pas assez pour lui'],
-              ['#d8342b', 'Pas raccordé'],
-            ]
-          : [
-              ['#1f6fd0', 'Bâtiment qui rend le service'],
-              ['#1f8c64', 'Bien couvert'],
-              ['#8fd0b4', 'En limite de zone'],
-              ['#d8342b', 'Logement trop loin'],
-            ]
-        ).map(([hue, name]) => (
-          <li key={name}>
-            <i style={{ background: hue }} />
-            {name}
-          </li>
-        ))}
-      </ul>
-      {n && flow && (
-        <p class={used > made || n.lacks ? 'state off' : 'state'}>
-          {used > made
-            ? `Il manque ${nf(used - made)} sur ${nf(used)} : construisez de quoi produire.`
-            : n.lacks
-              ? `Assez pour tous, mais ${nf(n.lacks)} bâtiment${n.lacks > 1 ? 's' : ''} sans rien : prolongez le réseau jusqu’à ${n.lacks > 1 ? 'eux' : 'lui'}.`
-              : `${nf(used)} utilisés sur ${nf(made)} : tout le monde est servi.`}
-        </p>
-      )}
-      {n && !flow && (
-        <p class={n.lacks ? 'state off' : 'state'}>
-          {n.source
-            ? n.lacks
-              ? `${nf(n.lacks)} logement${n.lacks > 1 ? 's' : ''} hors de portée : ajoutez-en un près des toits rouges.`
-              : 'Tous les logements sont à portée.'
-            : 'Aucun bâtiment ne rend ce service.'}
-        </p>
-      )}
-    </>
-  );
-}
 /** How far a building serves, and what it can send out. */
 function Reach({ id }: { id: number }) {
   const b = S.buildings.get(id),
     d = b && BUILDINGS[b.type],
-    units = (b && b.type !== 'hall' && UNITS_OF[b.type]) || 0;
+    units = b && b.type !== 'hall' ? fleetOf(b) : 0;
   if (!b || !d || b.st || (!d.service && !units)) return null;
   const out = S.wild.crews.filter((k) => k.h === b.id).length,
     s = d.service;
@@ -199,7 +112,7 @@ function Reach({ id }: { id: number }) {
       )}
       {units > 0 && (
         <p>
-          {`${units} véhicule${units > 1 ? 's' : ''} d’intervention, dont ${out} dehors. Pour en avoir plus, il en faut un autre.`}
+          {`${units} véhicule${units > 1 ? 's' : ''} d’intervention, dont ${out} dehors. Pour en avoir plus : agrandir le bâtiment, ou en ouvrir un autre.`}
         </p>
       )}
       {s && (
@@ -210,39 +123,6 @@ function Reach({ id }: { id: number }) {
     </Sec>
   );
 }
-export const Layers = () => (
-  <>
-    <Legend />
-    {LAYER_GROUPS.map(([title, of]) => (
-      <section key={title} class="layers">
-        <h4>{title}</h4>
-        <div class="chips">
-          {LAYERS.filter(([k]) => of(k)).map(([k, l]) => (
-            <button
-              type="button"
-              key={k}
-              class={S.layerId === k ? 'on' : ''}
-              aria-pressed={S.layerId === k}
-              onClick={() => setLayer(k)}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </section>
-    ))}
-    {S.layerId === 'veins' && (
-      <ul class="hues">
-        {VEIN_KEYS.map((k) => (
-          <li key={k}>
-            <i style={{ background: VEINS[k].hue }} />
-            {VEINS[k].name}
-          </li>
-        ))}
-      </ul>
-    )}
-  </>
-);
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 export const net = (c: CityDTO) => sum(c.income) - sum(c.expense);
 const close = () => setPanel(S.panel);
@@ -306,6 +186,7 @@ function Ville({ c, view }: { c: CityDTO; view: View }) {
         <Bar label="Logements" v={Math.max(0, c.demand[0])} />
         <Bar label="Commerces" v={Math.max(0, c.demand[1])} />
         <Bar label="Industries" v={Math.max(0, c.demand[2])} />
+        <Bar label="Bureaux" v={Math.max(0, c.demand[3])} />
         {S.me?.city === c.id && (
           <p class="muted">Tracez des zones là où la demande est haute : les promoteurs s’occupent du reste.</p>
         )}
@@ -316,8 +197,13 @@ function Ville({ c, view }: { c: CityDTO; view: View }) {
           v={c.power[1]}
           max={c.power[0]}
           bad
-          note={`${nf(c.power[1])} / ${nf(c.power[0])} MW`}
+          note={`${nf(c.power[1])} / ${nf(c.power[0])} kW`}
         />
+        {!!c.sun && (
+          <p class="muted">
+            {`En pleine journée, les panneaux ajoutent ${nf(c.sun)} kW. Rien n’en reste la nuit : comptez sur le vent, l’eau ou une centrale, ou apprenez le stockage géant.`}
+          </p>
+        )}
         <Bar
           label="Eau utilisée"
           v={c.water[1]}
@@ -1629,7 +1515,15 @@ export function Info({ view }: { view: View }) {
             </div>
             <div>
               <dt>Logement</dt>
-              <dd>{a.owns ? 'propriétaire' : a.rent ? `${eur(a.rent)} de loyer par jour` : 'aucun loyer'}</dd>
+              <dd>
+                {a.loan
+                  ? `propriétaire, encore ${eur(a.loan)} à rembourser`
+                  : a.owns
+                    ? 'propriétaire'
+                    : a.rent
+                      ? `${eur(a.rent)} de loyer par jour`
+                      : 'aucun loyer'}
+              </dd>
             </div>
             <div>
               <dt>Études</dt>
@@ -1719,6 +1613,8 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Plant b={b} />
+        <Takings b={b} />
         <Office b={b} />
         <Worksite key={`w${b.id}`} b={b} />
         <Lend id={b.id} view={view} />
@@ -1745,8 +1641,22 @@ export function Info({ view }: { view: View }) {
         <Squat b={b} />
         <HomeNeeds b={b} />
         <Listing key={`l${b.id}`} b={b} />
+        <Charges key={`x${b.id}`} b={b} />
         <Recruit b={b} />
         <Evolve b={b} />
+        {b.coal && (
+          <p class={b.coal.days < 1 ? 'state off' : 'muted'}>
+            {b.coal.n <= 0
+              ? 'Plus un gramme de charbon : la centrale est à l’arrêt jusqu’au prochain camion.'
+              : `Charbon dans la cour : ${b.coal.n} sur ${b.coal.all}, de quoi tenir ${b.coal.days.toLocaleString('fr-FR')} jour${b.coal.days < 2 ? '' : 's'}.`}
+          </p>
+        )}
+        {b.beds && (
+          <p class={b.beds.n > b.beds.all ? 'state off' : 'muted'}>
+            Lits occupés : {b.beds.n} sur {b.beds.all}
+            {b.beds.n > b.beds.all && '. Des patients attendent dans les couloirs et sont moins bien soignés.'}
+          </p>
+        )}
         <Squad id={b.id} view={view} />
         <Tune b={b} />
         <Firm b={b} />

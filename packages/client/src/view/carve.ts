@@ -3,6 +3,7 @@
  * marvels are drawn with them (see marvels.ts). Everything ends up in a `Kit`, like any other building.
  */
 import * as T from 'three';
+import { SMALL } from './foliage.ts';
 import { MATS } from './mats.ts';
 import type { Kit } from './models.ts';
 
@@ -506,11 +507,25 @@ export class Carver {
           z + Math.cos(a) * r,
         ];
       };
+    // Broken by the frost, then worn by the rain: the edges of the blocks show, none of them cuts.
+    const worn = (i: number, j: number) =>
+      unit(cross(sub(at(i + 1, j), at(i - 1 + n, j)), sub(at(i, Math.min(m, j + 1)), at(i, Math.max(0, j - 1)))));
     for (let j = 0; j < m; j++)
       for (let i = 0; i < n; i++) {
         const c = paint((j + 0.5) / m, ((i + 0.5) / n) * Math.PI * 2),
-          [a, b, d, e] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
-        this.face([a, b, d], c).face([a, d, e], c);
+          v = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)],
+          w = [worn(i, j), worn(i + 1, j), worn(i + 1, j + 1), worn(i, j + 1)];
+        for (const l of [
+          [0, 1, 2],
+          [0, 2, 3],
+        ]) {
+          const own = unit(cross(sub(v[l[1]], v[l[0]]), sub(v[l[2]], v[l[0]])));
+          this.face(
+            l.map((q) => v[q]),
+            c,
+            { soft: l.map((q) => unit(add(add(w[q], w[q]), own))) },
+          );
+        }
       }
     if (flatTop)
       this.lid(
@@ -542,13 +557,22 @@ export class Carver {
   }
   /** Leaves in one tuft, cheap enough to cover a tower with them. */
   tuft(x: number, y: number, z: number, r: number, c = '#5b9a4a') {
-    const g = new T.IcosahedronGeometry(r, 0);
-    g.rotateY(this.k.rnd() * 6);
-    g.scale(1, 0.85 + this.k.rnd() * 0.5, 1);
-    const P = g.attributes.position;
-    for (let i = 0; i < P.count; i += 3) {
-      const v = [0, 1, 2].map((e): P3 => [x + P.getX(i + e), y + P.getY(i + e), z + P.getZ(i + e)]);
-      this.face(v, [c, 10], { soft: v.map((e) => unit([e[0] - x, e[1] - y + r * 0.4, e[2] - z])) });
+    const { k } = this,
+      { p, light } = SMALL[Math.floor(r * 997) % 3],
+      turn = k.rnd() * 6.28,
+      [C, S] = [Math.cos(turn) * r * 1.2, Math.sin(turn) * r * 1.2],
+      tall = r * (0.95 + k.rnd() * 0.45);
+    col.set(c);
+    for (let i = 0; i < light.length; i++) {
+      const [a, b, e] = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
+        [X, Y, Z] = [a * C + e * S, b * tall, e * C - a * S],
+        n = unit([X, Y + r * 0.4, Z]),
+        q = light[i] * Math.min(1.08, 0.86 + b * 0.24);
+      k.p.push(x + X, y + Y, z + Z);
+      k.n.push(...n);
+      k.c.push(col.r * q, col.g * q, col.b * q);
+      k.g.push(-10);
+      k.w.push(0, 0, 0);
     }
     return this;
   }

@@ -9,6 +9,7 @@ import { CONFIG } from './config.ts';
 import { agentDTO } from './dto.ts';
 import { chatReader } from './sim/corpus.ts';
 import { feeling } from './sim/feelings.ts';
+import type { Sway } from './sim/persuade.ts';
 import { told } from './sim/rumours.ts';
 import { speech, toneOf } from './sim/voice.ts';
 import { atWar } from './sim/war.ts';
@@ -22,7 +23,7 @@ const norm = (s: string) =>
 const THEMES: [string, RegExp][] = [
   [
     'insulte',
-    /\b(idiot|imbecile|nul|nulle|con|conne|abruti|cretin|debile|connard|salaud|menteur|menteuse|degage|voleur)\b|ta gueule|ferme.la/,
+    /\b(idiot|imbecile|nul|nulle|con|conne|abruti|cretin|debile|connard|connasse|salaud|salope|menteur|menteuse|degage|voleur|ordure|minable|bouffon|batard|encule|pute|fdp|incapable|cretine|pauvre type)\b|ta gueule|ferme.la|va te faire/,
   ],
   ['merci', /\bmerci\b|au revoir|bonne (journee|soiree|nuit)|a bientot/],
   ['flatte', /bravo|felicit|vous etes (belle|beau|super|genial|formidable|gentil)|j.admire|j.aime (bien )?votre/],
@@ -51,7 +52,7 @@ const THEMES: [string, RegExp][] = [
 ];
 /** The same subjects, for whoever writes in English. */
 const ENGLISH: [string, RegExp][] = [
-  ['insulte', /\b(idiot|moron|stupid|loser|liar|thief|jerk|dumb)\b|shut up|get lost/],
+  ['insulte', /\b(idiot|moron|stupid|loser|liar|thief|jerk|dumb|asshole|bastard|bitch)\b|shut up|get lost|fuck/],
   ['merci', /\b(thanks?|thank you|goodbye|bye|see you|farewell)\b|(good|nice) (day|evening|night)$/],
   ['flatte', /\b(bravo|well done|congrat\w*|admire)\b|you.re (great|lovely|wonderful|kind)|i (like|love) your/],
   ['blague', /\b(joke|laugh|funny)\b/],
@@ -89,6 +90,11 @@ export function subject(t: string): string {
   const g = chatReader().rank(t)[0];
   return g && g.p > 0.4 ? g.label : 'autre';
 }
+/** Whether these words are an insult, and whether they are in English. */
+export const tenor = (text: string): [insult: boolean, english: boolean] => {
+  const t = norm(text);
+  return [subject(t) === 'insulte', inEnglish(t)];
+};
 export function answer(w: World, a: Agent, text: string, p: Player, before = ''): string {
   const t = norm(text),
     th = subject(t);
@@ -141,8 +147,12 @@ export async function talk(
   text: string,
   p: Player,
   past: { role: 'user' | 'assistant'; content: string }[],
+  sway: Sway = { v: 0, text: '' },
 ): Promise<{ text: string; local: boolean }> {
-  const plain = { text: answer(w, a, text, p, past.filter((q) => q.role === 'user').at(-1)?.content), local: false };
+  const plain = {
+    text: sway.text || answer(w, a, text, p, past.filter((q) => q.role === 'user').at(-1)?.content),
+    local: false,
+  };
   if (!CONFIG.llmUrl || running >= 2) return plain;
   running++;
   try {
@@ -154,7 +164,14 @@ export async function talk(
         model: CONFIG.llmModel,
         stream: false,
         options: { num_predict: 110, temperature: 0.8 },
-        messages: [{ role: 'system', content: brief(w, a, p) }, ...past.slice(-6), { role: 'user', content: text }],
+        messages: [
+          {
+            role: 'system',
+            content: `${brief(w, a, p)}${sway.text ? `\nTa réaction à ce qu’on vient de te dire, à reprendre avec tes mots : « ${sway.text} »` : ''}`,
+          },
+          ...past.slice(-6),
+          { role: 'user', content: text },
+        ],
       }),
     });
     if (!r.ok) return plain;

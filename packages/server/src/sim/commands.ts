@@ -19,16 +19,22 @@ import {
   DRESS_COST,
   DUTIES,
   FEATS,
+  FIELD_KEYS,
   fallsOf,
   forecourt,
   GIFTS,
   gateOf,
   greenLook,
+  groundBill,
+  groundIssue,
+  groundwork,
   HALL_COST,
   HAMLET,
   HIGHWAY,
   harbourAt,
+  headIssue,
   heightOf,
+  IN_BED,
   idx,
   inMap,
   isGreen,
@@ -42,13 +48,16 @@ import {
   MODES,
   type Net,
   type Network,
+  nextProto,
   OFFSHORE,
   outlookIssue,
+  PICKY,
   type Plan,
   POLICIES,
   PROMISES,
   packGreen,
   packHall,
+  packProto,
   planCost,
   planExit,
   planMotorway,
@@ -64,7 +73,6 @@ import {
   STYLES,
   settled,
   skiIssue,
-  slopeMax,
   steepest,
   TECHS,
   TENDERS,
@@ -74,9 +82,11 @@ import {
   tooSteep,
   trailIssue,
   UNITS,
+  unfit,
   WATER,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
+import { contested, outcry } from './aftermath.ts';
 import { disarm, forge, launch } from './atom.ts';
 import { plead, revolt, ruleOver } from './bonds.ts';
 import { firmName, tenderPrice } from './builders.ts';
@@ -87,6 +97,7 @@ import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } fr
 import { setLine } from './creeds.ts';
 import { CRISES, resolve } from './crises.ts';
 import { answerDebate } from './debate.ts';
+import { densify } from './densify.ts';
 import { lease, setTariff, signContract, spot } from './economy.ts';
 import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roadLine, undo } from './edit.ts';
 import { landPrice } from './estate.ts';
@@ -105,14 +116,16 @@ import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
 import { setGame } from './hunting.ts';
 import { lead } from './lead.ts';
-import { has, lever, nestEgg, sealed } from './levers.ts';
+import { has, lever, nestEgg, sealed, vital } from './levers.ts';
 import { list } from './listing.ts';
+import { inBed } from './lots.ts';
 import { respond } from './marches.ts';
 import { herald, marvelIssue } from './marvels.ts';
 import { influence } from './media.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
 import { displease } from './nuisance.ts';
+import { blast } from './onlookers.ts';
 import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
 import { cratesOf, giveBack, reclaim, remount, take } from './plunder.ts';
@@ -148,6 +161,12 @@ export { no, ok, type Result } from './result.ts';
 const RIG = 1.3;
 
 /** Constraints specific to some buildings: shore, altitude, technology. */
+/** The discovery its next prototype would show, 0 when they are all out in the streets. */
+export const toShow = (w: World, c: City) =>
+  nextProto(
+    c.tech.done,
+    w.of(c.id, 'proto').map((b) => b.look),
+  );
 export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n = BUILDINGS[t].size): string {
   const d = BUILDINGS[t],
     gift = GIFTS[t];
@@ -156,13 +175,26 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
       return `Ambition à réaliser : ${FEATS[gift].name}`;
     if (w.of(c.id, t).length || c.projects.some((q) => q.type === t)) return 'Un seul par ville';
   }
+  if (t === 'proto' && !w.divine) {
+    if (c.projects.some((q) => q.type === t)) return 'Un prototype est déjà en préparation';
+    if (!toShow(w, c)) return 'Il faut une découverte « Au-delà » qui n’est pas encore exposée';
+  }
   if (isMarvel(t)) {
     const why = marvelIssue(w, c, t);
     if (why) return why;
   }
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
+  if (t !== 'rig' && !isHarbour(t, n) && w.footprint(x, y, n).some((i) => inBed(w, i))) return IN_BED;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
   if (t === 'ski') return skiIssue(w.height, (i) => blocked(w, i), x, y, n);
+  if (t === 'mill')
+    return headIssue(
+      w.places,
+      w.height,
+      x,
+      y,
+      [...w.buildings.values()].filter((b) => b.type === t && !b.dead),
+    );
   if (t === 'lookout') return outlookIssue(fallsOf(w.places, w.height), x, y, n);
   if (t === 'trail') return trailIssue(landOf(w), x, y, n);
   // On a known deposit, any ground will do.
@@ -189,6 +221,15 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
       n,
     ).why;
   }
+  const wrong = groundIssue(
+    { places: w.places, height: w.height, home: (i) => w.buildings.get(w.at[i])?.type === 'res' },
+    t,
+    x,
+    y,
+    n,
+    PICKY.has(t) ? [...w.buildings.values()].filter((b) => b.type === t && !b.dead) : [],
+  );
+  if (wrong) return wrong;
   if (d.shore) {
     for (let b = -1; b <= n; b++)
       for (let a = -1; a <= n; a++) if (inMap(x + a, y + b) && w.isWater(idx(x + a, y + b))) return '';
@@ -348,6 +389,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const more = new Set(
         cmd.buy && cmd.zone ? buyable(w.owner, w.road, l, c.id + 1).filter((i) => !w.isWater(i)) : [],
       );
+      // On ground already zoned that way, built or not, only the limit of height changes.
+      const f = cmd.zone ? cmd.floors : 0,
+        cap =
+          f === undefined || !cmd.zone
+            ? []
+            : l.filter((i) => mine(w, c, i) && w.zone[i] === cmd.zone && !w.road[i] && w.tall[i] !== f);
       const t = l.filter(
         (i) =>
           (mine(w, c, i) || more.has(i)) &&
@@ -359,16 +406,30 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
           !w.isWater(i) &&
           w.zone[i] !== cmd.zone,
       );
-      if (!t.length) return no('Aucun terrain libre à vous dans cette zone');
+      if (!t.length && !cap.length) return no('Aucun terrain libre à vous dans cette zone');
       const cost = (cmd.zone ? t.length * COST.zone : 0) + more.size * COST.annex;
       if (poor(cost)) return no('Trésorerie insuffisante');
       pay(cost);
       settleOn(w, c, more);
       for (const i of t) {
         w.zone[i] = cmd.zone;
+        w.tall[i] = f ?? 0;
         w.touch(i);
       }
-      return ok(more.size ? `${more.size} parcelles achetées et zonées` : '', cost);
+      for (const i of cap) {
+        w.tall[i] = f!;
+        w.touch(i);
+      }
+      return ok(
+        more.size
+          ? `${more.size} parcelles achetées et zonées`
+          : cap.length && !t.length
+            ? f
+              ? `${cap.length} terrains limités à ${f} étages`
+              : `${cap.length} terrains suivent de nouveau les règles de la ville`
+            : '',
+        cost,
+      );
     }
     case 'build': {
       const t = cmd.type as BType;
@@ -398,11 +459,13 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const issue = siteIssue(w, c, t, cmd.x, cmd.y, n);
       if (issue) return no(issue);
       const levels = f.map((i) => w.height[i]),
-        slope = Math.max(...levels) - Math.min(...levels),
-        flat = wharf ? WATER : levels.reduce((x, y) => x + y, 0) / levels.length,
-        // Small plots pay for their slope, large ones for the earth really moved.
-        earth = n > 2 ? levels.reduce((x, h) => x + Math.abs(h - flat), 0) : slope * 2;
-      if (!afloat && !wharf && slope > slopeMax(n)) return no('Terrain trop pentu : aplanissez-le');
+        // A harbour pays for what it wins over the water, the others for the earth that levels them with their street.
+        works = afloat || wharf ? null : groundwork(w, cmd.x, cmd.y, n),
+        barrier = works && !old && !w.divine ? unfit(works, n, t) : '',
+        earth = works
+          ? groundBill(works, c.soil)
+          : { cost: wharf ? levels.reduce((x, h) => x + Math.abs(h - WATER), 0) * COST.terra : 0, soil: c.soil };
+      if (barrier) return no(barrier);
       if (isGreen(t)) {
         if (!w.divine && w.strollFrom(cmd.x, cmd.y, n) < 0) return no(TOO_FAR);
       } else if (!w.divine && !afloat && w.roadBeside(cmd.x, cmd.y, n) < 0) {
@@ -414,13 +477,14 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       }
       // Zoned plots belong to someone: the town hall buys them at market price.
       const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0) * lever(c, 'land'),
-        fair = priceHere(w, c, t) + (afloat ? 0 : earth * COST.terra) + (w.divine ? 0 : land),
+        fair = priceHere(w, c, t) + earth.cost + (w.divine ? 0 : land),
         cost = Math.round(cmd.rig ? fair * RIG : fair),
         ground = more.size * COST.annex;
       const crates = cratesOf(w, c, t);
       if (cmd.plan && !crates) {
-        const most = talent(w, c, 'works') ? 6 : 4;
-        if (c.projects.length >= most) return no(`${most === 6 ? 'Six' : 'Quatre'} projets au maximum`);
+        // A large town has the offices to follow more of them.
+        const most = (talent(w, c, 'works') ? 6 : 4) + Math.floor(c.pop / 2500);
+        if (c.projects.length >= most) return no(`${most} projets au maximum`);
         if (c.projects.some((q) => q.x < cmd.x + n && cmd.x < q.x + q.n && q.y < cmd.y + n && cmd.y < q.y + q.n))
           return no('Un projet est déjà prévu ici');
         if (poor(more.size * COST.annex)) return no('Trésorerie insuffisante');
@@ -435,10 +499,11 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         );
       }
       if (poor(cost + ground)) return no(`Il manque ${Math.round(cost + ground - c.money).toLocaleString('fr-FR')} €`);
-      // Two days of expenses are out of reach, except to keep the lights on and the water running.
-      if (!old && !w.divine && d.cat !== 'energy' && c.money - cost < nestEgg(c) && has(c, 'golden'))
+      // Two days of expenses are out of reach, except for what nobody can do without.
+      if (!old && !w.divine && !vital(t) && c.money - cost < nestEgg(c) && has(c, 'golden'))
         return no(`Règle d’or : ${Math.round(nestEgg(c)).toLocaleString('fr-FR')} € doivent rester en caisse`);
       pay(cost + ground);
+      c.soil = Math.min(4000, earth.soil);
       settleOn(w, c, more);
       if (afloat)
         for (const i of f) {
@@ -451,6 +516,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       }
       const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
       if (isGreen(t)) b.look = furnish(w, c, b);
+      if (t === 'proto') b.look = toShow(w, c) || packProto(w.rng.pick(FIELD_KEYS), w.rng.int(0, 40));
       const lane = afloat ? 0 : approach(w, c, b);
       if (crates) {
         remount(w, crates, b);
@@ -571,6 +637,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'earth':
       return earth(w, c, cmd);
     case 'leave':
+    case 'deed':
       return no('Sans effet ici');
     case 'loan':
       return borrow(w, c, cmd.from, cmd.city, cmd.sum, cmd.days);
@@ -598,6 +665,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return lease(w, c, cmd.id, cmd.on);
     case 'list':
       return list(w, c, cmd.id, cmd.on);
+    case 'blast':
+      return blast(w, c, cmd.id, cmd.on);
     case 'threat':
       return answerThreat(w, c, cmd.do);
     case 'measure':
@@ -708,6 +777,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'roadworks':
       c.roadworks = cmd.v;
       return ok(ROADWORKS[cmd.v].name);
+    case 'densify':
+      return densify(w, c, cmd);
     case 'forest':
       return planForest(w, c, cmd);
     case 'wild':
@@ -834,7 +905,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'tax': {
       const v = levy(w, c, cmd);
       if (!v.ok) return no(`Le conseil refuse cette hausse : ${v.text}`);
+      const rise = cmd.income - c.taxes.income;
       c.taxes = { income: cmd.income, property: cmd.property, business: cmd.business };
+      if (rise >= 2 && cmd.income > 11) outcry(w, c, 'lowTaxes', rise * 3);
       return ok(v.text ? `Taux votés : ${v.text}` : 'Taux appliqués dès ce soir');
     }
     case 'policy': {
@@ -853,6 +926,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (cmd.on && !c.policies.includes(cmd.id)) c.policies.push(cmd.id);
       if (!cmd.on) c.policies = c.policies.filter((q) => q !== cmd.id);
       watchLaw(w, c, cmd.id, cmd.on);
+      contested(w, c, cmd.id, cmd.on);
       return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}${v.text ? `, ${v.text}` : ''}`, ask);
     }
     case 'school':
@@ -898,21 +972,6 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'action':
       return p ? crisisActions(w, c, cmd, p) : no('Réservé aux joueurs');
   }
-}
-/** Talking to someone leaves a trace: five useful encounters a day at most. */
-export function speak(w: World, p: Player, id: number) {
-  const a = w.agents.get(id);
-  if (!a) return;
-  if (p.cool.parler !== w.day) {
-    p.cool.parler = w.day;
-    p.cool.parlerN = 0;
-  }
-  if (p.cool.parlerN >= 5 || a.mem.some((m) => m.d === w.day && m.t.includes('en personne'))) return;
-  p.cool.parlerN++;
-  a.mem.push({ d: w.day, t: `A parlé à ${p.name} en personne`, v: 9 });
-  if (a.mem.length > 10) a.mem.shift();
-  if (w.cities[a.city].player === p.id) a.trust = clamp(a.trust + 6);
-  else if (p.city < 0 && p.home === a.city) p.anchor[a.city] = clamp(p.anchor[a.city] + 0.4);
 }
 /** Free land becomes part of the town. */
 function settleOn(w: World, c: City, l: Iterable<number>) {

@@ -36,7 +36,7 @@ function pass(w: World, hours: number) {
   }
 }
 describe('appels et secours', () => {
-  it('un accident fait venir la police et une ambulance, qui rentrent ensuite', () => {
+  it('un accident fait venir la police, une ambulance et les pompiers, qui rentrent ensuite', () => {
     const { w, c, home, who } = town();
     crash(w, who, c, home.road);
     expect(w.calls).toHaveLength(1);
@@ -45,10 +45,21 @@ describe('appels et secours', () => {
       pass(w, 0.2);
       for (const k of w.crews) kinds.add(k.k);
     }
-    expect([...kinds].sort()).toEqual(['ambulance', 'patrol']);
+    expect([...kinds].sort()).toEqual(['ambulance', 'patrol', 'truck']);
     expect(c.sos.done).toBe(1);
+    // The firemen have swept the lane.
+    expect(w.wrecks.every((k) => k.until <= w.tick + TICKS_PER_HOUR)).toBe(true);
     pass(w, 12);
     expect(w.crews).toHaveLength(0);
+  });
+  it('sans caserne, l’accident est traité quand même et personne n’est blâmé', () => {
+    const { w, c, home, who, houses } = town();
+    for (const b of w.buildings.values()) if (b.type === 'fire') b.on = false;
+    houses[0].on = false;
+    crash(w, who, c, home.road);
+    pass(w, 12);
+    expect(w.calls).toHaveLength(0);
+    expect(c.sos).toMatchObject({ done: 1, lost: 0 });
   });
   it('un carrefour saturé fait venir une patrouille, et la circulation reprend', () => {
     const { w, c, home, houses } = town(),
@@ -58,7 +69,7 @@ describe('appels et secours', () => {
     // Without a patrol to send, nobody is called.
     houses[1].on = false;
     callsHourly(w);
-    expect(w.calls.some((q) => q.k === 'jam')).toBe(false);
+    expect(w.calls.some((q) => q.k === 'jam' && q.city === c.id)).toBe(false);
     houses[1].on = true;
     callsHourly(w);
     expect(w.calls.filter((q) => q.k === 'jam' && q.city === c.id)).toMatchObject([{ i }]);
@@ -136,7 +147,13 @@ describe('appels et secours', () => {
     const [, police] = houses as Building[];
     const cars = ready(w, police);
     expect(cars).toBeGreaterThan(1);
-    const others = w.of(c.id, 'res').filter((b) => b.road >= 0 && b.road !== home.road);
+    // Any other building will do, one for each corner of the town.
+    const seen = new Set([home.road, police.road]),
+      others = [...w.buildings.values()].filter((b) => {
+        if (b.city !== c.id || b.road < 0 || seen.has(b.road)) return false;
+        seen.add(b.road);
+        return true;
+      });
     for (const b of [home, ...others.slice(0, cars)]) {
       const q = call(w, c, 'noise', { b })!;
       expect(q).not.toBeNull();

@@ -12,7 +12,13 @@ import {
   digs,
   fallsOf,
   forecourt,
+  groundBill,
+  groundIssue,
+  groundwork,
   harbourAt,
+  headIssue,
+  headrace,
+  IN_BED,
   idx,
   inMap,
   isGreen,
@@ -22,7 +28,12 @@ import {
   NUISANCE,
   OFFSHORE,
   outlookIssue,
+  PICKY,
   REMOTE,
+  riverbed,
+  riverRun,
+  STEP_M,
+  STEP_M3,
   STROLL_IN,
   skiIssue,
   slopeMax,
@@ -30,6 +41,7 @@ import {
   TRACK_REACH,
   taken,
   trailIssue,
+  unfit,
   WATER,
 } from '@mandat/shared';
 import { isGod, myCity, S } from '../state.ts';
@@ -83,8 +95,15 @@ function walkable(from: number[]): boolean {
   }
   return false;
 }
-/** Can this building stand here, and if not, why? */
-export function verdict(t: BType, x: number, y: number): Verdict {
+let river = new Set<number>(),
+  read: unknown;
+/** Cells of the rivers, read again when a stream has moved. */
+function bed() {
+  if (read !== S.places) [read, river] = [S.places, riverbed(S.places, S.h)];
+  return river;
+}
+/** Can this building stand here, and if not, why? `rough`: thousands of places at a glance, without the earthworks. */
+export function verdict(t: BType, x: number, y: number, rough = false): Verdict {
   const d = BUILDINGS[t],
     n = d.size,
     god = isGod(),
@@ -110,6 +129,7 @@ export function verdict(t: BType, x: number, y: number): Verdict {
   const quay = isHarbour(t);
   if (!afloat && !quay && mark((i) => S.h[i] < WATER)) return say('Impossible sur l’eau');
   if (mark(busy)) return say('Emplacement occupé');
+  if (!afloat && !quay && mark((i) => bed().has(i))) return say(IN_BED);
   const v = vein(t, x, y);
   if ((t === 'well' || afloat) && !v && !god) return say('Aucun gisement de pétrole ou de gaz connu ici');
   if (afloat) {
@@ -127,7 +147,10 @@ export function verdict(t: BType, x: number, y: number): Verdict {
   if (quay) {
     const { why } = wharf(t, x, y);
     if (why) return say(why);
-  } else if (hi - lo > slopeMax(n)) return say('Terrain trop pentu : aplanissez-le');
+  } else if (rough ? hi - lo > slopeMax(n) : !god) {
+    const why = rough ? 'Trop raide' : unfit(earthworks(x, y, n), n, t);
+    if (why) return say(why);
+  }
   if (d.minH && hi < d.minH && !v)
     return say(
       t === 'mine'
@@ -148,6 +171,27 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (!REMOTE.has(t)) return say('Doit toucher une route');
     if (!line) return say(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
   }
+  if (PICKY.has(t)) {
+    const wrong = groundIssue(
+      { places: S.places, height: S.h, home: (i) => S.buildings.get(S.at[i])?.type === 'res' },
+      t,
+      x,
+      y,
+      n,
+      [...S.buildings.values()].filter((b) => b.type === t && b.st !== 2),
+    );
+    if (wrong) return say(wrong);
+  }
+  if (t === 'mill')
+    return say(
+      headIssue(
+        S.places,
+        S.h,
+        x,
+        y,
+        [...S.buildings.values()].filter((b) => b.type === t && b.st !== 2),
+      ),
+    );
   if (t === 'lookout') return say(outlookIssue(fallsOf(S.places, S.h), x, y, n));
   if (t === 'trail')
     return say(
@@ -161,6 +205,35 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (trees < 12) return say('Il faut une vraie forêt à moins de 9 cases');
   }
   return say('');
+}
+const earthworks = (x: number, y: number, n: number) =>
+  groundwork({ height: S.h, road: S.road, rail: S.rail, at: S.at }, x, y, n);
+/** What levelling the ground adds to the price, and what it is made of. Empty where the ground is ready. */
+export function levelled(t: BType, x: number, y: number): string {
+  const n = BUILDINGS[t].size;
+  if (t === 'rig' || isHarbour(t)) return '';
+  const g = earthworks(x, y, n),
+    { cost } = groundBill(g, myCity()?.mine?.soil ?? 0),
+    wall = Math.round(g.wall * STEP_M);
+  if (!cost) return '';
+  const earth = `${(Math.ceil(((g.up + g.down) * STEP_M3) / 100) * 100).toLocaleString('fr-FR')} m³`;
+  const price = cost.toLocaleString('fr-FR');
+  return wall > 1
+    ? `Terrassement de ${earth} et mur de soutènement de ${wall} m : ${price} € en plus`
+    : `Terrassement de ${earth} : ${price} € en plus`;
+}
+/** What a plant would bring there, in an ordinary season. */
+export function gives(t: BType, at: number): string {
+  const d = BUILDINGS[t];
+  if (t === 'mill') {
+    const r = headrace(S.places, S.h, cx(at), cy(at));
+    return r ? `Chute de ${r.drop} m : environ ${r.mw} kW${r.lake ? ', même en été' : ', moins en été'}` : '';
+  }
+  if (t === 'hydro') {
+    const r = riverRun(S.places, S.h, cx(at), cy(at), d.size);
+    return r ? `Débit de la rivière : environ ${r.kw} kW` : '';
+  }
+  return d.power > 0 ? `Jusqu’à ${d.power} kW` : d.water > 0 ? `Jusqu’à ${d.water} m³ d’eau` : '';
 }
 /** The street laid with the building so that it runs past its gate, without the cells that are one already. */
 export function lane(t: BType, x: number, y: number): number[] {
@@ -215,7 +288,7 @@ export function spots(t: BType): Uint8Array {
   const good: number[] = [];
   for (let i = 0; i < N; i++) {
     if (!out[i] || (n > 1 && !out[i + n - 1]) || i % MAP > MAP - n || i >= N - (n - 1) * MAP) continue;
-    if (!verdict(t, cx(i), cy(i)).why) good.push(i);
+    if (!verdict(t, cx(i), cy(i), true).why) good.push(i);
   }
   for (const i of good) for (const j of plot(cx(i), cy(i), n)) out[j] = 2;
   return out;
@@ -260,7 +333,7 @@ export function anchor(t: BType, at: number, snap = 2): number {
   for (let b = -snap; b <= snap; b++)
     for (let a = -snap; a <= snap; a++) {
       const d = Math.hypot(a, b);
-      if (d >= bd || !inMap(x + a, y + b) || verdict(t, x + a, y + b).why) continue;
+      if (d >= bd || !inMap(x + a, y + b) || verdict(t, x + a, y + b, true).why) continue;
       bd = d;
       best = idx(x + a, y + b);
     }

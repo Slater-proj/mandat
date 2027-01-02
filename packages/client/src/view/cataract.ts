@@ -83,6 +83,18 @@ export function shelf(x: number, z: number, ground: Ground): number | undefined 
     if (ground(x, z) < y) return y;
   }
 }
+/** Banks people have built on push the river back: 0 on their ground, 1 a quarter of a cell away. */
+function dry(x: number, z: number, built: (i: number) => boolean) {
+  let near = 1;
+  for (let b = Math.floor(z - 0.25); b <= Math.floor(z + 0.25); b++)
+    for (let a = Math.floor(x - 0.25); a <= Math.floor(x + 0.25); a++)
+      if (inMap(a, b) && built(idx(a, b)))
+        near = Math.min(
+          near,
+          Math.hypot(x - Math.min(a + 1, Math.max(a, x)), z - Math.min(b + 1, Math.max(b, z))) / 0.25,
+        );
+  return near;
+}
 /** Level of the river just before it leaps. */
 function brim(q: Brink) {
   const x = Math.round(q.x - Math.cos(q.way) * 1.6),
@@ -189,8 +201,8 @@ export class Cataracts {
     this.boil.renderOrder = 2;
     this.mist.renderOrder = 6;
   }
-  /** Rebuilt with the ground. `soak`: told every place where nothing takes root. */
-  build(ground: Ground, soak: (x: number, z: number) => void) {
+  /** Rebuilt with the ground. `soak`: told every place where nothing takes root. `built`: a street or a plot, kept dry. */
+  build(ground: Ground, soak: (x: number, z: number) => void, built: (i: number) => boolean) {
     const pos: number[] = [],
       run: number[] = [],
       ix: number[] = [],
@@ -238,7 +250,7 @@ export class Cataracts {
             Math.min(-0.0001, out - lip),
             // Close to the edge it is quick and glassy, never a shore.
             top - dip - ground(x, z) + clamp01(1.2 - (lip - out)) * clamp01((q.r + 0.1 - Math.abs(side)) / 0.2) * 0.2,
-            (i < 3 ? i / 3 : 1) * clamp01(-off / 0.25),
+            (i < 3 ? i / 3 : 1) * clamp01(-off / 0.25) * dry(x, z, built),
           );
         }
         // From the edge on it is another water: the first point is there twice.

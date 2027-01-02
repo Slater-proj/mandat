@@ -38,6 +38,16 @@ interface Plan {
   low: Spot[];
   high: Spot[];
   ways: Map<string, Spot[]>;
+  /** What each worker is about: worked out when they change place, not at every picture. */
+  turns: Map<string, Turn>;
+  errands: Map<number, { lots: number; to: Spot }>;
+}
+interface Turn {
+  turn: number;
+  cm: number;
+  now: Spot & { a: number };
+  way: Spot[];
+  L: number;
 }
 const plans = new WeakMap<Floor, Plan>();
 /** `n` spots as far as possible from each other. */
@@ -60,7 +70,7 @@ function apart(all: Spot[], n: number): Spot[] {
 function planOf(f: Floor): Plan {
   let p = plans.get(f);
   if (!p) {
-    p = { low: apart(f.low, 14), high: apart(f.high, 10), ways: new Map() };
+    p = { low: apart(f.low, 14), high: apart(f.high, 10), ways: new Map(), turns: new Map(), errands: new Map() };
     plans.set(f, p);
   }
   return p;
@@ -168,9 +178,16 @@ export function ganger(f: Floor, s: Site, i: number, t: number, cm: number): Han
     clock = t + hash(seed) * 200;
   if (LOADS.has(act)) {
     // From the stack at the edge of the site to where the others need it, loaded one way only.
-    const lots = Math.floor(clock / ERRAND),
-      far = [...plan.low].sort((a, b) => hash(seed + lots + a.x * 9 + a.z * 5) - hash(seed + lots + b.x * 9 + b.z * 5)),
-      to = far.find((o) => Math.hypot(o.x - home.x, o.z - home.z) > f.step * 1.9) ?? far[0],
+    const lots = Math.floor(clock / ERRAND);
+    let job = plan.errands.get(seed);
+    if (job?.lots !== lots) {
+      const far = [...plan.low].sort(
+        (a, b) => hash(seed + lots + a.x * 9 + a.z * 5) - hash(seed + lots + b.x * 9 + b.z * 5),
+      );
+      job = { lots, to: far.find((o) => Math.hypot(o.x - home.x, o.z - home.z) > f.step * 1.9) ?? far[0] };
+      plan.errands.set(seed, job);
+    }
+    const { to } = job,
       key = `${plan.low.indexOf(home)} ${plan.low.indexOf(to)}`;
     let way = plan.ways.get(key);
     if (!way) {
@@ -210,7 +227,23 @@ export function ganger(f: Floor, s: Site, i: number, t: number, cm: number): Han
   }
   // At a post for a while, then at the next one, a few steps away.
   const turn = Math.floor(clock / STAY),
-    around = all.filter((o) => Math.hypot(o.x - home.x, o.z - home.z) < f.step * 2.2),
+    mine = `${seed} ${act} ${up}`;
+  let q = plan.turns.get(mine);
+  if (q?.turn !== turn || q.cm !== cm) {
+    q = { turn, cm, ...stint(f, all, home, act, seed, turn, cm) };
+    plan.turns.set(mine, q);
+  }
+  const { now, way, L } = q,
+    u = clock % STAY,
+    v = GESTURES.back.v * cm,
+    T = Math.min(STAY * 0.4, L / v);
+  if (act === 'paint' && !f.walls.length) act = 'saw';
+  if (u < T && L > 0.01) return { ...along(way, (u / T) * L), act: 'back' };
+  return { ...now, act, work: { done: (u - T) / (STAY - T) } };
+}
+/** Where a worker stands during this turn, and the way there from the place before. */
+function stint(f: Floor, all: Spot[], home: Spot, act: Deed, seed: number, turn: number, cm: number) {
+  const around = all.filter((o) => Math.hypot(o.x - home.x, o.z - home.z) < f.step * 2.2),
     post = (k: number): Spot & { a: number } => {
       const w = act === 'paint' ? atWall(f, seed + k, 58 * cm) : null;
       if (w) return w;
@@ -218,16 +251,10 @@ export function ganger(f: Floor, s: Site, i: number, t: number, cm: number): Han
       return { ...o, a: facing(all, o, f.step, seed + k, act === 'lay') };
     },
     [was, now] = [post(turn - 1), post(turn)],
-    u = clock % STAY,
     walkable = all.reduce((a, b) =>
       Math.hypot(b.x - was.x, b.z - was.z) < Math.hypot(a.x - was.x, a.z - was.z) ? b : a,
     ),
     goal = all.reduce((a, b) => (Math.hypot(b.x - now.x, b.z - now.z) < Math.hypot(a.x - now.x, a.z - now.z) ? b : a)),
-    way = [was, ...walk(all, walkable, goal, f.step).slice(1, -1), now],
-    L = long(way),
-    v = GESTURES.back.v * cm,
-    T = Math.min(STAY * 0.4, L / v);
-  if (act === 'paint' && !f.walls.length) act = 'saw';
-  if (u < T && L > 0.01) return { ...along(way, (u / T) * L), act: 'back' };
-  return { ...now, act, work: { done: (u - T) / (STAY - T) } };
+    way = [was, ...walk(all, walkable, goal, f.step).slice(1, -1), now];
+  return { now, way, L: long(way) };
 }
