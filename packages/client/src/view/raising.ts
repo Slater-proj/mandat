@@ -107,6 +107,7 @@ export function lampAt(x: number, y: number): [number, number] | null {
 /** Lamp posts, on the pavement, clear of the gates and garages known so far. */
 export function putLamps(view: View) {
   view.gated = stands.gates;
+  view.lamped = performance.now();
   view.traffic.posts(true);
   let lp = 0;
   for (let i = 0; i < N && lp < 9000; i++) {

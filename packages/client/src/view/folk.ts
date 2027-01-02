@@ -463,9 +463,12 @@ export function rooted(view: View, x: number, z: number): readonly Hull[] {
 }
 /** Writes down where vehicles have just gone, and what the last picture left standing: everybody is kept out of it. */
 export function lookAround(view: View) {
-  // Gates come with the models of the buildings, after the streets.
-  if (view.frames % 60 === 0 && view.gated !== stands.gates) putLamps(view);
-  if (view.frames % 90 === 0 || !view.hard.length) {
+  // Gates come with the models of the buildings, after the streets. In seconds and not in pictures: a slow machine would
+  // leave a lamp post in front of a garage for a quarter of a minute.
+  const now = performance.now();
+  if (view.gated !== stands.gates && now - view.lamped > 1000) putLamps(view);
+  if (now - view.listed > 1500 || !view.hard.length) {
+    view.listed = now;
     view.roots.clear();
     view.hard = view.scene.children.filter((o) => o.userData.hard) as T.InstancedMesh[];
   }

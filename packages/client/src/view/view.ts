@@ -708,6 +708,9 @@ export class View {
   private redrawn = new Map<string, number>();
   /** Gates the lamp posts already keep clear of. */
   gated = 0;
+  /** When they were put there, and when what stands in the street was last listed, in milliseconds. */
+  lamped = 0;
+  listed = 0;
   /** Drawings made in advance, a few milliseconds at a time. */
   drawn = new Map<string, T.BufferGeometry>();
   /** Models asked for and not made yet, and whether those around the player stand. */
@@ -1487,6 +1490,8 @@ export class View {
   }
   /** Every way in and out of a parking place around here that a wall bars. */
   drill(R = 12) {
+    // Lamp posts about to leave a gate are not in anybody's way.
+    if (this.gated !== stands.gates) putLamps(this);
     return this.traffic.drill(
       ...([this.target.x, this.target.z, R] as const),
       (X, Z) => this.walls.solid(X, Z, true),
