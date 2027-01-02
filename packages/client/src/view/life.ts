@@ -213,6 +213,7 @@ export class Life {
   }
   private was = 0;
   private aloft = 0;
+  private sailed = 0;
   private fly = 5;
   private flights: { x: number; z: number; y?: number; up: number; t: number; id: number }[] = [];
   private fx: Fx[] = [];
@@ -701,7 +702,7 @@ export class Life {
           tx: x,
           tz: z,
           mode: 0,
-          until: this.v.lived + Math.random() * 25,
+          until: this.v.roamed + Math.random() * 25,
           v: 0.28 + Math.random() * 0.14,
         });
       }
@@ -851,12 +852,14 @@ export class Life {
       this.populate();
     }
     const lived = this.v.lived,
-      step = Math.min(0.2, Math.max(0, lived - this.was));
+      step = Math.min(0.2, Math.max(0, lived - this.was)),
+      sailed = Math.min(1.5, Math.max(0, this.v.roamed - this.sailed));
     this.was = lived;
+    this.sailed = this.v.roamed;
     this.step = step;
     this.wildlife(sec, dt, near);
     this.zoo.update(lived, step, sec, night);
-    this.harbour(lived, step, sec);
+    this.harbour(this.v.roamed, sailed, sec);
     this.season(night);
     this.townscape(sec, night, near);
     // Building sites
@@ -1102,9 +1105,9 @@ export class Life {
    */
   private balloons(night: number) {
     const W = S.weather,
-      t = this.v.lived,
+      t = this.v.roamed,
       fine = W.kind === 'clear' && W.wind < 0.5 && W.temp > 9 && night < 0.4,
-      dt = Math.min(0.2, Math.max(0, t - this.aloft));
+      dt = Math.min(1.5, Math.max(0, t - this.aloft));
     this.aloft = t;
     if (fine && this.flights.length < 5 && t > this.fly) {
       this.fly = t + 60;
@@ -1165,7 +1168,8 @@ export class Life {
     const dx = x - t.x,
       dz = z - t.z,
       d = Math.hypot(dx, dz),
-      f = Math.min(1, dt * speed);
+      // The server moves it once per step: when steps rush by, it must keep up instead of trailing ten steps behind.
+      f = Math.min(1, dt * Math.max(speed, 1400 / Math.max(60, S.ms || 2500)));
     if (d > 0.03) {
       const da = Math.atan2(dx, dz) - t.a;
       t.a += Math.atan2(Math.sin(da), Math.cos(da)) * Math.min(1, dt * 5);

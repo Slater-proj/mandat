@@ -97,15 +97,25 @@ function eased(x: number) {
     v = 1 / (1 - r);
   return x < r ? (v * x * x) / (2 * r) : x > 1 - r ? 1 - (v * (1 - x) * (1 - x)) / (2 * r) : v * (x - r / 2);
 }
+/** The same without the brakes: for a train that runs out of the region, or comes into it, at full speed. */
+const launched = (x: number) => 2 * eased(x / 2);
+/** How far beyond the edge of the map a train can still be seen, in cells. */
+export const HORIZON = 56;
+const leaves = (l: Timed) => l.b < 0 && (l.k === 'train' || l.k === 'freight');
 /** A railway line runs one train; its rhythm comes from the timetable of the whole network. */
 export const vehiclesOn = (l: Timed) =>
   l.per ? 1 : (l.veh ?? Math.max(1, Math.floor(roundTrip(l) / LINE_KINDS[l.k].gap)));
 /**
  * Position of vehicle `n` at a given time: distance from the first end and direction.
  * Vehicles ease in and out of their stops, like anything that has mass. `gone` means out of sight: beyond the edge of
- * the map, or waiting somewhere else because others need the platform.
+ * the map, or waiting somewhere else because others need the platform. `past`: cells beyond the edge, as long as it can
+ * be seen from the map.
  */
-export function vehicleAt(l: Timed, n: number, tick: number) {
+export function vehicleAt(
+  l: Timed,
+  n: number,
+  tick: number,
+): { d: number; back: boolean; moving: boolean; gone: boolean; past?: number } {
   const cfg = LINE_KINDS[l.k],
     run = l.len / cfg.speed,
     total = roundTrip(l),
@@ -125,6 +135,12 @@ export function vehicleAt(l: Timed, n: number, tick: number) {
     turn = !rail ? total / 2 : l.rest ? total - run - cfg.pause : run + cfg.pause,
     back = t >= turn,
     u = back ? t - turn : t;
+  if (u >= run && !back && leaves(l)) {
+    const pace = l.len / 0.9 / run,
+      home = turn - t < (turn - run) / 2,
+      past = (home ? turn - t : u - run) * pace;
+    return { d: l.len, back: home, moving: true, gone: true, ...(past < HORIZON && { past }) };
+  }
   if (u >= run)
     return {
       d: back ? 0 : l.len,
@@ -134,7 +150,7 @@ export function vehicleAt(l: Timed, n: number, tick: number) {
         (!back && l.b < 0 && !URBAN.includes(l.k)) ||
         (u - run > (l.k === 'flight' ? 1.5 : cfg.pause) && (!rail || !!l.hide)),
     };
-  const s = eased(u / run);
+  const s = leaves(l) ? (back ? 1 - launched(1 - u / run) : launched(u / run)) : eased(u / run);
   return { d: (back ? 1 - s : s) * l.len, back, moving: true, gone: false };
 }
 /** Ticks a bus needs between its bay and the street. */

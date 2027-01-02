@@ -52,7 +52,7 @@ import { CARS } from './gaits.ts';
 import { QUARTER } from './harbours.ts';
 import { helm, type Quay } from './helm.ts';
 import { Channels, plate } from './ice.ts';
-import { crosses, EXPRESS, inside, type Journey, journey, outward } from './journeys.ts';
+import { AFAR, APPROACH, crosses, EXPRESS, inside, inward, type Journey, journey, outward } from './journeys.ts';
 import { ACROSS, bars, doorOf, gateOf, gateway, keyOf, placed, relief, type Stand, stands, yards } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
@@ -577,7 +577,9 @@ export class Traffic {
       this.walked = 0;
     }
     if (beat > EXPRESS) this.express(sec, dt, buses, zoom, draw, n, seen);
-    else this.road(sec, dt, buses, zoom, draw, n, beat, seen);
+    // One time for everything that drives: played faster, a street carries as many cars an hour as when it runs slowly.
+    else this.road(sec, Math.max(0.001, dt * beat), buses, zoom, draw, n, Math.min(1, beat), seen);
+    this.horizon(dt * beat, draw, seen);
     this.garages(sec, dt, n);
     if (zoom < 75) this.ranks(n, zoom, seen);
     if (zoom < 30) this.semaphores(n, seen);
@@ -685,22 +687,22 @@ export class Traffic {
   private brand = '';
 
   /** A train is a chain: each carriage finds its own place on the track, so the whole bends in curves. */
-  private train(l: LineDTO, v: { d: number; back: boolean; gone: boolean }, n: Record<string, number>) {
-    if (v.gone) return;
+  private train(l: LineDTO, v: { d: number; back: boolean; gone: boolean; past?: number }, n: Record<string, number>) {
+    if (v.gone && v.past === undefined) return;
     const freight = l.k === 'freight',
       cars = freight ? FREIGHT : TRAIN,
       L = cars * CAR,
       s = v.d / l.len,
       // Towards the edge of the map the train drives all the way out; between two stations it stays on the line.
-      tail = s * (l.b < 0 ? l.len : Math.max(0, l.len - L)),
+      tail = s * (l.b < 0 ? l.len : Math.max(0, l.len - L)) + (v.past ?? 0),
       way = v.back ? -1 : 1;
     for (let c = 0; c < cars; c++) {
       const d = tail + (c + 0.5) * CAR;
-      if (d > l.len) continue;
-      const p = bend(l.p, d - 0.35, true),
-        q = bend(l.p, d + 0.35, true),
+      if (d > l.len && l.b >= 0) continue;
+      const p = railAt(l, d - 0.35),
+        q = railAt(l, d + 0.35),
         a = Math.atan2((q.x - p.x) * way, (q.z - p.z) * way),
-        off = pairs(l.p, d) * TRACK,
+        off = pairs(l.p, Math.min(l.len, d)) * TRACK,
         x = (p.x + q.x) / 2 - Math.cos(a) * off,
         z = (p.z + q.z) / 2 + Math.sin(a) * off,
         rise =
@@ -1606,7 +1608,8 @@ export class Traffic {
       s.past = close.size ? close : null;
     }
     if (!s.past || settled(v)) s.thru = s.ghost = false;
-    const watched = this.seen(me?.x ?? v.x, me?.z ?? v.z);
+    // From high above nobody can tell who let whom through, but everybody sees a queue.
+    const watched = (this.low || s.wait < TANGLED) && this.seen(me?.x ?? v.x, me?.z ?? v.z);
     // Where nobody looks, knots open at once. Whoever comes into sight in the middle of one is put in order first.
     if (watched && !s.shown && me && !settled(v)) this.tidy(v, near);
     s.shown = watched;
@@ -1955,6 +1958,67 @@ export class Traffic {
   private turns = 0;
   /** When the last picture was drawn. */
   private drawn = 0;
+  // --- Beyond the edge ------------------------------------------------------------------------------
+  /** Those who have left the map, and go on down the road until nobody can see them any more. */
+  private gone = new Map<string, { k: number; id: number; x: number; z: number; a: number; v: number; d: number }>();
+  /** Somebody reaches the edge: from here on there is no town, no junction and no clock. */
+  private leave(key: string, tr: Journey, k: number): boolean {
+    const s = this.drives.get(key),
+      at = s?.hull;
+    if (!s || !at || tr.L - tr.e > 0.3 || !outward(tr) || !outwards(at.x, at.z, at.a)) return false;
+    this.gone.set(key, { k, id: tr.i, x: at.x, z: at.z, a: at.a, v: Math.max(0.6, s.v), d: 0 });
+    this.drives.delete(key);
+    tr.e = tr.L;
+    return true;
+  }
+  /** Draws the road beyond the map: who has just left, and who is about to arrive. `dt`: seconds of the town. */
+  private horizon(dt: number, draw: Draw, seen: (x: number, z: number) => boolean) {
+    for (const [key, o] of this.gone) {
+      o.v += (AFAR - o.v) * Math.min(1, dt * 0.8);
+      o.d += o.v * dt;
+      if (o.d > AFAR * APPROACH) {
+        this.gone.delete(key);
+        continue;
+      }
+      this.cruise(o.k, o.id, o.x + Math.sin(o.a) * o.d, o.z + Math.cos(o.a) * o.d, o.a, draw, seen);
+    }
+    for (const tr of S.trips.values()) {
+      if (tr.age >= 0 || tr.age < -APPROACH || (tr.m !== 1 && tr.m !== 4 && tr.m !== 5) || !inward(tr)) continue;
+      const k = tr.m === 5 ? HGV : tr.m;
+      if (!tr.edge) {
+        const v: Vehicle = {
+          ...{ key: '', id: tr.i, k, p: tr.p, d: 0, back: false, len: LONG[k], x: 0, z: 0, dx: 0, dz: 0, high: false },
+          ...{
+            s: { ...FRESH, by: [], past: null, hull: null, turn: 0 },
+            j: null,
+            run: null,
+            hot: false,
+            dt,
+            off: false,
+          },
+        };
+        this.locate(v);
+        const { x, z, a } = this.stance(v, 0);
+        tr.edge = { x, z, a };
+      }
+      const { x, z, a } = tr.edge,
+        d = tr.age * AFAR;
+      if (outwards(x, z, a + Math.PI)) this.cruise(k, tr.i, x + Math.sin(a) * d, z + Math.cos(a) * d, a, draw, seen);
+    }
+  }
+  private cruise(
+    k: number,
+    id: number,
+    x: number,
+    z: number,
+    a: number,
+    draw: Draw,
+    seen: (x: number, z: number) => boolean,
+  ) {
+    if (!seen(x, z)) return;
+    const [dx, dz] = [Math.sin(a) * 0.15, Math.cos(a) * 0.15];
+    draw(k, id, x, z, a, -Math.atan2(this.yDeck(x + dx, z + dz) - this.yDeck(x - dx, z - dz), 0.3), 0, 0, true);
+  }
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
     sec: number,
@@ -1968,6 +2032,7 @@ export class Traffic {
     seen: (x: number, z: number) => boolean,
   ) {
     this.rush = beat;
+    this.low = zoom < HIGH;
     const all: Vehicle[] = [],
       real = new Set(buses.map((b) => b.l.a)),
       add = (
@@ -2049,6 +2114,7 @@ export class Traffic {
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
       if (!followed && !crosses(tr, this.gaze.x, this.gaze.z, this.gaze.r)) continue;
+      if (this.leave(`t${tr.i}`, tr, tr.m === 5 ? HGV : tr.m)) continue;
       // Kept waiting in its place: it tries again ten times a second, not at every picture.
       if (tr.stuck && (this.pictures + tr.i) % Math.max(1, Math.round(0.1 / Math.max(dt, 0.001)))) {
         tr.driven = true;
@@ -2313,8 +2379,11 @@ export class Traffic {
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
         // At the kerb one waits longer: whoever stands there steps aside, and there is no queue to hold up.
         // A crew noses forward: those who stand there step back.
-        if (s.wait < 30 && !v.high && this.peopled(v)) go = v.hot && s.kerb < 0.95 ? Math.min(go, 0.12) : 0;
-        else if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
+        // A cyclist gets off and wheels the bicycle through; a car waits a little, then noses forward as crews do.
+        if (!v.high && this.peopled(v)) {
+          const patient = !slim(v) && !v.hot && s.wait < 5;
+          go = patient || (v.hot && s.kerb >= 0.95) ? 0 : Math.min(go, v.hot ? 0.12 : 0.3);
+        } else if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
         if (this.shut && !v.high) go = Math.min(go, Math.max(0, this.fence(v) * 4));
         const stop = v.high || s.thru || s.wait > 7 ? 9 : this.halt(v, way);
@@ -2528,6 +2597,7 @@ export class Traffic {
       if (zoom > 75 && tr.m === 3) continue;
       if (!followed && !crosses(tr, this.gaze.x, this.gaze.z, this.gaze.r)) continue;
       tr.stuck = false;
+      if (this.leave(`t${tr.i}`, tr, tr.m === 5 ? HGV : tr.m)) continue;
       add(`t${tr.i}`, tr.i, tr.m === 5 ? HGV : tr.m, tr.p, tr.e, false, tr, null);
     }
     for (const r of S.runs.values())
@@ -2768,6 +2838,16 @@ export class Traffic {
       };
     return signal(at(v.s.e), at(v.s.e + 1.3)) < 0;
   }
+  /** Is somebody driving out through the gate at this place, that faces `a`? */
+  passing(x: number, z: number, a: number): boolean {
+    for (const s of this.drives.values()) {
+      const q = s.hull;
+      if (!q || Math.abs(q.x - x) > 0.7 || Math.abs(q.z - z) > 0.7) continue;
+      const on = (q.x - x) * Math.sin(a) + (q.z - z) * Math.cos(a);
+      if (Math.cos(q.a - a) > 0.3 && on > -0.6 && on < 0.4) return true;
+    }
+    return false;
+  }
   /** Tells the places closed to wheels: a feast in the street, a square that listens to the mayor. Null: none today. */
   shut: ((x: number, z: number) => boolean) | null = null;
   /** Distance left before the barrier of a closed street, or 9. Not even a siren drives through the stalls. */
@@ -2830,6 +2910,8 @@ export class Traffic {
   }
   /** Pace of the town on this picture. */
   private rush = 1;
+  /** Is the eye low enough to follow one car among the others? */
+  private low = true;
   /** Distance to the line where this vehicle has to wait, or 9 when the way is clear. */
   private halt(v: Vehicle, way: number): number {
     const q = approach(v, way);
@@ -2888,6 +2970,10 @@ export class Traffic {
       : 9;
   }
 }
+/** Height of the eye, in cells, from which cars are only a flow. */
+const HIGH = 20,
+  /** Seconds of a knot after which it opens when seen from there. */
+  TANGLED = 8;
 /** Seconds after which a car that waits for nothing one can see is taken for broken down, and passed. */
 const STALLED = 5;
 /** Length of street, at both ends of a trip, that stands for the way in or out of a parking place. */
@@ -3040,6 +3126,21 @@ export function onAvenue(b: { x: number; y: number }, n: number) {
     if (inMap(x, y) && S.road[idx(x, y)] === 2) return true;
   }
   return false;
+}
+/** Does this heading lead straight out of the map from there? */
+function outwards(x: number, z: number, a: number): boolean {
+  const [dx, dz] = [Math.sin(a), Math.cos(a)];
+  return (x < 1.1 && dx < -0.9) || (z < 1.1 && dz < -0.9) || (x > MAP - 1.1 && dx > 0.9) || (z > MAP - 1.1 && dz > 0.9);
+}
+/** A point of a railway line, which goes straight on beyond the edge of the map. */
+function railAt(l: LineDTO, d: number): { x: number; z: number } {
+  if (d <= l.len) return bend(l.p, d, true);
+  const p = bend(l.p, l.len, true),
+    a = l.p[l.p.length - 1],
+    [x, y] = [cx(a), cy(a)],
+    dx = x === 0 ? -1 : x === MAP - 1 ? 1 : 0,
+    dz = dx ? 0 : y === 0 ? -1 : 1;
+  return { x: p.x + dx * (d - l.len), z: p.z + dz * (d - l.len) };
 }
 /** 1 on a double track, where trains keep to their right, 0 on a single one, and a smooth shift between the two. */
 function pairs(p: number[], d: number) {

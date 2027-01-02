@@ -30,6 +30,7 @@ import type { FallKind } from './elements.ts';
 import type { Job } from './errands.ts';
 import type { Journey } from './journeys.ts';
 import { BEYOND } from './look.ts';
+import { source } from './outland.ts';
 import { pose } from './poses.ts';
 import type { Moment } from './tribune.ts';
 
@@ -219,7 +220,7 @@ export function* soften(d: Uint8Array, n: number): Job {
         if (l % 64 === 63) yield;
       }
 }
-/** Flat frame around the map, one vertex per cell corner. Heights come from the map itself, mirrored. */
+/** Flat frame around the map, one vertex per cell corner. Heights and colours come from the map itself: see outland.ts. */
 export function outskirts() {
   const n = MAP + BEYOND * 2 + 1,
     pos = new Float32Array(n * n * 3),
@@ -232,8 +233,9 @@ export function outskirts() {
         z = b - BEYOND;
       pos[i * 3] = x;
       pos[i * 3 + 2] = z;
-      uv[i * 2] = x / MAP;
-      uv[i * 2 + 1] = z / MAP;
+      const [u, v] = source(x, z);
+      uv[i * 2] = u / MAP;
+      uv[i * 2 + 1] = v / MAP;
       if (a < n - 1 && b < n - 1 && !(x >= 0 && x < MAP && z >= 0 && z < MAP))
         ix.push(i, i + n, i + 1, i + 1, i + n, i + n + 1);
     }

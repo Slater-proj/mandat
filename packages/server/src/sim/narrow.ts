@@ -5,12 +5,19 @@
 import { CELLS, cx, cy, HIGHWAY, MAP, TICKS_PER_HOUR, type TightDTO } from '@mandat/shared';
 import type { City, World } from './world.ts';
 
-/** Load, in times what the street can carry, from which its queue no longer clears between two rushes. */
-export const TIGHT = 1.15;
+/**
+ * What a street lets through before its queue no longer clears between two rushes, in times the load from which drivers
+ * begin to look for another way (`carries`). Measured on the streets as they are driven: a crossroads passes about one
+ * vehicle a minute of the town.
+ */
+export const FULL = 2.5;
+/** Share of that from which the mayor hears about it. */
+export const TIGHT = 1.1;
 /** Streets shown at once. */
 const MOST = 3;
 const known = new WeakMap<World, { hour: number; by: Map<number, TightDTO[]> }>();
 
+const full = (w: World, i: number) => FULL * w.carries(i);
 /** The worst axes of a town, the fullest first. Worked out once per hour of the game. */
 export function tight(w: World, c: City): TightDTO[] {
   const hour = Math.floor(w.tick / TICKS_PER_HOUR);
@@ -19,7 +26,7 @@ export function tight(w: World, c: City): TightDTO[] {
   const had = o.by.get(c.id);
   if (had) return had;
   const over = (i: number) =>
-      w.owner[i] === c.id + 1 && w.road[i] > 0 && w.road[i] !== HIGHWAY && w.traffic[i] > TIGHT * w.carries(i),
+      w.owner[i] === c.id + 1 && w.road[i] > 0 && w.road[i] !== HIGHWAY && w.traffic[i] > TIGHT * full(w, i),
     seen = new Set<number>(),
     l: TightDTO[] = [];
   for (let i = 0; i < CELLS; i++) {
@@ -43,7 +50,7 @@ export function tight(w: World, c: City): TightDTO[] {
       at,
       n: q.length,
       lv: w.road[i] as 1 | 2,
-      load: Math.round((100 * w.traffic[at]) / w.carries(at)),
+      load: Math.round((100 * w.traffic[at]) / full(w, at)),
     });
   }
   l.sort((a, b) => b.load * Math.sqrt(b.n) - a.load * Math.sqrt(a.n));
@@ -55,7 +62,7 @@ export function tight(w: World, c: City): TightDTO[] {
 export function narrowNews(w: World, c: City) {
   if ((c.cool.narrow ?? 0) > w.day || c.pop < 120) return;
   const [q] = tight(w, c);
-  if (!q || q.load < 150) return;
+  if (!q || q.load < 130) return;
   c.cool.narrow = w.day + 12;
   w.say(
     c.id,

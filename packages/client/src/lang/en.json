@@ -9649,5 +9649,7 @@
   "Débit de la rivière : environ {0} kW": "Flow of the river: about {0} kW",
   "Terrassement de {0} et mur de soutènement de {1} m : {2} € en plus": "Earthworks of {0} and a retaining wall of {1} m: {2} € extra",
   "Terrassement de {0} : {1} € en plus": "Earthworks of {0}: {1} € extra",
-  "Le lit d’une rivière ne se bâtit pas : restez sur la rive": "Nobody builds in the bed of a river: stay on the bank"
+  "Le lit d’une rivière ne se bâtit pas : restez sur la rive": "Nobody builds in the bed of a river: stay on the bank",
+  "{0} démonte une centrale hydraulique construite loin de toute rivière": "{0} takes down a hydro plant that was built far from any river",
+  "Aucune rivière ne coule ici : elle tourne presque à vide. Démolissez-la et reconstruisez-la au bord d’un cours d’eau.": "No river runs here: it is almost idle. Demolish it and build it again beside a river."
 }

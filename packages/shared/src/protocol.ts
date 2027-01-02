@@ -1455,6 +1455,8 @@ export interface PlantDTO {
   /** Small hydro: height of its fall in metres, and a lake above it. */
   drop?: number;
   lake?: boolean;
+  /** A river plant from before the rule, where no river runs. */
+  still?: boolean;
   /** Solar parks: 0 in daylight, 1 after sunset, 2 when batteries carry the town through the night. */
   night?: number;
   /** Windmills: birds that live within reach of the blades. */

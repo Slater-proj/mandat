@@ -18,6 +18,12 @@ export function Plant({ b }: { b: BuildingInfoDTO }) {
           {p.lake ? 'Le lac en amont garde de l’eau pour l’été.' : 'Un lac en amont régulerait le débit en été.'}
         </p>
       )}
+      {p.still && (
+        <p class="bad">
+          Aucune rivière ne coule ici : elle tourne presque à vide. Démolissez-la et reconstruisez-la au bord d’un cours
+          d’eau.
+        </p>
+      )}
       {p.night !== undefined && (
         <p class={p.night === 1 ? 'bad' : 'muted'}>
           {p.night === 2

@@ -907,7 +907,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .box(0.37, 0.9, -0.26, 0.2, 0.02, 0.23, '#f3efe6')
         .hip(0.37, 0.97, -0.26, 0.23, 0.12, 0.26, '#5d7180', 0.05)
         .cyl(0.37, 1.09, -0.26, 0.007, 0.004, 0.14, '#8b979d', 5);
-      k.rank(-0.1, 0.32, 0).rank(0.3, 0.4);
+      k.rank(-0.245, 0.4).rank(0.245, 0.4);
       break;
     case 'clinic':
       base(k, 0.98, PAVE);

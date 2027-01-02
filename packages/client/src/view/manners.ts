@@ -14,7 +14,7 @@ export const heading = (way: number) => [Math.PI / 2, -Math.PI / 2, 0, Math.PI][
 
 // --- Traffic lights ----------------------------------------------------------------------------------
 export type Light = 'green' | 'amber' | 'red';
-const PHASE = 7;
+const PHASE = 12;
 /** Colour shown to one axis (0 along x, 1 along z) of a junction. Both are red for a moment between two phases. */
 export function light(i: number, axis: number, sec: number): Light {
   const p = sec / PHASE + (i % 7) * 0.4,
@@ -133,6 +133,18 @@ export function inLine(n: number, k: number) {
     z: k / 2 + 0.05 + r * step,
     a: back ? Math.PI / 2 : -Math.PI / 2,
   };
+}
+/** Rows on the square of a town hall. */
+const ROWS = 7;
+/** A place on the square in front of a town hall, from the middle outwards, or null once it is full. */
+export function square(n: number, k: number): { x: number; z: number } | null {
+  const step = 0.082,
+    cols = Math.floor((k * 0.86) / step),
+    row = Math.floor(n / cols),
+    c = n % cols,
+    z = k / 2 - 0.06 - ((row * 3) % ROWS) * step;
+  if (row >= ROWS) return null;
+  return { x: (c % 2 ? 1 : -1) * Math.ceil(c / 2) * step + (row % 2 ? step / 2 : 0), z };
 }
 /**
  * Places of a gathering in front of a building `k` cells wide: rows facing it, shoulder to shoulder, no deeper than the

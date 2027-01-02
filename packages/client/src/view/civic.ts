@@ -130,7 +130,7 @@ const bays = (k: Kit, z: number, leaf: string, arch: boolean) => {
         k.box(x, 0.02 + q * 0.042, z + 0.012, 0.17, 0.004, 0.004, arch ? '#7d2219' : '#59636a');
   }
 };
-const engines = (k: Kit) => k.rank(-0.1, 0.32, 0).rank(0.3, 0.4);
+const engines = (k: Kit) => k.rank(-0.245, 0.4).rank(0.245, 0.4);
 const patrol = (k: Kit) => k.rank(0.22, 0.4).rank(0.38, 0.2, 0);
 const cross = (k: Kit, x: number, y: number, z: number) =>
   k.box(x, y + 0.055, z, 0.16, 0.05, 0.03, CROSS, 1).box(x, y, z, 0.05, 0.16, 0.03, CROSS, 1);

@@ -15,8 +15,9 @@ import {
 import { expect, it } from 'vitest';
 import { siteIssue } from '../src/sim/commands.ts';
 import { createWorld } from '../src/sim/engine.ts';
+import { govern } from '../src/sim/governor.ts';
 import { steep } from '../src/sim/lots.ts';
-import { powerOf } from '../src/sim/plants.ts';
+import { becalmed, powerOf } from '../src/sim/plants.ts';
 
 const height = new Uint8Array(CELLS).fill(8),
   river = { k: 'river', name: 'La Test', x: 30, y: 20, line: [30, 20, 30, 30, 30, 40, 30, 50] } as unknown as PlaceDTO,
@@ -72,4 +73,31 @@ it('dans une vraie région, toute rivière a de la place pour une centrale, et e
   w.places = [];
   w.placesVersion++;
   expect(powerOf(w, b)).toBeLessThan(river * 0.6);
+});
+it('une vieille centrale sans rivière est démontée, mais seulement quand la ville peut s’en passer', () => {
+  const w = createWorld(7, 160, 'massif'),
+    c = w.cities[1],
+    at = [...Array(CELLS).keys()].find(
+      (i) =>
+        w.owner[i] === 0 &&
+        cx(i) < MAP - 4 &&
+        cy(i) < MAP - 4 &&
+        w.footprint(cx(i), cy(i), 3).every((j) => w.height[j] >= WATER && !w.at[j] && !w.road[j]) &&
+        !riverRun(w.places, w.height, cx(i), cy(i), 3),
+    )!;
+  for (const i of w.footprint(cx(at), cy(at), 3)) w.owner[i] = c.id + 1;
+  const b = w.addBuilding(c.id, 'hydro', cx(at), cy(at));
+  Object.assign(b, { on: true, ready: 0 });
+  expect(becalmed(w, b)).toBe(true);
+  c.linked = true;
+  c.money = 5000;
+  const rule = (has: number, used: number) => {
+    for (let i = 0; i < 12; i++) {
+      c.power = [has, used];
+      govern(w, c, { persona: c.persona, reserve: 1e9 } as Parameters<typeof govern>[2]);
+    }
+    return w.buildings.has(b.id);
+  };
+  expect(rule(100, 100)).toBe(true);
+  expect(rule(2000, 100)).toBe(false);
 });

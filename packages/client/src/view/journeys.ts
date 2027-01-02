@@ -44,10 +44,10 @@ export function rate(j: Journey, c: Clock): number {
   if (c.calm || !j.due) return j.easy;
   if (!j.m) return Math.min(j.easy * BRISK, Math.max(j.easy, j.due * 1.04));
   if (c.haste > EXPRESS) return j.due * 1.04;
-  return Math.max(j.due * 1.25, Math.min(j.easy, j.easy / Math.sqrt(Math.max(1, c.haste))));
+  return Math.max(j.due * 1.25, j.easy);
 }
 /** From this pace on, nobody can tell a crossroads from another: traffic runs on its timetable. See `Express`. */
-export const EXPRESS = 6;
+export const EXPRESS = 9;
 
 export interface Journey extends TripDTO {
   /** Distance done and total, in cells. */
@@ -80,6 +80,8 @@ export interface Journey extends TripDTO {
   afar?: { from: boolean; to: boolean };
   /** How it drives out of the first one and into the second one, once drawn: see `berth` in traffic.ts. */
   moves?: { from?: Move | null; to?: Move | null };
+  /** Coming from elsewhere: where it crosses the edge of the map, and which way. */
+  edge?: Place;
   /** On foot: where they were already standing when the trip began, if somebody saw them. */
   from?: Place;
   /** On foot: which pavement, and where they cross. */
@@ -123,7 +125,15 @@ const DOOR = 0.22,
   /** Even the largest factory is empty after this long: several doors open. */
   EMPTIED = 24;
 function queue(j: Journey): Journey {
-  if (outward({ ...j, p: [j.p[0]] })) return j;
+  if (inward(j)) {
+    // Somebody from elsewhere is seen coming down the road, one behind the other.
+    if (j.m !== 1 && j.m !== 4 && j.m !== 5) return j;
+    const at = -j.p[0] - 1,
+      d = Math.min(EMPTIED, doors.get(at) ?? 0);
+    j.age = -APPROACH - d;
+    doors.set(at, d + 0.55);
+    return j;
+  }
   // One walks to the car before the car moves.
   const walk = wheels(j) && j.f ? BOARD : 0;
   const at = j.p[0],
@@ -132,6 +142,9 @@ function queue(j: Journey): Journey {
   doors.set(at, d + (j.m ? GATE : DOOR));
   return j;
 }
+/** How fast one drives beyond the edge of the map, in cells per second, and how long somebody is seen coming. */
+export const AFAR = 2.4,
+  APPROACH = 17;
 /** Does its way come within `r` cells of a place? A way is made of straight lines: its corners are enough. */
 export function crosses(j: Journey, x: number, z: number, r: number): boolean {
   if (!j.box) {
@@ -155,7 +168,7 @@ export function depart(all: Map<number, Journey>, t: TripDTO, over = 0) {
   else if (j && !j.rest) j.next = t;
   else {
     const q = queue(journey(t));
-    if (!outward({ ...q, p: [q.p[0]] })) q.age -= (((t.i * 7919) % 97) / 97) * Math.min(12, over);
+    if (!inward(q)) q.age -= (((t.i * 7919) % 97) / 97) * Math.min(12, over);
     all.set(t.i, q);
   }
 }
@@ -212,6 +225,8 @@ export const outward = (j: TripDTO) => {
     y = cy(i);
   return x === 0 || y === 0 || x === MAP - 1 || y === MAP - 1;
 };
+/** The first cell is: they come from elsewhere. */
+export const inward = (j: TripDTO) => outward({ ...j, p: [j.p[0]] });
 /** Is somebody on the way right now? Nobody shrinks or fades: they come out of a door, and go in through another. */
 export const afoot = (j: Journey) => j.age >= 0 && !j.rest;
 const boards = (j: Journey, end: 0 | 1) => j.walk?.[end] || BOARD;

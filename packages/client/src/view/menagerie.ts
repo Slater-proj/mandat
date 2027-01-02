@@ -293,8 +293,13 @@ export class Menagerie {
       if (b.mode && dt) {
         const want = turned(Math.atan2(b.tx - b.x, b.tz - b.z) - b.a);
         b.a += Math.max(-1, Math.min(1, want * 2)) * Math.min(1, dt * (b.mode === 2 ? 6 : 3));
-        // It goes where it looks: no crab walk.
-        const v = (b.mode === 2 ? run : walk) * Math.max(0.15, Math.cos(want)) * dt,
+        // It goes where it looks: no crab walk. Left behind by its herd, it makes up the distance on the clock of the town.
+        const late = b.mode === 2 && !man && away > room * 1.8 ? this.v.roam / Math.max(1, this.v.beat) : 1,
+          // Never past the spot it is going to, or it would circle around it.
+          v = Math.min(
+            (b.mode === 2 ? run : walk) * late * Math.max(0.15, Math.cos(want)) * dt,
+            Math.max(0.02, Math.hypot(b.tx - b.x, b.tz - b.z)),
+          ),
           x = b.x + Math.sin(b.a) * v,
           z = b.z + Math.cos(b.a) * v;
         if (this.free(x, z, b.mode === 2, swims) || !this.free(b.x, b.z, true, swims)) [b.x, b.z] = [x, z];

@@ -60,7 +60,7 @@ import { cellsOf, type Deposit, veinUnder } from './minerals.ts';
 import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
-import { CALM, gust } from './plants.ts';
+import { becalmed, CALM, gust, powerOf } from './plants.ts';
 import { KEPT } from './politics.ts';
 import { grantFor, knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
@@ -231,7 +231,15 @@ export function govern(w: World, c: City, plan: Plan) {
   // Judged on an average day: a calm morning is no reason to buy yet another windmill.
   let lull = 0;
   for (const b of w.of(c.id, 'wind')) if (b.on) lull += BUILDINGS.wind.power * (CALM - gust(w));
-  const supply = c.power[0] + lull + coming('power'),
+  // A river plant without a river is a mistake of the past: something better is built first, then it comes down.
+  const idle = w.of(c.id, 'hydro').filter((b) => !b.listed && becalmed(w, b)),
+    idles = idle.reduce((s, b) => s + (b.on ? powerOf(w, b) : 0), 0);
+  if (idle.length && c.power[0] + lull - idles > c.power[1] * 1.2 + 30) {
+    const { x, y } = idle[0];
+    if (apply(w, c, { k: 'bulldoze', only: 'building', x0: x, y0: y, x1: x, y1: y }).ok)
+      w.say(c.id, 'politics', `${c.name} démonte une centrale hydraulique construite loin de toute rivière`, { x, y });
+  }
+  const supply = c.power[0] + lull - idles + coming('power'),
     dark = c.power[1] > 0 && supply < c.power[1] * 1.04 + 20;
   if (supply < c.power[1] * 1.25 + 45) {
     // The best of what this town knows how to build: whoever waits for a gas plant out of reach ends up with fifteen windmills.

@@ -174,10 +174,11 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Entrées.** Chaque modèle déclare son accès (`Kit.yard`) : la voiture suit l'allée au lieu de traverser le trottoir.
 - **Qualité automatique.** `view/ease.ts` mesure les images des premières secondes, puis monte ou descend.
 - **Ouverture.** La ville se construit par tranches de 45 ms derrière un écran de chargement (`arrive` dans `view.ts`). `view/warm.ts` prépare les programmes de la carte graphique en arrière-plan : un objet reste caché tant que le sien n'est pas prêt, et garde l'ancien tant que le nouveau ne l'est pas (`holding`) : Three.js passe sinon au nouveau tout de suite, et l'image attend la carte. La retouche d'image et le reflet du ciel sont préparés dès l'ouverture.
-- **Horloge des trajets.** Un trajet, un bus, une tournée avancent à l'heure de la ville, quelle que soit la vitesse choisie. Quand elle passe trop vite pour conduire voiture par voiture, `Traffic.express` les place sur leur chemin d’après l’heure.
+- **Horloge des trajets.** Un trajet, un bus, une tournée avancent à l'heure de la ville, quelle que soit la vitesse choisie. Quand elle passe trop vite pour conduire voiture par voiture, `Traffic.express` les place sur leur chemin d’après l’heure. Bateaux, ballons et hardes en marche suivent `View.roamed`. Seul ce qui bouge sur place (gestes, pas des flâneurs) est plafonné, pour rester lisible.
+- **Embouteillages.** Toute la conduite utilise un seul temps (`Traffic.road`) : accélérée, une rue laisse passer autant de voitures par heure. Une foule se tient sur la place de la mairie (`square` dans `manners.ts`), pas sur la chaussée.
 - **Flottes de secours.** `fleetOf` (`shared/calls.ts`) dit combien de véhicules possède une caserne, un commissariat ou un hôpital. Un véhicule sorti manque dans la cour ; sans véhicule, pas de départ.
 - **Engins.** `tools/rigs` les modèle dans Blender ; `view/garage.ts` et `view/shop.ts` les chargent, `drive/links.ts` donne les axes des vérins.
-- **Au-delà de la carte.** `view/outland.ts` prolonge routes, autoroutes et voies avec leur vrai type, et continue le paysage.
+- **Au-delà de la carte.** `view/outland.ts` prolonge routes, autoroutes et voies avec leur vrai type, et continue le paysage. Trains et véhicules viennent de là et y repartent à pleine vitesse (`Traffic.horizon`, `HORIZON` dans `shared/transport.ts`).
 - **Ce qui coûte.** Le nombre de triangles, ombres comprises, plus que celui de pixels. De loin : un arbre sur deux (`grove.ts`), des silhouettes calculées pour les véhicules (`outline.ts`), des formes simples pour les ombres. `thrift.ts` n'envoie que les instances dessinées.
 
 ### Merveilles (1.7)

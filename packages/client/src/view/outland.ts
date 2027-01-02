@@ -1,5 +1,5 @@
 /**
- * The country beyond the edge of the map. It mirrors the region, except along the ways that leave it: whoever built a
+ * The country beyond the edge of the map. It mirrors the region, in a bent mirror that hides its game, except along the ways that leave it: whoever built a
  * motorway or a railway that far levelled the ground for it, so the same road simply goes on until the haze takes it.
  */
 import { CELLS, cx, cy, idx, MAP } from '@mandat/shared';
@@ -20,7 +20,35 @@ const LEVEL = 1.6,
   /** Steepest climb of a way, in cells of height for a cell of length. */
   CLIMB = 0.035;
 /** A point outside, seen in the mirror. */
-export const fold = (v: number) => Math.min(MAP, Math.max(0, v < 0 ? -v : v > MAP ? 2 * MAP - v : v));
+const fold = (v: number) => Math.min(MAP, Math.max(0, v < 0 ? -v : v > MAP ? 2 * MAP - v : v));
+/** Farthest the picture in the mirror slides, and the distance from the edge where it does, in cells. */
+const SLIDE = 6,
+  SOON = 13;
+/** A true mirror shows: every wood has its twin across the edge. This one is bent, more and more, by long slow waves. */
+function slide(x: number, z: number): [number, number] {
+  const k = Math.min(1, Math.max(0, -x, x - MAP, -z, z - MAP) / SOON);
+  if (!k) return [0, 0];
+  const s = SLIDE * k * k * (3 - 2 * k);
+  return [
+    s * (0.65 * Math.sin(z * 0.117 + x * 0.061 + 1.3) + 0.35 * Math.sin(x * 0.19 - z * 0.083 + 4.1)),
+    s * (0.65 * Math.sin(x * 0.109 - z * 0.057 + 2.6) + 0.35 * Math.sin(z * 0.17 + x * 0.091 + 0.4)),
+  ];
+}
+/** The point of the map whose ground continues at this point outside. */
+export function source(x: number, z: number): [number, number] {
+  const [a, b] = slide(x, z);
+  return [fold(x + a), fold(z + b)];
+}
+/** The other way round: where something that stands on the map shows outside, from its place in a plain mirror. */
+export function image(x: number, z: number): [number, number] {
+  let [X, Z] = [x, z];
+  // Half a step at a time: it never overshoots.
+  for (let i = 0; i < 9; i++) {
+    const [a, b] = slide(X, Z);
+    [X, Z] = [(X + x - a) / 2, (Z + z - b) / 2];
+  }
+  return [X, Z];
+}
 
 /** Every street and track that runs over the edge. `deck`: height of the way on the map. `ground`: of the land. */
 export function exits(
@@ -49,7 +77,7 @@ export function exits(
       for (let t = 1; t <= BEYOND; t++) {
         // It looks a few cells ahead, and climbs no faster than a lorry can.
         let to = 0;
-        for (let k = 0; k < 7; k++) to += ground(fold(X + dx * (t + k)), fold(Z + dz * (t + k))) / 7;
+        for (let k = 0; k < 7; k++) to += ground(...source(X + dx * (t + k), Z + dz * (t + k))) / 7;
         to = Math.max(to, sea + 0.14);
         rise[t] = rise[t - 1] + Math.max(-CLIMB, Math.min(CLIMB, to - rise[t - 1]));
       }

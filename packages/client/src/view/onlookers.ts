@@ -84,10 +84,7 @@ function barriers(f: Fair, s: SightDTO) {
     ]) {
       const [x, y] = [cx(i) + dx, cy(i) + dy];
       if (!inMap(x, y) || !S.road[idx(x, y)] || shut.has(idx(x, y))) continue;
-      for (const side of [-0.19, 0, 0.19]) {
-        const [X, Z] = [cx(i) + 0.5 + dx * 0.44 + dy * side, cy(i) + 0.5 + dy * 0.44 + dx * side];
-        f.put('fence', X, f.v.yRoad(X, Z), Z, Math.atan2(dx, dy));
-      }
+      f.gate(cx(i) + 0.5 + dx * 0.44, cy(i) + 0.5 + dy * 0.44, Math.atan2(dx, dy));
     }
 }
 /** Draws the crowd of one of these. `t`: seconds of the picture, that stop with the game. */

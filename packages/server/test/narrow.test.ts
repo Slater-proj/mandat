@@ -1,6 +1,6 @@
 import { CELLS, MAP, ROAD_CAPACITY } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { narrowNews, tight } from '../src/sim/narrow.ts';
+import { FULL, narrowNews, tight } from '../src/sim/narrow.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { withPlayer } from './helpers.ts';
 
@@ -15,8 +15,8 @@ describe('axes trop petits', () => {
       )!,
       l = [0, 1, 2, 3, 4].map((k) => at + k);
     for (const j of l) [w.road[j], w.owner[j]] = [1, c.id + 1];
-    for (const j of l) w.traffic[j] = ROAD_CAPACITY[1] * 1.6;
-    w.traffic[l[2]] = ROAD_CAPACITY[1] * 2;
+    for (const j of l) w.traffic[j] = ROAD_CAPACITY[1] * FULL * 1.6;
+    w.traffic[l[2]] = ROAD_CAPACITY[1] * FULL * 2;
     const [q, ...others] = tight(w, c);
     expect(others).toEqual([]);
     expect(q).toEqual({ at: l[2], n: 5, lv: 1, load: 200 });
@@ -28,7 +28,7 @@ describe('axes trop petits', () => {
     expect(w.news.length).toBe(n + 1);
     w.tick += 6;
     w.traffic.fill(0);
-    w.traffic[l[1]] = 200;
+    w.traffic[l[1]] = 400;
     expect(tight(w, c)).toEqual([]);
   });
   it('une grande ville étale ses heures de pointe : la même avenue y sert à plus de monde', () => {

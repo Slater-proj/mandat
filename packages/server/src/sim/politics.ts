@@ -392,6 +392,9 @@ export function atDesk(w: World, c: City) {
     m = c.player ? undefined : w.agents.get(c.mayorAgent);
   for (const a of w.people(c.id)) if (a.title === MAYOR && a.id !== m?.id) setJob(w, a, null);
   if (!m || !hall || m.city !== c.id || (m.job === hall.id && m.title === MAYOR)) return;
+  // No desk left: the last clerk hired makes room, and looks for work like anybody else.
+  const last = w.agents.get(hall.work[hall.work.length - 1]);
+  if (last && m.job !== hall.id && hall.work.length >= w.jobsOf(hall)) setJob(w, last, null);
   setJob(w, m, hall);
   m.title = MAYOR;
   if (!m.story.some(([, t]) => t === ELECTED)) mark(w, m, ELECTED);

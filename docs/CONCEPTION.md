@@ -25,7 +25,7 @@ Trois piliers, à utiliser pour trancher tout débat de conception :
 
 Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait passer des siècles.
 
-**Deux horloges.** La mairie avance au rythme ci-dessus : chantiers, impôts, recherche, naissances, élections. Le ciel suit la vraie vie : jour et nuit à l'heure du serveur, averses de quelques heures, éclaircies de plusieurs jours, saison de trois jours. Accélérer la partie n'accélère que la mairie. Les grandes catastrophes échappent à cette règle, sinon on n'en verrait jamais. Tout se règle dans le groupe « Temps » des options du monde.
+**Une seule horloge.** Le soleil, le temps qu'il fait, les saisons, la mairie, les habitants, les véhicules et les bêtes suivent la même heure. Accélérer la partie accélère tout : en ×16, on va toujours au travail en une demi-heure de la ville. Son rythme se règle dans le groupe « Temps » des options du monde.
 
 ## Systèmes
 **Construire.** Une route neuve arrive avec câbles, eau et gaz, mais chaque réseau se pose, se coupe et se retire seul, y compris hors des routes. Zones, équipements, terrain au pinceau, annulation, plantations, achat de terres neutres ou à une ville voisine amie ou ruinée. Sans liaison au bord de la carte, personne ne vient.

@@ -42,6 +42,9 @@ export function raceOf(w: World, b: Building): Headrace | null {
 const rivers = new WeakMap<World, { key: string; by: Map<number, number> }>();
 /** Share of its rated power a plant still gives where no river runs: older regions have some beside the sea. */
 const STILL = 0.35;
+/** A river plant with no river: it can only be one that was built before the rule (see siting.ts). */
+export const becalmed = (w: World, b: Building) =>
+  b.type === 'hydro' && streamOf(w, b) === Math.round(BUILDINGS.hydro.power * STILL);
 /** Kilowatts the river beside a run-of-river plant is worth, in an ordinary season. */
 export function streamOf(w: World, b: Building): number {
   const key = `${w.landVersion}/${w.placesVersion}`;
@@ -123,6 +126,7 @@ export function plantOf(w: World, b: Building): PlantDTO | null {
     used: Math.round(flow?.used ?? 0),
     linked: !!w.grid.tap(b, net),
     ...(race && { drop: race.drop, lake: race.lake }),
+    ...(becalmed(w, b) && { still: true }),
     ...(b.type === 'solar' && { night: knows(w.cities[b.city], 'storage') ? 2 : now > 0 ? 0 : 1 }),
     ...(b.type === 'wind' && { birds: flockBy(w, b) }),
   };

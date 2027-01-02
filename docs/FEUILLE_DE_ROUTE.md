@@ -240,6 +240,15 @@ Demandé après la 1.8. Les lignes non cochées sont faites en partie, ou resten
 - [ ] Recherche et développement : un arbre lisible, ce que chaque étape débloque, ce qu'elle coûte et qui y travaille
 - [x] Jeu en anglais : tous les textes traduits quand la langue choisie est l'anglais
 
+### Tout se tient (demandé le 2 janvier)
+- [x] Mode chantier : engins modelés dans Blender, terre qui se creuse et se porte comme en vrai, une touche par passe complète
+- [x] Terrassement : le sol est mis à niveau avant de bâtir, avec son prix dans le devis ; plus de bloc de roche ni de pont étiré
+- [x] Chaque bâtiment a sa place : petite hydraulique au bord de sa rivière, port sur l'eau, rien dans un lit de rivière
+- [x] Secours : un garage contient ses véhicules, un véhicule sorti manque dans la cour
+- [x] Circulation : foules sur la place, feux plus longs, alerte « rue saturée » au bon seuil, files qui se vident seules
+- [x] Une seule horloge : en accéléré, trajets, trains, bateaux et hardes suivent la ville
+- [x] Bords de la carte : routes et voies continuent avec leur vrai type, trains et voitures arrivent de loin
+
 ## Après la 1.7 (proposé)
 Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stratégie (liste E). Dans chaque liste, le plus utile d'abord.
 

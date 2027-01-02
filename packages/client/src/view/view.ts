@@ -97,7 +97,7 @@ import { Mist } from './mist.ts';
 import { blades, bus } from './models.ts';
 import { lifted, type Shape } from './openings.ts';
 import { Outdoors } from './outdoors.ts';
-import { type Exit, fold, shaped } from './outland.ts';
+import { type Exit, shaped, source } from './outland.ts';
 import { outline } from './outline.ts';
 import { Streets } from './parade.ts';
 import { Penstocks } from './penstock.ts';
@@ -685,7 +685,7 @@ export class View {
   exits: Exit[] = [];
   yOut(x: number, z: number) {
     const { k, y } = shaped(this.exits, x, z);
-    return this.yAt(fold(x), fold(z)) * (1 - k) + y * k;
+    return this.yAt(...source(x, z)) * (1 - k) + y * k;
   }
   yRoad(x: number, z: number) {
     // Beyond the edge, the land is a mirror of the region.
@@ -918,6 +918,11 @@ export class View {
   };
   /** Seconds lived by the people of the map: this clock stops with the game. */
   lived = 0;
+  /** The same for whoever travels without a hurry of its own (boats, balloons, herds on the move): never slower than half
+   * the pace of the town, so that a day at sea still fits in a day when time runs. */
+  roamed = 0;
+  /** Seconds roamed in one second of the player. */
+  roam = 1;
   private felt = 0;
   /** Seconds lived since the last picture. */
   lap = 0;
@@ -932,6 +937,8 @@ export class View {
     this.beat = live ? Math.min(calm ? 5 : 8, Math.max(1, (10_000 / S.ms) ** 0.6)) : 0;
     this.haste = live ? (calm ? this.beat : Math.max(1, 10_000 / S.ms)) : 0;
     this.lived += dt * this.beat;
+    this.roam = Math.max(this.beat, this.haste / 2);
+    this.roamed += dt * this.roam;
     uni.stride.value = (uni.stride.value + dt * this.beat * 9.2) % 6283.185;
     advance(S.trips, dt * this.haste, { now: now(), haste: this.haste, calm, seen: this.onShow });
     roll(S.runs, dt * this.haste);

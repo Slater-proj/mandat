@@ -16,7 +16,7 @@ import {
   whiteAt,
   workAt,
 } from '@mandat/shared';
-import type * as T from 'three';
+import * as T from 'three';
 import { S } from '../state.ts';
 import { phase, turning } from './almanac.ts';
 import { covered } from './bends.ts';
@@ -38,7 +38,7 @@ import {
   undergrowth,
 } from './flora.ts';
 import { cull, grove, type Planted, sift } from './grove.ts';
-import { clear, thins, WOODS_OUT } from './outland.ts';
+import { clear, image, thins, WOODS_OUT } from './outland.ts';
 import { lost, seen } from './snug.ts';
 import { hash, SHAPES } from './surface.ts';
 import type { View } from './view.ts';
@@ -163,16 +163,26 @@ export function* sow(view: View, q: { trees: T.InstancedMesh[]; herbs: T.Instanc
     q.herbs.push(m);
   });
 }
-/** The same tree seen in the mirror, when it stands close enough to the edge: no wood stops along a ruler. */
+const turned = new T.Matrix4();
+/** Woods go on behind the edge: trees like those of the map stand there, none of them where its twin would give it away. */
 function outside(view: View, o: Planted, to: Planted[], seed: number) {
   const [x, y, z] = [o.m.elements[12], o.m.elements[13], o.m.elements[14]],
     flips = (v: number) => [v, ...(v < WOODS_OUT ? [-v] : []), ...(v > MAP - WOODS_OUT ? [2 * MAP - v] : [])];
-  for (const X of flips(x))
-    for (const Z of flips(z)) {
-      if (X === x && Z === z) continue;
-      const far = Math.max(-X, X - MAP, -Z, Z - MAP);
-      if (hash(seed + far * 3) > thins(far) || !clear(view.exits, X, Z)) continue;
-      const m = o.m.clone().setPosition(X, y + view.yOut(X, Z) - view.yAt(x, z), Z);
+  for (const fx of flips(x))
+    for (const fz of flips(z)) {
+      if (fx === x && fz === z) continue;
+      const at = image(fx, fz),
+        X = at[0] + (hash(seed + fx) - 0.5) * 2.2,
+        Z = at[1] + (hash(seed + fz + 7) - 0.5) * 2.2,
+        far = Math.max(-X, X - MAP, -Z, Z - MAP),
+        ground = far > 0.1 ? view.yOut(X, Z) : 0;
+      if (far <= 0.1 || ground < SEA + 0.05) continue;
+      if (hash(seed + far * 3) > 0.9 * thins(far) || !clear(view.exits, X, Z)) continue;
+      const m = o.m
+        .clone()
+        .multiply(turned.makeRotationY(hash(seed + 3) * 6.28))
+        .scale(view.s3.setScalar(0.72 + hash(seed + 5) * 0.5))
+        .setPosition(X, y + ground - view.yAt(x, z), Z);
       to.push({ m, c: o.c });
     }
 }

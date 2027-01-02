@@ -601,6 +601,17 @@ export class Fair {
     if (col) m.setColorAt(i, this.c.set(col));
     this.n[k]++;
   }
+  /**
+   * Barriers across a closed street, facing `a`. Whoever was parked inside when it closed may still drive out: the stewards
+   * push them against the kerbs for as long as it takes, and close behind.
+   */
+  gate(x: number, z: number, a: number) {
+    const open = this.v.traffic.passing(x, z, a);
+    for (const side of open ? [-0.4, 0.4] : [-0.19, 0, 0.19]) {
+      const [X, Z] = [x + Math.cos(a) * side, z - Math.sin(a) * side];
+      this.put('fence', X, this.v.yRoad(X, Z), Z, open ? a + Math.PI / 2 : a);
+    }
+  }
   /** A lamp above `x`, `z`, that people read a price by. */
   private lamp(x: number, y: number, z: number, big: number, force = 1) {
     const f = Math.max(0, uni.night.value - 0.1) * force;
@@ -805,14 +816,11 @@ export class Fair {
     for (const [s, turn] of [
       [-0.42, Math.PI],
       [N + 0.42, 0],
-    ])
-      for (const side of [-0.19, 0, 0.19]) {
-        const p = alongWay(way, s < 0 ? 0 : N),
-          d = s < 0 ? s : s - N,
-          x = p.x + Math.sin(p.a) * d + Math.cos(p.a) * side,
-          z = p.y + Math.cos(p.a) * d - Math.sin(p.a) * side;
-        this.put('fence', x, v.yRoad(x, z), z, p.a + turn);
-      }
+    ]) {
+      const p = alongWay(way, s < 0 ? 0 : N),
+        d = s < 0 ? s : s - N;
+      this.gate(p.x + Math.sin(p.a) * d, p.y + Math.cos(p.a) * d, p.a + turn);
+    }
     const cook = at(N * 0.5 + 0.16, 0.27),
       cy = v.yRoad(cook.x, cook.z);
     this.put('grill', cook.x, cy, cook.z, cook.a + Math.PI / 2);
@@ -917,8 +925,10 @@ export class Fair {
     for (const [s, turn] of [
       [-0.42, Math.PI],
       [N + 0.42, 0],
-    ])
-      for (const side of [-0.19, 0, 0.19]) put('fence', s, side, turn);
+    ]) {
+      const p = at(s, 0);
+      this.gate(p.x, p.z, p.a + turn);
+    }
     // Stalls back to the kerb, their counters towards the middle of the street.
     const n = Math.max(1, Math.floor((N + 0.55) / 0.3)),
       stalls: [number, number][] = [];

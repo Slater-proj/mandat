@@ -66,7 +66,7 @@ import { grading } from './grade.ts';
 import { stands } from './kerb.ts';
 import { crags, ROUGH } from './lift.ts';
 import { setDug, uni } from './look.ts';
-import { exits, fold, shaped } from './outland.ts';
+import { exits } from './outland.ts';
 import { anchor, bother, gives, lane, levelled, plot, verdict, within } from './placing.ts';
 import { knollAt } from './planting.ts';
 import { block, carve, rounding, STEPS } from './round.ts';
@@ -273,11 +273,8 @@ export function* raiseGround(view: View): Job {
   for (let i = 0; i < op.count; i++) {
     if (i % 12000 === 11999) yield;
     const x = op.getX(i),
-      z = op.getZ(i),
-      k = fold(z) * M1 + fold(x);
-    op.setY(i, c[k]);
-    if ((x < 0 || z < 0 || x > MAP || z > MAP) && shaped(view.exits, x, z).k > 0) {
-      // Levelled for a way that leaves the map.
+      z = op.getZ(i);
+    if (x < 0 || z < 0 || x > MAP || z > MAP) {
       const a = view.yOut(x - 1, z) - view.yOut(x + 1, z),
         b = view.yOut(x, z - 1) - view.yOut(x, z + 1),
         l = Math.hypot(a, 2, b);
@@ -285,7 +282,9 @@ export function* raiseGround(view: View): Job {
       on.setXYZ(i, a / l, 2 / l, b / l);
       continue;
     }
-    on.setXYZ(i, nn.getX(k) * (x < 0 || x > MAP ? -1 : 1), nn.getY(k), nn.getZ(k) * (z < 0 || z > MAP ? -1 : 1));
+    const k = z * M1 + x;
+    op.setY(i, c[k]);
+    on.setXYZ(i, nn.getX(k), nn.getY(k), nn.getZ(k));
   }
   op.needsUpdate = on.needsUpdate = true;
 }

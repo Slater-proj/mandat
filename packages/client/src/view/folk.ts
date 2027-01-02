@@ -40,7 +40,7 @@ import { boarding, guide, inside, type Journey, reach } from './journeys.ts';
 import { doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
 import { STROLL } from './leisure.ts';
 import { uni } from './look.ts';
-import { inLine, jostle, rank, type Walker } from './manners.ts';
+import { inLine, jostle, rank, square, type Walker } from './manners.ts';
 import { bus } from './models.ts';
 import { type Astride, CRANK } from './mount.ts';
 import { shutBy, shutNow } from './onlookers.ts';
@@ -837,6 +837,8 @@ export function speakers(view: View, near: Set<number>) {
   view.life.podiums(l);
   return { who, at };
 }
+/** People side by side in front of a shop, per cell of its width. */
+const ABREAST = 14;
 /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
 export function crowd(view: View, n: number[], wide: boolean) {
   const out = wide || view.wasUnder ? null : chase(view, view.life, view.bather, view.life.zoo.startle);
@@ -858,6 +860,8 @@ export function crowd(view: View, n: number[], wide: boolean) {
     stood = new Map<number, number>(),
     waits = new Map<number, number>(),
     queued = new Map<number, number>(),
+    // Those who stand about in front of each building.
+    before = new Map<number, number>(),
     near = new Set<number>(),
     // Places gained per picture: two a second.
     pace = view.lapse * 2;
@@ -950,14 +954,28 @@ export function crowd(view: View, n: number[], wide: boolean) {
     else if (walk && act !== 1) [mx, mz, wx, wz] = walk;
     else if (act === 8) [mz, wx, wz] = [k * 0.27, k * 0.42, k * 0.18];
     else if (act === 1) [mz, wx, wz, every] = [k / 2 + 0.42, 0.9, 0.36, 1e5];
-    else [mz, wx, wz, every] = [k / 2 - 0.02, k * 0.43, 0.05, 24 + r2 * 30];
+    else {
+      const q = before.get(b.id) ?? 0,
+        spot = b.type === 'hall' && !hears ? square(q, k) : null;
+      before.set(b.id, q + 1);
+      // A feast day fills the square, not the street. Those for whom there is no room are inside.
+      if (!game && !hears && !line && (b.type === 'hall' ? !spot : q >= k * ABREAST)) continue;
+      if (spot) [mx, mz, wx, wz, every] = [spot.x, spot.z, 0.025, 0.025, 24 + r2 * 30];
+      else [mz, wx, wz, every] = [k / 2 - 0.02, k * 0.43, 0.05, 24 + r2 * 30];
+    }
     if (play) [v, every] = [0.42, 2.6 + r2 * 2];
     const go = stroll(id, view.lived, every, wx, wz, v);
     let x = mx + go.x,
       z = mz + go.z;
     if (act === 1 || hears) {
       const q = seats ? seats.at(id) : (stood.get(b.id) ?? 0),
-        at = seats ? place(q, seats.all, k) : rank(q, all.get(b.id) ?? 1, k);
+        crowded = all.get(b.id) ?? 1,
+        // A protest gathers on the square; the street is for those who no longer fit there.
+        at = seats
+          ? place(q, seats.all, k)
+          : b.type === 'hall' && square(crowded - 1, k)
+            ? square(q, k)!
+            : rank(q, crowded, k);
       stood.set(b.id, q + 1);
       // In rows, but not on parade.
       x = at.x + (r2 - 0.5) * 0.03;
